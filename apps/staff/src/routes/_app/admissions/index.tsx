@@ -27,7 +27,10 @@ export const Route = createFileRoute("/_app/admissions/")({
         view={search.view ?? "board"}
         applicant={search.applicant ?? ""}
         onChange={(patch) =>
+          // Board/Table and the applicant panel only change the address: keep the page where it is (without
+          // resetScroll the router took the page back to the top on every switch, user report 30-Nov-2026).
           void navigate({
+            resetScroll: false,
             replace: true,
             search: (prev) => ({
               ...prev,

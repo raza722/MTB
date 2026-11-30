@@ -1,7 +1,7 @@
 import { admissionsApi, admissionsQueries, ADMISSIONS_STAGE_LABEL, ADMISSIONS_STAGES, type AdmissionsApplicant, type AdmissionsPipelineQuery, type AdmissionsPipelineSort, type AdmissionsStage } from "@mtb/api";
 import { formatCnic, formatDate, formatMobile } from "@mtb/domain";
 import { Button, Checkbox, cx, DataTable, DateText, EmptyState, Icon, Input, Pagination, Segmented, Select, Skeleton, StatusBadge, type Column, type SortState } from "@mtb/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useCtx } from "../../app/session";
 import { LoadError, stagger } from "../students/shared";
@@ -162,6 +162,7 @@ const SORTS: Record<string, AdmissionsPipelineSort> = { appliedOn: "appliedOn", 
 /** The pipeline of the campus and session in the header: a board (the newest cards of each stage) or a paged table. Filters, search and order run on the server (contract C8). */
 export function PipelineView({ counts, view, onViewChange, showCampus, onOpen }: { counts: Record<AdmissionsStage, number> | undefined; view: "board" | "table"; onViewChange: (v: "board" | "table") => void; showCampus: boolean; onOpen: (id: string) => void }) {
   const ctx = useCtx();
+  const qc = useQueryClient();
   const [cls, setCls] = useState("");
   const [gender, setGender] = useState<"" | "F" | "M">("");
   const [q, setQ] = useState("");
@@ -180,10 +181,17 @@ export function PipelineView({ counts, view, onViewChange, showCampus, onOpen }:
   // The table leaves withdrawn applications out unless asked (a search finds them too, as before).
   const tableStages: AdmissionsPipelineQuery = withdrawn || term ? {} : { stage: ADMISSIONS_STAGES };
   const order: AdmissionsPipelineQuery = { sort: SORTS[sort.key] ?? "appliedOn", dir: sort.dir };
-  const board = useQuery({ ...admissionsQueries.pipeline(ctx, { ...filters, stage: ADMISSIONS_STAGES, perStage: BOARD_LIMIT }), enabled: view === "board", placeholderData: keepPreviousData });
-  const table = useQuery({ ...admissionsQueries.pipeline(ctx, { ...filters, ...tableStages, ...order, page, pageSize: size }), enabled: view === "table", placeholderData: keepPreviousData });
+  const boardQuery = admissionsQueries.pipeline(ctx, { ...filters, stage: ADMISSIONS_STAGES, perStage: BOARD_LIMIT });
+  const tableQuery = admissionsQueries.pipeline(ctx, { ...filters, ...tableStages, ...order, page, pageSize: size });
+  const board = useQuery({ ...boardQuery, enabled: view === "board", placeholderData: keepPreviousData });
+  const table = useQuery({ ...tableQuery, enabled: view === "table", placeholderData: keepPreviousData });
   const current = view === "board" ? board : table;
   const data = current.data;
+  // The filters bar needs only the session counts, the same in both views: it stays up (with the Board/Table switch)
+  // while the other view loads, so only the cards or rows wait and the page doesn't collapse under the switch.
+  const bar = data ?? board.data ?? table.data;
+  // Pointing at the switch loads the other view ahead, so the switch is usually instant.
+  const loadOther = () => void qc.prefetchQuery(view === "board" ? tableQuery : boardQuery);
   const everyone = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : undefined;
 
   const exportCsv = async () => {
@@ -197,7 +205,7 @@ export function PipelineView({ counts, view, onViewChange, showCampus, onOpen }:
   };
 
   if (current.isError) return <LoadError what="applicants" error={current.error} onRetry={() => void current.refetch()} />;
-  if (!data) {
+  if (!bar) {
     return (
       <div className="grid gap-4" aria-busy="true" aria-label="Loading applicants">
         <Skeleton height={44} />
@@ -230,24 +238,26 @@ export function PipelineView({ counts, view, onViewChange, showCampus, onOpen }:
               ]}
             />
           </div>
-          {view === "table" && <Checkbox label={`Show withdrawn (${data.counts.WITHDRAWN})`} checked={withdrawn} onChange={(e) => setWithdrawn(e.target.checked)} />}
+          {view === "table" && <Checkbox label={`Show withdrawn (${bar.counts.WITHDRAWN})`} checked={withdrawn} onChange={(e) => setWithdrawn(e.target.checked)} />}
           {view === "table" && (
-            <Button size="sm" icon="download" disabled={data.total === 0 || exporting} onClick={() => void exportCsv()}>
-              {exporting ? "Preparing CSV…" : `Download CSV (${data.total})`}
+            <Button size="sm" icon="download" disabled={!data || data.total === 0 || exporting} onClick={() => void exportCsv()}>
+              {exporting ? "Preparing CSV…" : data ? `Download CSV (${data.total})` : "Download CSV"}
             </Button>
           )}
         </div>
-        <Segmented
-          aria-label="View"
-          value={view}
-          onChange={(v) => onViewChange(v as "board" | "table")}
-          options={[
-            { value: "board", label: "Board" },
-            { value: "table", label: "Table" },
-          ]}
-        />
+        <div className="flex" onPointerOver={loadOther} onFocus={loadOther}>
+          <Segmented
+            aria-label="View"
+            value={view}
+            onChange={(v) => onViewChange(v as "board" | "table")}
+            options={[
+              { value: "board", label: "Board" },
+              { value: "table", label: "Table" },
+            ]}
+          />
+        </div>
       </div>
-      {view === "table" && data.total > 0 && (
+      {view === "table" && data && data.total > 0 && (
         <fieldset className="m-0 flex flex-wrap items-center gap-4 border-0 p-0">
           <legend className="mtb-label float-left mr-2">More columns</legend>
           {EXTRA_COLUMNS.map((c) => (
@@ -257,6 +267,10 @@ export function PipelineView({ counts, view, onViewChange, showCampus, onOpen }:
       )}
       {everyone === 0 ? (
         <EmptyState icon="admissions" title="No applications this session" description="Applications for this campus and session appear here as the office enters them." />
+      ) : !data ? (
+        <div aria-busy="true" aria-label="Loading applicants">
+          <Skeleton height={600} style={{ borderRadius: "var(--radius-lg)" }} />
+        </div>
       ) : term && data.total === 0 ? (
         <EmptyState icon="search" title="No applicant matches" description={`Nobody matches “${term}”. Check the spelling, or search by the application or mobile number.`} />
       ) : view === "board" ? (
