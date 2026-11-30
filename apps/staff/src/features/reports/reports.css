@@ -43,7 +43,29 @@
 /* Filter bar on a report. */
 /* Filters line up on their labels and boxes (top). They used to line up on the bottom edge, so the date range, which
    has quick-range chips under its boxes, pushed every other filter down by a row (user report, 20-Nov-2026). */
-.rpt-filters { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-items: start; }
+/* The boxes stand in one straight line even when a label wraps onto two lines ("Borrower G.R. / staff no. or name" in a
+   190px column dropped its box a line below the others: user report, 30-Nov-2026). Every filter takes the same four
+   rows of its line (label, box, help or error, the date range's quick picks) and the fields share them (subgrid), so a
+   tall label or a help line moves every box of that line together. Labels sit on their boxes. Spacing is margins, not
+   row gaps, so a row nobody in that line uses takes no room. */
+.rpt-filters {
+  display: grid; column-gap: var(--space-3); row-gap: 0; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-items: start;
+  margin-bottom: calc(-1 * var(--space-3));
+}
+.rpt-filters > * { grid-row: span 4; margin-bottom: var(--space-3); }
+.rpt-range > :not(.rpt-range-quick) { grid-row: 1 / span 3; }
+/* a field shares the rows itself, or through the wrapper it sits alone in (the date picker wraps its field in one) */
+:is(.rpt-filters, .rpt-range) > :is(.mtb-field, :has(> .mtb-field:only-child)),
+:is(.rpt-filters, .rpt-range) > * > .mtb-field:only-child { display: grid; grid-template-rows: subgrid; row-gap: 0; }
+:is(.rpt-filters, .rpt-range) > * > .mtb-field:only-child { grid-row: 1 / -1; }
+.rpt-filters .mtb-field > .mtb-label { grid-row: 1; align-self: end; margin-bottom: 6px; }
+.rpt-filters .mtb-field > :not(.mtb-label, .mtb-help, .mtb-error) { grid-row: 2; }
+.rpt-filters .mtb-field > :is(.mtb-help, .mtb-error) { grid-row: 3; margin-top: 6px; }
+/* From and To share the four rows too; the quick picks take the fourth, under both boxes */
+.rpt-filters > .rpt-range { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: subgrid; column-gap: var(--space-2); row-gap: 0; }
+.rpt-range-quick { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+/* a phone's bar has one column: the range takes it (spanning two made a thin second column that squeezed the filters after it) */
+@media (max-width: 40rem) { .rpt-filters > .rpt-range { grid-column: 1 / -1; } }
 /* a filter without a label above it (a switch or tick box) sits level with the boxes */
 .rpt-filters > :is(.mtb-switch, .mtb-check) { margin-top: 22px; min-height: var(--space-10); }
 .rpt-filters-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }

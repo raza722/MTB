@@ -437,12 +437,11 @@ function FilterControl({ def, value, onChange, error, classFilter }: { def: Repo
     case "dateRange": {
       const [from = "", to = ""] = value.split("|");
       return (
-        <div className="grid gap-1.5" style={{ gridColumn: "span 2" }}>
-          <div className="grid grid-cols-2 gap-2">
-            <DatePicker label="From" value={from || null} onValueChange={(v) => onChange(`${v ?? ""}|${to}`)} today={todayIso} maxDate={todayIso} {...errorProps} />
-            <DatePicker label="To" value={to || null} onValueChange={(v) => onChange(`${from}|${v ?? ""}`)} today={todayIso} maxDate={todayIso} />
-          </div>
-          <div className="flex flex-wrap gap-1">
+        // From, To and the quick picks sit straight in the filter bar's rows (reports.css: .rpt-range)
+        <div className="rpt-range">
+          <DatePicker label="From" value={from || null} onValueChange={(v) => onChange(`${v ?? ""}|${to}`)} today={todayIso} maxDate={todayIso} {...errorProps} />
+          <DatePicker label="To" value={to || null} onValueChange={(v) => onChange(`${from}|${v ?? ""}`)} today={todayIso} maxDate={todayIso} />
+          <div className="rpt-range-quick">
             {quickRanges(todayIso, ctx.session).map(([label, v]) => (
               <button key={label} type="button" className="rpt-module" aria-pressed={value === v} onClick={() => onChange(v!)}>
                 {label}
