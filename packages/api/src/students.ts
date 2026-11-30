@@ -1,7 +1,7 @@
 import type { AttendanceCode, IsoDate, IsoDateTime, Rupees } from "@mtb/domain";
 import { queryOptions } from "@tanstack/react-query";
 import type { AdmissionsStage } from "./admissions";
-import { apiFetch } from "./client";
+import { API_BASE, apiFetch } from "./client";
 import { ctxKey, ctxQuery, type CampusCode, type Ctx } from "./context";
 import { grCampus } from "./photos";
 
@@ -355,7 +355,47 @@ export interface StudentPhotoState {
   version: number | null;
 }
 
+/** What a paper kept on the student's record is (Documents › Files). */
+export type StudentFileKind = "B_FORM" | "BIRTH_CERT" | "PREV_RESULT" | "PREV_LEAVING" | "VACCINATION" | "MEDICAL" | "GUARDIAN_CNIC" | "ADMISSION_FORM" | "OTHER";
+
+export const STUDENT_FILE_KINDS: Array<{ value: StudentFileKind; label: string }> = [
+  { value: "B_FORM", label: "B-form (NADRA)" },
+  { value: "BIRTH_CERT", label: "Birth certificate" },
+  { value: "PREV_RESULT", label: "Previous result card" },
+  { value: "PREV_LEAVING", label: "Previous school leaving certificate" },
+  { value: "VACCINATION", label: "Vaccination card" },
+  { value: "MEDICAL", label: "Medical / emergency form" },
+  { value: "GUARDIAN_CNIC", label: "Guardian's CNIC" },
+  { value: "ADMISSION_FORM", label: "Signed admission form" },
+  { value: "OTHER", label: "Other" },
+];
+
+/** A paper of the student kept as a file: PDF, JPEG or PNG, 10 MB at most. `size` in bytes. */
+export interface StudentFile {
+  id: string;
+  kind: StudentFileKind;
+  kindLabel: string;
+  title: string;
+  fileName: string;
+  contentType: "application/pdf" | "image/jpeg" | "image/png";
+  size: number;
+  addedAt: string;
+  addedBy: string;
+  fromOldSystem?: boolean;
+}
+
+/** The address a file is opened from (the browser shows PDFs and pictures; the sign-in cookie goes with it). */
+export const studentFileUrl = (grNo: string, id: string) => `${API_BASE}/students/${encodeURIComponent(grNo)}/files/${encodeURIComponent(id)}?campus=${grCampus(grNo)}`;
+
 export const studentsApi = {
+  /** The student's files, newest first (students.view). */
+  files: (grNo: string) => apiFetch<StudentFile[]>(`/students/${encodeURIComponent(grNo)}/files`, { query: { campus: grCampus(grNo) } }),
+  /** Adds a file: the body is the file itself (PDF, JPEG or PNG, 10 MB at most). Needs students.edit. Answers the files. */
+  addFile: (grNo: string, input: { kind: StudentFileKind; title: string; file: File }) =>
+    apiFetch<StudentFile[]>(`/students/${encodeURIComponent(grNo)}/files`, { method: "POST", query: { campus: grCampus(grNo), kind: input.kind, title: input.title, fileName: input.file.name }, body: input.file }),
+  /** Takes a file off the record with a reason (students.edit). The file stays on the server. Answers the files. */
+  removeFile: (grNo: string, id: string, reason: string) =>
+    apiFetch<StudentFile[]>(`/students/${encodeURIComponent(grNo)}/files/${encodeURIComponent(id)}/remove`, { method: "POST", query: { campus: grCampus(grNo) }, body: { reason } }),
   /**
    * Adds or replaces the student's photo: the body is the image itself (JPEG or PNG, 2 MB at most), sent to the same
    * address the photo is read from (photoUrl.student). Needs students.edit at the student's campus.
@@ -387,6 +427,7 @@ export const studentsQueries = {
   all: () => ["students"] as const,
   list: (ctx: Ctx, q: StudentListQuery) => queryOptions({ queryKey: ["students", ...ctxKey(ctx), "list", q], queryFn: () => studentsApi.list(ctx, q) }),
   profile: (grNo: string) => queryOptions({ queryKey: ["students", "profile", grNo], queryFn: () => studentsApi.get(grNo) }),
+  files: (grNo: string) => queryOptions({ queryKey: ["students", "files", grNo], queryFn: () => studentsApi.files(grNo) }),
   attendance: (grNo: string, month: string) => queryOptions({ queryKey: ["students", "attendance", grNo, month], queryFn: () => studentsApi.attendance(grNo, month) }),
   results: (grNo: string) => queryOptions({ queryKey: ["students", "results", grNo], queryFn: () => studentsApi.results(grNo) }),
   sms: (grNo: string) => queryOptions({ queryKey: ["students", "sms", grNo], queryFn: () => studentsApi.sms(grNo) }),

@@ -6,7 +6,7 @@ import "./styles.css";
 import { authQueries } from "@mtb/api";
 import { ToastProvider, TooltipProvider } from "@mtb/ui";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
+import { createBrowserHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { installPrintWhenReady } from "./app/print/ready";
@@ -37,8 +37,21 @@ window.addEventListener("vite:preloadError", (event) => {
   window.location.reload();
 });
 
+// A change that stays on the same page (a search, a filter, a tab, a side panel, the next page of a list) replaces the
+// browser's history entry instead of adding one, so the browser's Back button leaves the page instead of stepping back
+// through every search (user report, 27-Nov-2026: "say I did 50 searches, now if I press the back button in browser, it
+// will stuck on same page adjusting urls"). Moving to another page still adds an entry.
+const history = createBrowserHistory();
+const pushEntry = history.push;
+history.push = (path, state, navigateOpts) => {
+  const nextPath = new URL(path, window.location.origin).pathname.replace(/\/$/, "");
+  const samePage = nextPath === history.location.pathname.replace(/\/$/, "");
+  return samePage ? history.replace(path, state, navigateOpts) : pushEntry(path, state, navigateOpts);
+};
+
 const router = createRouter({
   routeTree,
+  history,
   context: { queryClient },
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,

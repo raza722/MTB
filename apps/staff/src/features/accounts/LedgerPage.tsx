@@ -1,6 +1,7 @@
 import { ACCOUNTS_ALL_BANKS, ACCOUNTS_CONTROL_LABEL, accountsQueries, ApiError, type AccountsLedgerLine } from "@mtb/api";
 import { formatCount, formatDate, formatRs, formatWeekday } from "@mtb/domain";
-import { AnimatedNumber, AreaChart, Banner, Button, Combobox, DataTable, DatePicker, EmptyState, Pagination, Panel, Segmented, Skeleton, StatCard, type Column } from "@mtb/ui";
+import { AnimatedNumber, AreaChart, Banner, Button, buttonClassName, Combobox, DataTable, DatePicker, EmptyState, Pagination, Panel, Segmented, Skeleton, StatCard, type Column } from "@mtb/ui";
+import { ReportLinkButton } from "../reports";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useCtx } from "../../app/session";
@@ -117,7 +118,19 @@ export function LedgerPage({ search, setSearch }: { search: LedgerSearch; setSea
   ];
 
   return (
-    <AccountsShell title="Ledger" actions={l && l.lines.length > 0 ? <Button icon="printer" onClick={() => setPrinting(true)}>Print ledger</Button> : undefined}>
+    <AccountsShell
+      title="Ledger"
+      actions={
+        <>
+          {account && (
+            <ReportLinkButton id="acc-ledger" f={{ account, range: `${from}|${to}` }} className={buttonClassName({ variant: "secondary" })}>
+              Open as report
+            </ReportLinkButton>
+          )}
+          {l && l.lines.length > 0 ? <Button icon="printer" onClick={() => setPrinting(true)}>Print ledger</Button> : null}
+        </>
+      }
+    >
       <section className="mtb-card mtb-rise grid gap-4 p-5" aria-label="Choose the account and dates">
         <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_180px_180px_auto] md:items-end">
           <Combobox

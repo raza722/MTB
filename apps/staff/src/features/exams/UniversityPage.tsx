@@ -1123,6 +1123,10 @@ function UniSheet({ sem, variant, onVariant }: { sem: ExamsUniSemester; variant:
     pos.set(l.r.id, rank);
   }
   const showSM = assess === "ALL";
+  // More than four courses: the Marks / Sessional Marks / Total headings stand on their side and the cells close up, so
+  // a usual six-course semester fits A4 landscape at full size (PrintSheet shrinks anything still wider).
+  const dense = sem.courses.length > 4;
+  const sub = (t: string) => (dense ? <span className="exams-vert">{t}</span> : t);
   const assessLabel = assess === "ALL" ? "Every assessment" : assess === MID ? "Mid semester" : (types.find(([id]) => id === assess)?.[1] ?? assess);
   const avg = (i: number) => {
     const vals = lines.map((l) => l.cells[i]!).filter((x) => x.complete);
@@ -1163,7 +1167,7 @@ function UniSheet({ sem, variant, onVariant }: { sem: ExamsUniSemester; variant:
           <Fields under items={[["Class", sem.programmeShort], ["Section", sem.label], variant === "mid" && !showSM && (from || to) && ["Month", new Date(`${(from ?? to)!}T00:00:00`).toLocaleString("en-US", { month: "long" })]]} />
           <Fields under items={[["Semester", ordinal(sem.number)]]} />
           {variant === "mid" ? (
-            <table>
+            <table className={dense ? "exams-dense" : undefined}>
               <thead>
                 <tr>
                   <th rowSpan={2} className="c">
@@ -1197,13 +1201,13 @@ function UniSheet({ sem, variant, onVariant }: { sem: ExamsUniSemester; variant:
                     showSM
                       ? [
                           <th key={`${c.id}m`} className="c">
-                            Marks
+                            {sub("Marks")}
                           </th>,
                           <th key={`${c.id}s`} className="c">
-                            Sessional Marks
+                            {sub("Sessional Marks")}
                           </th>,
                           <th key={`${c.id}t`} className="c">
-                            Total
+                            {sub("Total")}
                           </th>,
                         ]
                       : [],
@@ -1300,7 +1304,7 @@ function UniSheet({ sem, variant, onVariant }: { sem: ExamsUniSemester; variant:
               </tbody>
             </table>
           ) : (
-            <table>
+            <table className={dense ? "exams-dense" : undefined}>
               <thead>
                 <tr>
                   <th rowSpan={2}>Reg. no.</th>

@@ -33,6 +33,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { campusLabel } from "../../../app/shell/campus";
 import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
+import { ReportLinkButton } from "../../reports";
 import { useCan, useCtx, useReadOnly } from "../../../app/session";
 import { addDaysIso, errorText, feeToday, FeesNav, FeesDocHead, HeadPicker, LoadError, PaperSize, sessionMonthList, useFeeClasses, type FeeClasses } from "../shared";
 import { useIdempotencyKey } from "../../../app/idempotency";
@@ -336,6 +337,9 @@ export function DefaultersPage() {
           context={`${campusLabel(ctx.campus)} · Session ${formatSession(ctx.session)} · as of ${formatDate(d?.today ?? today)}`}
           actions={
             <>
+              <ReportLinkButton id="fee-defaulters" f={{ class: cls || undefined, minAmount: minAmount ? String(minAmount) : undefined }} className={buttonClassName({ variant: "secondary" })}>
+                Open as report
+              </ReportLinkButton>
               <Button icon="printer" onClick={() => window.print()} disabled={rows.length === 0}>
                 {d && d.total > rows.length ? "Print this page" : "Print list"}
               </Button>

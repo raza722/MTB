@@ -1,6 +1,7 @@
 import { newIdempotencyKey, smsApi, smsQueries, smsStatusQueries, type SmsDeliveryRow, type SmsDeliveryStatus } from "@mtb/api";
 import { formatCount } from "@mtb/domain";
-import { Banner, Button, DataTable, EmptyState, Input, Pagination, Segmented, StatCard, StatusBadge, useToast, type Column } from "@mtb/ui";
+import { Banner, Button, buttonClassName, DataTable, EmptyState, Input, Pagination, Segmented, StatCard, StatusBadge, useToast, type Column } from "@mtb/ui";
+import { ReportLinkButton } from "../reports";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -119,7 +120,14 @@ export function DeliveryPage({ search, setSearch }: { search: DeliverySearch; se
   ];
 
   return (
-    <MessagesShell title="Delivery report">
+    <MessagesShell
+      title="Delivery report"
+      actions={
+        <ReportLinkButton id="msg-log" className={buttonClassName({ variant: "secondary" })}>
+          Open as report
+        </ReportLinkButton>
+      }
+    >
       {search.batch && (
         <Banner
           tone="info"

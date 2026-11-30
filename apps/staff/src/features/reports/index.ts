@@ -4,3 +4,4 @@ export { JobsPage } from "./JobsPage";
 export { SchedulesPage } from "./SchedulesPage";
 export { ReportJobsWatcher } from "./shell";
 export { ReportNotificationItems, useReportNotificationCount } from "./bell";
+export { ReportLinks, ReportLinkButton, type ReportLink } from "./links";

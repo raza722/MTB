@@ -23,6 +23,7 @@ import {
 } from "./print/docs";
 import { PrintSheet, printNow, type ExamPaper } from "./print/PrintSheet";
 import { useExam } from "./shared";
+import { ReportLinks } from "../reports";
 
 export type ExamDoc = "card" | "master" | "positions" | "award" | "envelopes" | "slips" | "datesheet" | "failed" | "teachers" | "subjects" | "absent" | "hifz";
 
@@ -75,6 +76,9 @@ export const EXAM_DOCS: Array<{ id: ExamDoc; label: string; detail: string; pape
   { id: "datesheet", label: "Date sheet", detail: "For parents, in English or with Urdu headings.", paper: "A4", results: false },
 ];
 
+/** Lists that open in Reports with this exam's choices. */
+const LIST_DOCS: ExamDoc[] = ["master", "positions", "failed", "subjects", "teachers"];
+
 /** Documents that can be cut to boys or girls. */
 const GENDER_DOCS: ExamDoc[] = ["card", "master", "positions", "failed", "subjects", "teachers", "absent", "award"];
 
@@ -82,7 +86,9 @@ const GENDER_DOCS: ExamDoc[] = ["card", "master", "positions", "failed", "subjec
 export function ExamPrint({ search, onSearch }: { search: ExamPrintSearch; onSearch: (next: ExamPrintSearch) => void }) {
   const exam = useExam();
   // The Hifz sheet only for exams with numbered paper groups (Manzil 1–7).
-  const docs = EXAM_DOCS.filter((d) => d.id !== "hifz" || hasPaperGroups(exam));
+  // The master sheet, position, failed, subject and teacher lists are reports (user, 27-Nov-2026: a module page opens the
+  // report instead of drawing its own); this page prints the documents: cards, award lists, slips, labels, sheets.
+  const docs = EXAM_DOCS.filter((d) => !LIST_DOCS.includes(d.id) && (d.id !== "hifz" || hasPaperGroups(exam)));
   const doc = docs.find((d) => d.id === search.doc) ?? docs[0]!;
   const allowAll = doc.id !== "slips";
   const section = search.section && exam.classes.includes(search.section) ? search.section : allowAll && exam.classes.length > 1 && doc.id !== "card" ? "ALL" : exam.classes[0]!;
@@ -161,7 +167,23 @@ export function ExamPrint({ search, onSearch }: { search: ExamPrintSearch; onSea
       break;
   }
 
+  const sectionPick = search.section && exam.classes.includes(search.section) ? search.section : undefined;
+  const classShort = (sectionPick ?? exam.classes[0] ?? "").split("-")[0] || undefined;
+  const listGender = exam.rows.some((r) => r.gender) ? search.gender : undefined;
+  const listGroup = search.group && groups.includes(search.group) ? search.group : undefined;
   return (
+    <div className="grid gap-6">
+    <ReportLinks
+      id="print-lists"
+      title="Lists for this exam"
+      description="The master sheet, position list, re-sit and failed list and subject performance open in Reports with this exam chosen; print or export them there."
+      links={[
+        { id: "exam-master-sheet", f: { exam: exam.id, classSection: sectionPick ?? exam.classes[0], gender: listGender, group: listGroup, who: search.who, order: search.order, contact: search.contact ? "yes" : undefined } },
+        { id: "exam-positions", f: { exam: exam.id, class: classShort, top: String(search.top ?? 10), gender: listGender, group: listGroup, rerank: search.rerank ? "yes" : undefined, perSection: search.perSection ? "yes" : undefined } },
+        { id: "exam-failed", f: { exam: exam.id, class: classShort, gender: listGender, group: listGroup } },
+        { id: "exam-subject-analysis", f: { exam: exam.id, class: classShort, gender: listGender }, note: "Subject performance and each subject teacher's results." },
+      ]}
+    />
     <div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
       <div className="grid content-start gap-4">
         <Panel id="print-docs" title="Document" rise={0}>
@@ -311,6 +333,7 @@ export function ExamPrint({ search, onSearch }: { search: ExamPrintSearch; onSea
           {body}
         </PrintSheet>
       </div>
+    </div>
     </div>
   );
 }

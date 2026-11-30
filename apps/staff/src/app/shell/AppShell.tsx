@@ -1,6 +1,6 @@
 import { authApi, can, CURRENT_SESSION, dashboardQueries, metaQueries, newIdempotencyKey, smsStatusApi, smsStatusQueries, teacherQueries, type CampusScope, type Permission, type SessionInfo } from "@mtb/api";
 import { formatDateTime, formatSession } from "@mtb/domain";
-import { Avatar, Banner, Button, cx, Icon, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, NavDrawer, PHONE_QUERY, Tooltip, useMediaQuery, useToast, WIDE_QUERY, type IconName, Crest } from "@mtb/ui";
+import { Avatar, Banner, Button, buttonClassName, cx, Icon, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, NavDrawer, PHONE_QUERY, Tooltip, useMediaQuery, useToast, WIDE_QUERY, type IconName, Crest } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Fragment, lazy, Suspense, useRef, useState, type ReactNode } from "react";
@@ -130,6 +130,31 @@ function useNavItems(): NavItem[] {
   const user = useSessionUser();
   const { campus } = useCtx();
   return NAV.filter((n) => !n.permission || (Array.isArray(n.permission) ? n.permission : [n.permission]).some((p) => (n.group === "teaching" ? canTeach(user, campus, p) : can(user, p, campus))));
+}
+
+/**
+ * "Back to Students" above every page under a menu entry (a tab, a record, a report): the way to the module's main page
+ * that the browser's Back is not (user, 27-Nov-2026). Nothing on the main page itself. The entry is the menu entry the
+ * page sits under, the longest match first (/teaching/registers/9-A goes back to Registers, not Today).
+ */
+function ModuleBack() {
+  const path = useRouterState({ select: (s) => s.location.pathname }).replace(/\/$/, "");
+  const items = useNavItems();
+  // Fees has no page of its own: /fees opens the role's start tab (FeesIndex), so the way back goes there and the start
+  // tab itself shows none
+  const collect = useCan("fees.collect");
+  const feeReports = useCan("fees.reports");
+  const feesHome = collect ? "/fees/counter" : feeReports ? "/fees/reports" : "/fees/vouchers";
+  const item = items.filter((n) => path.startsWith(`${n.match}/`)).sort((a, b) => b.match.length - a.match.length)[0];
+  if (!item) return null;
+  const to = item.to === "/fees" ? feesHome : item.to;
+  if (path === to) return null;
+  return (
+    <Link to={to as never} className={buttonClassName({ variant: "quiet", size: "sm", className: "mtb-no-print -mb-1 -ml-2 justify-self-start" })}>
+      <Icon name="arrowLeft" size={16} />
+      Back to {item.label}
+    </Link>
+  );
 }
 
 /**
@@ -538,6 +563,7 @@ function StaffShell({ children }: { children?: ReactNode }) {
         <main id="main" tabIndex={-1} className="mtb-page grid min-w-0 flex-1 content-start gap-4 p-3 outline-none sm:p-4 lg:p-6">
           <SmsPausedBanner />
           <ReadOnlyBanner />
+          {!children && <ModuleBack />}
           {children ?? <Outlet />}
         </main>
       </div>

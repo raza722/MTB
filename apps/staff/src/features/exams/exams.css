@@ -64,6 +64,8 @@
 .exams-doc table { width: 100%; border-collapse: collapse; }
 .exams-doc th, .exams-doc td { border: 0.6pt solid #000; padding: 1.2mm 1.6mm; text-align: left; vertical-align: middle; }
 .exams-doc-land th, .exams-doc-land td { padding: 0.8mm 1.2mm; }
+/* A wide sheet (a University master sheet with more than four courses): closer cells */
+.exams-doc .exams-dense th, .exams-doc .exams-dense td { padding: 0.6mm 0.7mm; }
 .exams-doc th { background: none; font-weight: 700; }
 .exams-doc td.n, .exams-doc th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .exams-doc td.c, .exams-doc th.c { text-align: center; }

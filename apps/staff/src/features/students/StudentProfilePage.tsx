@@ -64,10 +64,12 @@ import { z } from "zod";
 import { Page, PageHeader, RequirePermission } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { LedgerTable } from "../fees/ledger/LedgerTable";
+import { ReportLinkButton } from "../reports";
 import { ChildExtrasFields, childExtrasSchema, extrasFrom, FamilyExtrasFields, familyExtrasSchema, type ExtrasForm } from "../admissions/extras";
 import { AddressLabelsPanel } from "./documents/AddressLabelsPanel";
 import { AdmissionFormModal } from "./documents/AdmissionFormModal";
 import { IssueDocumentPanel } from "./documents/IssueDocumentPanel";
+import { StudentFilesPanel } from "./documents/StudentFilesPanel";
 import { StatusChangePanel } from "./movements/StatusChangePanel";
 import { apiMessage, classShortOf, EnrolmentBadge, fieldError, isBoardClass, LoadError, sectionOf, stagger, today } from "./shared";
 
@@ -217,12 +219,23 @@ function AttendanceTab({ grNo }: { grNo: string }) {
   const [y, m] = month.split("-").map(Number) as [number, number];
   return (
     <div className="grid max-w-3xl gap-4 pt-5">
-      <Segmented
-        aria-label="Month"
-        value={month}
-        onChange={setMonth}
-        options={months}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented
+          aria-label="Month"
+          value={month}
+          onChange={setMonth}
+          options={months}
+        />
+        {/* the whole session (or any dates) as a report, to print or export (user, 27-Nov-2026) */}
+        <span className="flex flex-wrap gap-2">
+          <ReportLinkButton id="att-student" f={{ grNo }} className={buttonClassName({ variant: "secondary", size: "sm" })}>
+            Attendance report
+          </ReportLinkButton>
+          <ReportLinkButton id="att-student" f={{ grNo, show: "days" }} className={buttonClassName({ variant: "secondary", size: "sm" })}>
+            Days not present
+          </ReportLinkButton>
+        </span>
+      </div>
       {data.isError && <LoadError what="attendance" error={data.error} onRetry={() => void data.refetch()} />}
       {data.isLoading || !data.data ? <TabSkeleton /> : <AttendanceCalendar year={y} month={m - 1} days={data.data.days} holidayNames={data.data.holidayNames} today={today()} />}
     </div>
@@ -667,6 +680,7 @@ function DocumentsTab({ p, onIssue }: { p: StudentProfile; onIssue: (t: StudentD
         </Link>
         , where every copy is logged with a reason.
       </p>
+      <StudentFilesPanel grNo={p.grNo} editable={canEdit && !readOnly} />
     </div>
   );
 }

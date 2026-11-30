@@ -1,13 +1,14 @@
 import type { CampusScope } from "@mtb/api";
 import { createFileRoute } from "@tanstack/react-router";
-import { CollectionReport, type CollectionSearch } from "../../../../features/fees/reports/CollectionReport";
+import { CashPage } from "../../../../features/fees/reports/CashPage";
+import type { CollectionSearch } from "../../../../features/fees/reports/CollectionReport";
 
 const date = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
 const CAMPUSES: CampusScope[] = ["ALL", "KC", "SM", "UC", "MC", "HC"];
 
 /**
- * /fees/reports/collection — the daily collection (every receipt). `from`, `to` and `campus` open it on one day's
- * receipts, e.g. from a fee batch line in the accounts cash book.
+ * /fees/reports/collection — closing today's cash and the collection reports (27-Nov-2026: the figures are in Reports).
+ * `from`, `to` and `campus` open the reports on one day's receipts, e.g. from a fee batch line in the accounts cash book.
  */
 export const Route = createFileRoute("/_app/fees/reports/collection")({
   validateSearch: (s: Record<string, unknown>): CollectionSearch => {
@@ -21,7 +22,6 @@ export const Route = createFileRoute("/_app/fees/reports/collection")({
   },
   component: function CollectionRoute() {
     const search = Route.useSearch();
-    // A new link (another day) starts the report afresh on its dates.
-    return <CollectionReport key={`${search.from ?? ""}|${search.to ?? ""}`} search={search} />;
+    return <CashPage key={`${search.from ?? ""}|${search.to ?? ""}`} search={search} />;
   },
 });
