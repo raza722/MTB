@@ -6,6 +6,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { Page, PageHeader } from "../../app/shell/page";
 import { useCtx, useReadOnly } from "../../app/session";
+import { ClassSubjects } from "./ClassSubjects";
 import { errorText, ExamsNav, LoadError, useCanEditShared } from "./shared";
 
 const CATEGORIES: ExamsCategory[] = ["TERM", "TEST", "BOARD", "ENTRANCE", "UNIVERSITY"];
@@ -102,23 +103,7 @@ export function ExamTypesPage() {
         />
       </Panel>
 
-      <Panel id="class-subjects" title="Subjects and maximum marks by class" description="A new exam copies these; each exam can change a paper's maximum. The lists themselves are kept in Setup → Subjects, shared by every campus." rise={1}>
-        {templates.isLoading ? null : (templates.data ?? []).length === 0 ? (
-          <EmptyState icon="building" title="Choose a campus" description="Class subjects are shown for one campus at a time." />
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {(templates.data ?? []).map((t) => (
-              <div key={t.classShort} className="rounded-md border border-border p-3">
-                <div className="mb-1 flex items-baseline justify-between">
-                  <b>{t.className}</b>
-                  <span className="text-small text-ink-muted">{t.subjects.filter((s) => !s.groups?.length || s.groups.includes(t.groups?.[0] ?? "")).reduce((a, s) => a + s.maxMarks, 0)} marks{t.groups?.length ? " per group" : ""}</span>
-                </div>
-                <p className="m-0 text-small text-ink-muted">{t.subjects.map((s) => `${s.name} ${s.maxMarks}${s.groups?.length ? ` (${s.groups.join(", ")} only)` : ""}`).join(" · ")}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </Panel>
+      <ClassSubjects templates={templates.data} loading={templates.isLoading} />
 
       {editing && <TypePanel type={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </Page>

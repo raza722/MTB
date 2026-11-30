@@ -201,3 +201,48 @@
 .exams-hist-info span.exams-hist-plain { border: 0; text-align: center; }
 .exams-doc .mtb-mono { font-family: inherit; }
 .exams-award-line span { white-space: nowrap; }
+
+/* ---------- Exam types › Subjects and maximum marks by class (ClassSubjects.tsx) ----------
+   Classes on the left, the chosen class's papers in a table on the right. The panel keeps one height and both sides
+   scroll inside it, so a campus with many classes doesn't lengthen the page. Colours from the design-system tokens. */
+.exm-cs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.exm-cs-tools .mtb-field { width: 260px; max-width: 100%; }
+.exm-cs { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: min(560px, 72vh); border-top: 1px solid var(--border); }
+.exm-cs-list { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--border); }
+.exm-cs-head, .exm-cs-table th { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-muted); background: var(--surface-sunken); }
+.exm-cs-head { display: flex; justify-content: space-between; padding: var(--space-2) var(--space-4); }
+.exm-cs-list ul { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; align-content: start; }
+.exm-cs-list button {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 52px; padding: 6px 10px;
+  border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); font: inherit; cursor: pointer;
+}
+.exm-cs-list button:hover { background: var(--surface-hover); }
+.exm-cs-list button[aria-pressed="true"] { background: var(--surface-selected); box-shadow: inset 3px 0 0 var(--brand); }
+.exm-cs-list button b { font-weight: 500; }
+.exm-cs-list button span span { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.exm-cs-list button > .mtb-num { font-weight: 500; }
+.exm-cs-none { margin: 0; padding: var(--space-6) var(--space-3); text-align: center; font-size: 13px; color: var(--ink-muted); }
+.exm-cs-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.exm-cs-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-4) var(--space-5); }
+.exm-cs-title h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+.exm-cs-title > div > span, .exm-cs-foot > span:first-child { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.exm-cs-table { flex: 1; min-height: 0; overflow: auto; margin: 0 var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.exm-cs-table table { width: 100%; border-collapse: collapse; }
+.exm-cs-table th { position: sticky; top: 0; padding: var(--space-2) var(--space-3); text-align: start; white-space: nowrap; }
+.exm-cs-table td { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); }
+.exm-cs-table td b { font-weight: 500; }
+.exm-cs-table .is-no { width: 56px; color: var(--ink-muted); }
+.exm-cs-table .is-num { width: 150px; text-align: end; }
+.exm-cs-table td.is-num { font-weight: 500; }
+.exm-cs-tag { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--info-tint); color: var(--info-ink); font-size: 12px; line-height: 16px; font-weight: 500; }
+.exm-cs-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: 14px var(--space-5) var(--space-4); }
+.exm-cs-total { display: flex; align-items: baseline; gap: 10px; }
+.exm-cs-total span { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-muted); }
+.exm-cs-total b { font-size: 24px; line-height: 28px; font-weight: 600; }
+/* a narrow screen: classes first (a short scrolling list), then the papers */
+@media (max-width: 48rem) {
+  .exm-cs { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .exm-cs-list { border-inline-end: 0; border-bottom: 1px solid var(--border); }
+  .exm-cs-list ul { max-height: 232px; }
+  .exm-cs-table { overflow-x: auto; }
+}
