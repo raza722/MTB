@@ -13,6 +13,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { PrintSheet, printNow } from "../students/documents/print";
 import { apiMessage } from "../students/shared";
+import { prevLine } from "./PreviousResults";
 import { dateOrBlank, DiamondMindsBadge, mobileOrDash, offerDeadline, orDash, scoreOf, sittingWhen, sittingWhenWhere, StageBadge, today } from "./shared";
 import { ApplicationForm, BlankApplicationForm, TestSlip, TestSlipSheet } from "./slips";
 
@@ -160,7 +161,7 @@ export function ApplicantPanel({ id, onClose, onAdmit }: { id: string | null; on
               ...(a.religion || a.disability || a.identificationMark || a.birthCertificateNo
                 ? ([["More about the child", [a.religion, a.birthCertificateNo && `birth certificate ${a.birthCertificateNo}`, a.disability && `disability: ${a.disability}`, a.identificationMark && `mark: ${a.identificationMark}`].filter(Boolean).join(" · ")]] as Array<[string, string]>)
                 : []),
-              ["Father", `${orDash(a.father)}${a.fatherCnic ? ` · ${formatCnic(a.fatherCnic)}` : " · CNIC not given"}${a.fatherOccupation ? ` · ${a.fatherOccupation}` : ""}${a.fatherQualification ? ` · ${a.fatherQualification}` : ""}`],
+              ["Father", `${orDash(a.father)}${a.fatherCnic ? ` · ${formatCnic(a.fatherCnic)}` : " · CNIC not on record"}${a.fatherOccupation ? ` · ${a.fatherOccupation}` : ""}${a.fatherQualification ? ` · ${a.fatherQualification}` : ""}`],
               ...(a.mother || a.motherOccupation || a.motherQualification ? ([["Mother", [a.mother, a.motherOccupation, a.motherQualification].filter(Boolean).join(" · ")]] as Array<[string, string]>) : []),
               ["Mobile", <span className="tabular-nums">{mobileOrDash(a.mobile)}{a.homePhone ? ` · home ${a.homePhone}` : ""}</span>],
               ...(a.email ? ([["Email", a.email]] as Array<[string, string]>) : []),
@@ -168,6 +169,16 @@ export function ApplicantPanel({ id, onClose, onAdmit }: { id: string | null; on
               ...(a.tempAddress ? ([["Temporary address", a.tempAddress]] as Array<[string, string]>) : []),
               ...(a.emergencyContact ? ([["Emergency contact", `${a.emergencyContact.name} · ${formatMobile(a.emergencyContact.mobile1)}${a.emergencyContact.mobile2 ? ` / ${formatMobile(a.emergencyContact.mobile2)}` : ""}`]] as Array<[string, string]>) : []),
               ["Previous school", a.previousSchool ?? "—"],
+              ...(a.previousResults?.length
+                ? ([[
+                    "Previous academic details",
+                    <span className="grid gap-0.5">
+                      {a.previousResults.map((r) => (
+                        <span key={`${r.exam}-${r.year}`}>{prevLine(r)}</span>
+                      ))}
+                    </span>,
+                  ]] as Array<[string, ReactNode]>)
+                : []),
               ...(a.admissionReference ? ([["Admission reference", a.admissionReference]] as Array<[string, string]>) : []),
               ...(a.hostel ? ([["Hostel", "Yes"]] as Array<[string, string]>) : []),
               ["Applied on", formatDate(a.appliedOn)],

@@ -1,4 +1,4 @@
-import { EXAMS_CATEGORY_LABEL, EXAMS_RESULT_LABEL, examsQueries, type ExamsHistoryEntry, type ExamsMark, type ExamsStudentHistory, photoUrl } from "@mtb/api";
+import { EXAMS_CATEGORY_LABEL, EXAMS_RESULT_LABEL, examsQueries, type ExamsHistoryEntry, type ExamsMark, type ExamsPreviousResult, type ExamsStudentHistory, photoUrl } from "@mtb/api";
 import { formatDate, formatMobile, formatPercent, formatSession, type IsoDate } from "@mtb/domain";
 import { AreaChart, Avatar, Banner, Button, buttonClassName, Checkbox, DataTable, DatePicker, EmptyState, Input, Panel, Segmented, Select, Skeleton } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -38,7 +38,14 @@ const paperDate = (e: ExamsHistoryEntry, s: ExamsHistoryEntry["subjects"][number
 /** A mark as printed on history sheets: number, A, L or a dash. */
 const sheetMark = (m: ExamsMark) => (m === null ? "—" : String(m));
 
-/** A student's academic history: every declared result across sessions, with the trend, filters and prints. */
+/** "950 / 1,100", or what is known of it on a migrated entry. */
+const previousMarks = (r: ExamsPreviousResult) => (r.obtained === null || !r.total ? (r.total ? `— / ${r.total}` : "—") : `${r.obtained} / ${r.total}`);
+const previousPercent = (r: ExamsPreviousResult) => (r.obtained === null || !r.total ? "—" : formatPercent((r.obtained / r.total) * 100));
+
+/**
+ * A student's academic history: every declared result across sessions, with the trend, filters and prints; and, since
+ * the change request of 03-Dec-2026, the previous academic details on the student's record (what they passed before MTB).
+ */
 export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (id: string | undefined) => void }) {
   const ctx = useCtx();
   const [q, setQ] = useState("");
@@ -53,6 +60,7 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
   const [to, setTo] = useState<IsoDate | null>(null);
 
   const all = history.data?.entries ?? [];
+  const previous = history.data?.previous ?? [];
   const allTypes = [...new Set(all.map(typeKey))].sort();
   const ticked = types ?? allTypes;
   const sessions = [...new Set(all.map((e) => e.session))].sort((a, b) => b - a);
@@ -278,6 +286,24 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
               </div>
             )}
           </Panel>
+          {previous.length > 0 && (
+            <Panel id="history-previous" title="Previous academic details" description="Before MTB: board exams and class results on the student's record, oldest first. They are corrected on the student's profile." rise={2} flush>
+              <DataTable
+                caption="Previous academic details"
+                rows={previous.map((r) => ({ ...r, id: `${r.exam}-${r.year ?? ""}` }))}
+                stickyHeader={false}
+                density="dense"
+                columns={[
+                  { key: "exam", header: "Examination passed", render: (r) => <span className="mtb-cell-primary">{r.exam}</span> },
+                  { key: "board", header: "Board, university or school", render: (r) => r.board || "—" },
+                  { key: "year", header: "Year", width: 80, render: (r) => <span className="tabular-nums">{r.year ?? "—"}</span> },
+                  { key: "rollNo", header: "Roll no.", width: 130, render: (r) => (r.rollNo ? <span className="mtb-mono">{r.rollNo}</span> : "—") },
+                  { key: "marks", header: "Marks", width: 130, align: "right", render: (r) => <span className="tabular-nums">{previousMarks(r)}</span> },
+                  { key: "pct", header: "%", width: 90, align: "right", render: (r) => <span className="tabular-nums">{previousPercent(r)}</span> },
+                ]}
+              />
+            </Panel>
+          )}
           {view === "chart" && entries.length > 0 && (
             <Panel id="history-table" title="Every result" description="Newest first. Open a subject breakdown in the exam's results." rise={2} flush>
               <HistoryTable entries={entries} />
@@ -401,6 +427,32 @@ function AcademicHistoryDoc({ data, entries }: { data: ExamsStudentHistory; entr
   return (
     <article className="exams-doc exams-doc-a4" aria-label="Academic history">
       <DocHead campus={data.person.campus} title="Academic history" sub={`${data.person.name} · ${data.person.id}${data.person.group ? ` · ${data.person.group}` : ""}`} />
+      {(data.previous ?? []).length > 0 && (
+        <section style={{ marginBottom: "4mm", breakInside: "avoid" }}>
+          <p style={{ margin: "0 0 1mm" }}>
+            <b>Previous academic details</b> · before MTB
+          </p>
+          <table>
+            <tbody>
+              <tr>
+                {["Examination passed", "Board, university or school", "Year", "Roll no.", "Marks", "%"].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+              {data.previous.map((r) => (
+                <tr key={`${r.exam}-${r.year ?? ""}`}>
+                  <td>{r.exam}</td>
+                  <td>{r.board || "—"}</td>
+                  <td>{r.year ?? "—"}</td>
+                  <td>{r.rollNo || "—"}</td>
+                  <td>{previousMarks(r)}</td>
+                  <td>{previousPercent(r)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {entries.map((e) => (
         <section key={e.examId} style={{ marginBottom: "4mm", breakInside: "avoid" }}>
           <p style={{ margin: "0 0 1mm" }}>

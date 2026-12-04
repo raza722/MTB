@@ -1,9 +1,10 @@
-import { admissionsPapersFor, type AdmissionsApplicant, type AdmissionsFee, type AdmissionsMeritList, type AdmissionsTest } from "@mtb/api";
+import { admissionsPapersFor, type AdmissionsApplicant, type AdmissionsFee, type AdmissionsMeritList, type AdmissionsPreviousResult, type AdmissionsTest } from "@mtb/api";
 import { formatCnic, formatDate, formatRs, formatSession } from "@mtb/domain";
 import { Children, type ReactNode } from "react";
 import { footerBoxes, Letterhead } from "../../app/print/letterhead";
 import "./admissions-print.css";
 import { dateOrBlank, mobileOrDash, orDash, scoreOf, sittingWhenWhere } from "./shared";
+import { prevPercent } from "./PreviousResults";
 
 /** Printable admissions papers: application form, entrance-test slip, merit list and the test's attendance sheet. */
 
@@ -70,6 +71,40 @@ function Table({ rows }: { rows: Array<[string, ReactNode]> }) {
   );
 }
 
+/**
+ * "Previous academic details" inside the form's table: the columns of the admission form's section G. A null row is
+ * an empty line to write on (the blank form).
+ */
+function PreviousTable({ rows }: { rows: Array<AdmissionsPreviousResult | null> }) {
+  const cell = "border border-border px-1 py-0.5";
+  return (
+    <table className="w-full border-collapse text-[8.5pt]">
+      <thead>
+        <tr>
+          {["Examination passed", "Year", "Board / university / school", "Roll no.", "Obtained", "Total", "%"].map((h) => (
+            <th key={h} className={`${cell} text-left font-medium text-ink-muted`}>
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={i}>
+            <td className={cell}>{r ? r.exam : <span className="block h-[5mm]" />}</td>
+            <td className={`${cell} tabular-nums`}>{r?.year}</td>
+            <td className={cell}>{r?.board}</td>
+            <td className={`${cell} mtb-mono`}>{r?.rollNo}</td>
+            <td className={`${cell} tabular-nums`}>{r?.obtained}</td>
+            <td className={`${cell} tabular-nums`}>{r?.total}</td>
+            <td className={`${cell} tabular-nums`}>{r ? (prevPercent(r) ?? "") : ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function ApplicationForm({ a }: { a: AdmissionsApplicant }) {
   return (
     <article className="mtb-doc mtb-doc-a4 adm-appform flex flex-col" aria-label={`Application ${a.applicationNo}`}>
@@ -87,6 +122,7 @@ export function ApplicationForm({ a }: { a: AdmissionsApplicant }) {
           ...(a.email ? ([["Email", a.email]] as Array<[string, string]>) : []),
           ["Address", [a.address, a.city].filter((x) => x?.trim()).join(", ") || "—"],
           ["Previous school", a.previousSchool ?? "—"],
+          ...(a.previousResults?.length ? ([["Previous academic details", <PreviousTable rows={a.previousResults} />]] as Array<[string, ReactNode]>) : []),
           ["Class applied for", <b>{`${a.classApplied}${a.stream ? ` · ${a.stream}` : ""}`}</b>],
           ["Entrance test", a.directAdmission ? "No test for this class (interview)" : a.testDate ? `${formatDate(a.testDate)}${a.testRollNo ? ` · seat ${a.testRollNo}` : ""}` : "To be booked"],
           ...(a.fee ? ([["Candidate fee", feeLine(a.fee)]] as Array<[string, string]>) : []),
@@ -155,14 +191,15 @@ export function BlankApplicationForm({ campus, campusName, session }: { campus: 
             </span>,
           ],
           ["B-form no.", line],
-          ["Father's name", line],
-          ["Father's CNIC", line],
+          ["Father's name (required)", line],
+          ["Father's CNIC (required)", line],
           ["Mother's name", line],
           ["Mobile", line],
           ["Email", line],
           ["Address", line],
           ["City", line],
           ["Previous school", line],
+          ["Previous academic details", <PreviousTable rows={[null, null]} />],
           ["Class applied for", line],
           ["Entrance test (office)", line],
           ["Candidate fee (office)", line],

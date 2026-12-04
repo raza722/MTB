@@ -41,6 +41,25 @@ export interface AdmissionsHistoryItem {
   by?: string;
 }
 
+/**
+ * One line of the admission form's "Previous academic details" (change request, 03-Dec-2026): an exam or class the
+ * child passed before MTB, e.g. Matric (9th & 10th) for a child applying to First Year. The same fields as the blank
+ * admission form's section G; the percentage is worked out from the marks. Kept with the application and copied to the
+ * student's record on admission (Students › profile › Previous academic details), where it is corrected afterwards.
+ */
+export interface AdmissionsPreviousResult {
+  /** "Matric (9th & 10th)", "Class 8 annual" */
+  exam: string;
+  /** The board or university, or the school for a class result. */
+  board: string;
+  year: number;
+  /** "" when the result has none (a school's own class result). */
+  rollNo: string;
+  obtained: number;
+  total: number;
+  group?: string;
+}
+
 export interface AdmissionsApplicant extends StudentPersonalExtras {
   id: string;
   /** "KC-APP-2627-0371" */
@@ -49,7 +68,7 @@ export interface AdmissionsApplicant extends StudentPersonalExtras {
   nameUr?: string;
   relation: "s/o" | "d/o";
   father: string;
-  /** 13 digits, or "" when the family didn't give it. */
+  /** 13 digits. Required on a new application since 03-Dec-2026; "" on older applications made without it. */
   fatherCnic: string;
   mother?: string;
   /** null when unknown (most applicants migrated from the old system have no real date of birth). */
@@ -57,6 +76,8 @@ export interface AdmissionsApplicant extends StudentPersonalExtras {
   gender: "F" | "M";
   bForm?: string;
   previousSchool?: string;
+  /** Oldest first; left out when the family gave none. */
+  previousResults?: AdmissionsPreviousResult[];
   campus: CampusCode;
   campusName: string;
   session: number;
@@ -381,8 +402,11 @@ export interface AdmissionsApplicationInput extends StudentPersonalExtras {
   dob: IsoDate;
   bForm?: string;
   previousSchool?: string;
+  /** Up to 8; an error names the field "previousResults.{n}.{field}" (n from 0). */
+  previousResults?: AdmissionsPreviousResult[];
   classApplied: string;
   father: string;
+  /** Required: 13 digits. */
   fatherCnic: string;
   mother?: string;
   mobile: string;

@@ -12,6 +12,7 @@ import { PrintSheet, printNow } from "../students/documents/print";
 import { BlankAdmissionForm } from "../students/documents/templates";
 import { apiMessage, fieldError } from "../students/shared";
 import { ChildExtrasFields, childExtrasSchema, EMPTY_EXTRAS, extrasBody, FamilyExtrasFields, familyExtrasSchema, type ExtrasForm } from "./extras";
+import { EMPTY_PREV, prevBody, prevErrors, prevLine, PreviousResultsFields, type PrevRow } from "./PreviousResults";
 import { AdmissionsSubNav, feeOrDash, sittingWhen, sittingWhenWhere, today } from "./shared";
 import { ApplicationForm, BlankApplicationForm, TestSlip, TestSlipSheet } from "./slips";
 
@@ -30,9 +31,13 @@ const childSchema = z.object({
   classApplied: z.string().min(1, { error: "Choose the class applied for." }),
   bForm: z.string().refine((v) => !v || isValidCnic(v), { error: "A B-form number has 13 digits." }),
 });
+// Father's name and CNIC are both required (change request, 03-Dec-2026): the form does not go on without them.
 const familySchema = z.object({
   father: z.string().trim().min(3, { error: "Enter the father's name." }),
-  fatherCnic: z.string().refine((v) => !v || isValidCnic(v), { error: "A CNIC has 13 digits, e.g. 36302-4567890-1." }),
+  fatherCnic: z
+    .string()
+    .min(1, { error: "Enter the father's CNIC: 13 digits, e.g. 36302-4567890-1." })
+    .refine((v) => isValidCnic(v), { error: "A CNIC has 13 digits, e.g. 36302-4567890-1." }),
   mobile: z.string().refine((v) => normalizeMobile(v) !== null, { error: "Enter a Pakistani mobile number, e.g. 0300-1234567." }),
   address: z
     .string()
@@ -108,6 +113,9 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<Form>(EMPTY);
   const [extras, setExtras] = useState<ExtrasForm>(EMPTY_EXTRAS);
+  // Previous academic details: one empty line to start with; empty lines are not sent.
+  const [prev, setPrev] = useState<PrevRow[]>([EMPTY_PREV]);
+  const previous = prevBody(prev);
   const [blankForm, setBlankForm] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [key, setKey] = useState(newIdempotencyKey);
@@ -129,14 +137,15 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
   const groupPapers = Boolean(chosenTest?.subjects.some((s) => s.stream));
 
   const apply = useMutation({
-    mutationFn: () => admissionsApi.apply(ctx, { ...form, ...extrasBody(extras), ...(form.stream ? { stream: form.stream } : {}), ...(rule?.testRequired ? {} : { feePaidNow: false }) }, key),
+    mutationFn: () =>
+      admissionsApi.apply(ctx, { ...form, ...extrasBody(extras), ...(previous.length ? { previousResults: previous } : {}), ...(form.stream ? { stream: form.stream } : {}), ...(rule?.testRequired ? {} : { feePaidNow: false }) }, key),
     onSuccess: (a) => {
       setDone(a);
       void queryClient.invalidateQueries({ queryKey: admissionsQueries.all() });
       toast({ title: `Application ${a.applicationNo} saved`, message: a.testDate ? `Entrance test on ${formatDate(a.testDate)}${a.testRollNo ? ` · seat ${a.testRollNo}` : ""}` : a.directAdmission ? "No test for this class: the principal can offer a seat after the interview." : "Book the entrance test when the fee is paid." });
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.field) setStep(CHILD_FIELDS.includes(e.field) ? 0 : FAMILY_FIELDS.includes(e.field) ? 1 : 2);
+      if (e instanceof ApiError && e.field) setStep(CHILD_FIELDS.includes(e.field) || e.field.startsWith("previousResults") ? 0 : FAMILY_FIELDS.includes(e.field) ? 1 : 2);
     },
   });
 
@@ -151,6 +160,10 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
     setExtras((x) => ({ ...x, ...patch }));
     clearErrors(Object.keys(patch));
   };
+  const setPrevRows = (rows: PrevRow[]) => {
+    setPrev(rows);
+    setErrors((e) => (Object.keys(e).some((k) => k.startsWith("previousResults")) ? Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith("previousResults"))) : e));
+  };
   const err = (f: string) => errors[f] ?? fieldError(apply.error, f);
   const next = () => {
     const found: Record<string, string> = {};
@@ -160,6 +173,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
     if (step === 0) {
       check(childSchema.safeParse(form));
       check(childExtrasSchema.safeParse(extras));
+      Object.assign(found, prevErrors(prev));
     }
     if (step === 1) {
       check(familySchema.safeParse(form));
@@ -176,6 +190,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
   const reset = () => {
     setForm(EMPTY);
     setExtras(EMPTY_EXTRAS);
+    setPrev([EMPTY_PREV]);
     setStep(0);
     setDone(null);
     setErrors({});
@@ -251,15 +266,26 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                     </fieldset>
                     <DatePicker label="Date of birth" required value={form.dob || null} maxDate={today()} onValueChange={(v) => set({ dob: v ?? "" })} error={err("dob")} help={ageOn(form.dob, ctx.session) || "As on the B-form or birth certificate."} />
                     <CnicInput label="B-form number" value={form.bForm ?? ""} onValueChange={(v) => set({ bForm: v })} error={err("bForm")} help="Optional. 13 digits, from NADRA." />
-                    <Input label="Previous school" value={form.previousSchool ?? ""} onChange={(e) => set({ previousSchool: e.target.value })} placeholder="None for a first school" />
                     <Select label="Class applied for" required value={form.classApplied} error={err("classApplied")} onChange={(e) => set({ classApplied: e.target.value, testId: undefined, stream: undefined })} options={[{ value: "", label: "Choose…" }, ...classes.map((c) => ({ value: c.classApplied, label: `${c.classApplied}${c.testRequired ? " · entrance test" : " · interview"}` }))]} />
                     <ChildExtrasFields value={extras} onChange={setX} errors={{ birthCertificateNo: err("birthCertificateNo") }} />
+                    <section className="grid gap-3 border-t border-border pt-4 sm:col-span-2" aria-labelledby="app-previous">
+                      <div className="grid gap-0.5">
+                        <h3 id="app-previous" className="m-0 text-title-3 text-ink">
+                          Previous academic details
+                        </h3>
+                        <p className="m-0 text-small text-ink-muted">
+                          The school the child comes from and the exams or classes passed there, from the result card: for First Year, the Matric (9th &amp; 10th) board result. Leave it empty for a first school. It goes on the student's record on admission.
+                        </p>
+                      </div>
+                      <Input label="Previous school" value={form.previousSchool ?? ""} error={err("previousSchool")} onChange={(e) => set({ previousSchool: e.target.value })} placeholder="None for a first school" />
+                      <PreviousResultsFields rows={prev} onChange={setPrevRows} error={err} />
+                    </section>
                   </div>
                 )}
                 {step === 1 && (
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Input label="Father's name" required value={form.father} error={err("father")} onChange={(e) => set({ father: e.target.value })} />
-                    <CnicInput label="Father's CNIC" value={form.fatherCnic} onValueChange={(v) => set({ fatherCnic: v })} error={err("fatherCnic")} help="Links brothers and sisters already at MTB, at any campus." />
+                    <CnicInput label="Father's CNIC" required value={form.fatherCnic} onValueChange={(v) => set({ fatherCnic: v })} error={err("fatherCnic")} help="Required. It also links brothers and sisters already at MTB, at any campus." />
                     <Input label="Mother's name" value={form.mother ?? ""} onChange={(e) => set({ mother: e.target.value })} />
                     <Input label="Mobile for SMS" required inputMode="tel" value={form.mobile} error={err("mobile")} onChange={(e) => set({ mobile: e.target.value })} />
                     <div className="sm:col-span-2">
@@ -270,7 +296,6 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                       onChange={setX}
                       errors={{ email: err("email"), homePhone: err("homePhone"), emergencyName: err("emergencyName"), emergencyMobile1: err("emergencyMobile1"), emergencyMobile2: err("emergencyMobile2") }}
                     />
-                    {!form.fatherCnic && <div className="sm:col-span-2"><Banner tone="warning">Without the father's CNIC, siblings can't be linked and the record is harder to match later. Ask the family for it if they have it.</Banner></div>}
                   </div>
                 )}
                 {step === 2 && (
@@ -320,10 +345,13 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                       ["Child", `${form.name}${form.nameUr ? ` · ${form.nameUr}` : ""} (${form.gender === "F" ? "girl" : "boy"})`],
                       ["Date of birth", form.dob ? `${formatDate(form.dob)} · ${ageOn(form.dob, ctx.session)}` : "—"],
                       ["Class", `${form.classApplied}${form.stream ? ` · ${form.stream}` : streams.length ? " · group to be chosen" : ""}`],
+                      ...(form.previousSchool || previous.length
+                        ? ([["Previous academic details", [form.previousSchool && `From ${form.previousSchool}`, ...previous.map(prevLine)].filter(Boolean).join("; ")]] as Array<[string, string]>)
+                        : []),
                       ...(extras.religion || extras.disability || extras.identificationMark || extras.birthCertificateNo
                         ? ([["More about the child", [extras.religion, extras.birthCertificateNo && `birth certificate ${extras.birthCertificateNo}`, extras.disability && `disability: ${extras.disability}`, extras.identificationMark && `mark: ${extras.identificationMark}`].filter(Boolean).join(" · ")]] as Array<[string, string]>)
                         : []),
-                      ["Father", `${form.father}${form.fatherCnic ? ` · ${formatCnic(form.fatherCnic)}` : " · CNIC not given"}${extras.fatherOccupation ? ` · ${extras.fatherOccupation}` : ""}${extras.fatherQualification ? ` · ${extras.fatherQualification}` : ""}`],
+                      ["Father", `${form.father} · ${formatCnic(form.fatherCnic)}${extras.fatherOccupation ? ` · ${extras.fatherOccupation}` : ""}${extras.fatherQualification ? ` · ${extras.fatherQualification}` : ""}`],
                       ...(form.mother || extras.motherOccupation || extras.motherQualification ? ([["Mother", [form.mother, extras.motherOccupation, extras.motherQualification].filter(Boolean).join(" · ")]] as Array<[string, string]>) : []),
                       ["Mobile", `${form.mobile}${extras.homePhone ? ` · home ${extras.homePhone}` : ""}${extras.email ? ` · ${extras.email}` : ""}`],
                       ["Address", `${form.address}${extras.city ? `, ${extras.city}` : ""}${extras.tempAddress ? ` · for now: ${extras.tempAddress}` : ""}`],

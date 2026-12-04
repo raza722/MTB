@@ -704,9 +704,22 @@ export interface ExamsHistoryEntry {
   subjects: Array<{ subjectId: string; name: string; mark: ExamsMark; max: number; date?: IsoDate; percent?: number | null; grade?: string | null }>;
 }
 
+/** An exam or class passed before MTB, from the student's record. Migrated entries may lack the year or the marks. */
+export interface ExamsPreviousResult {
+  exam: string;
+  board: string;
+  year: number | null;
+  rollNo: string;
+  obtained: number | null;
+  total: number | null;
+  group?: string;
+}
+
 export interface ExamsStudentHistory {
   person: ExamsPersonHit & { group?: string; guardianMobile?: string; address?: string };
   entries: ExamsHistoryEntry[];
+  /** Previous academic details on the student's record, oldest first; [] for a participant or when none is recorded. */
+  previous: ExamsPreviousResult[];
 }
 
 /* ================================================================================================ Teacher performance */

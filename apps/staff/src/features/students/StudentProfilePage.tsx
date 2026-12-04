@@ -242,7 +242,7 @@ function AttendanceTab({ grNo }: { grNo: string }) {
   );
 }
 
-/* ---------------------------------------------------------------- Board exams (earlier qualifications) */
+/* ---------------------------------------------------------------- Previous academic details (board exams and earlier class results) */
 
 const THIS_YEAR = Number(today().slice(0, 4));
 const num = (v: string) => (v.trim() === "" ? Number.NaN : Number(v));
@@ -250,9 +250,10 @@ const num = (v: string) => (v.trim() === "" ? Number.NaN : Number(v));
 const qualSchema = z
   .object({
     exam: z.string().trim().min(3, { error: "Enter the exam, e.g. SSC Part-I (Class 9) Annual 2026." }).max(80, { error: "Keep the exam under 80 letters." }),
-    board: z.string().trim().min(3, { error: "Enter the board, e.g. BISE Bahawalpur." }).max(60, { error: "Keep the board under 60 letters." }),
+    board: z.string().trim().min(3, { error: "Enter the board or school, e.g. BISE Bahawalpur." }).max(60, { error: "Keep this under 60 letters." }),
     year: z.number({ error: "Enter the year of the exam." }).int({ error: "Enter the year of the exam." }).min(1990, { error: `Enter a year from 1990 to ${THIS_YEAR}.` }).max(THIS_YEAR, { error: `Enter a year from 1990 to ${THIS_YEAR}.` }),
-    rollNo: z.string().trim().regex(/^[A-Za-z0-9-]{3,12}$/, { error: "The roll no. is 3 to 12 letters or digits." }),
+    // Optional since the change request of 03-Dec-2026: a school's own class result has no roll number.
+    rollNo: z.string().trim().regex(/^[A-Za-z0-9-]{0,12}$/, { error: "The roll no. is up to 12 letters or digits." }),
     total: z.number({ error: "Enter the total marks." }).int({ error: "Total marks are a whole number." }).min(1, { error: "Enter the total marks." }).max(2000, { error: "Total marks are 2,000 at most." }),
     obtained: z.number({ error: "Enter the marks obtained." }).min(0, { error: "Marks can't be below 0." }),
   })
@@ -318,7 +319,7 @@ function QualificationPanel({ p, row, open, onClose }: { p: StudentProfile; row:
       void queryClient.invalidateQueries({ queryKey: studentsQueries.all() });
       void queryClient.invalidateQueries({ queryKey: studentDocsQueries.all() });
       onClose();
-      toast({ title: row ? "Board exam corrected" : "Board exam added", message: "The character certificate starts from the latest one." });
+      toast({ title: row ? "Earlier result corrected" : "Earlier result added", message: "The character certificate starts from the latest one." });
     },
   });
   const reload = useMutation({
@@ -349,7 +350,7 @@ function QualificationPanel({ p, row, open, onClose }: { p: StudentProfile; row:
     <SidePanel
       open={open}
       onClose={onClose}
-      title={row ? "Correct board exam" : "Add board exam"}
+      title={row ? "Correct earlier result" : "Add earlier result"}
       description={`${p.name} · ${p.grNo}`}
       footer={
         <>
@@ -363,10 +364,10 @@ function QualificationPanel({ p, row, open, onClose }: { p: StudentProfile; row:
       <div className="grid gap-4">
         <StaleBanner error={save.error} onReload={() => reload.mutate()} reloading={reload.isPending} />
         <Input label="Exam" required placeholder="SSC Part-I (Class 9) Annual 2026" value={form.exam} error={err("exam")} onChange={(e) => set({ exam: e.target.value })} />
-        <Input label="Board" required value={form.board} error={err("board")} onChange={(e) => set({ board: e.target.value })} />
+        <Input label="Board, university or school" required value={form.board} error={err("board")} onChange={(e) => set({ board: e.target.value })} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Year" required inputMode="numeric" value={form.year} error={err("year")} onChange={(e) => set({ year: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
-          <Input label="Roll no." required mono value={form.rollNo} error={err("rollNo")} onChange={(e) => set({ rollNo: e.target.value })} />
+          <Input label="Roll no." mono value={form.rollNo} error={err("rollNo")} onChange={(e) => set({ rollNo: e.target.value })} help={err("rollNo") ? undefined : "If the result has one."} />
           <Input label="Marks obtained" required inputMode="decimal" value={form.obtained} error={err("obtained")} onChange={(e) => set({ obtained: e.target.value.replace(/[^0-9.]/g, "") })} help={pct ? `${pct}` : undefined} />
           <Input label="Total marks" required inputMode="numeric" value={form.total} error={err("total")} onChange={(e) => set({ total: e.target.value.replace(/\D/g, "") })} />
         </div>
@@ -389,21 +390,21 @@ function QualificationsCard({ p }: { p: StudentProfile }) {
     <section className="mtb-card" aria-labelledby="quals-title">
       <header className="mtb-card-header flex-wrap">
         <div className="grid">
-          <h3 id="quals-title">Board exams and earlier results</h3>
-          <span className="text-small text-ink-muted">From other schools or boards. The character certificate starts from the latest one.</span>
+          <h3 id="quals-title">Previous academic details</h3>
+          <span className="text-small text-ink-muted">Board exams and class results from before MTB, as given on the admission form. The character certificate starts from the latest one.</span>
         </div>
         {editable && (
           <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
-            Add board exam
+            Add earlier result
           </Button>
         )}
       </header>
       <DataTable
-        caption="Board exams and earlier results"
+        caption="Previous academic details"
         rows={rows}
         stickyHeader={false}
         density="dense"
-        empty={<EmptyState icon="award" title="No board exams on record" description="Add the student's earlier board results, for example Class 8 or Matric Part-I." />}
+        empty={<EmptyState icon="award" title="No previous academic details on record" description="Add the student's earlier results, for example Class 8 or Matric (9th & 10th)." />}
         columns={[
           { key: "exam", header: "Exam", render: (q) => <span className="grid"><span className="mtb-cell-primary">{q.exam}</span><span className="mtb-cell-secondary">{q.board}</span></span> },
           { key: "year", header: "Year", width: 70, render: (q) => (q.year ? <span className="tabular-nums">{q.year}</span> : <span className="text-ink-subtle">—</span>) },
