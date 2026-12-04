@@ -20,7 +20,8 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { useCan, useCtx, useSessionUser } from "../../../app/session";
 import { apiMessage, fieldError, LoadError, today } from "../shared";
-import { CardBackSwitch, PrintSheet, printNow } from "./print";
+import { IdCardOutput } from "./IdCardOutput";
+import { PrintSheet, printNow } from "./print";
 import { DocumentView, docPaper, type DocInput } from "./templates";
 
 const CHARACTER = ["Excellent", "Very good", "Good", "Satisfactory"];
@@ -82,7 +83,6 @@ export function IssueDocumentPanel({ open, onClose, grNo, initialType }: { open:
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [key, setKey] = useState(newIdempotencyKey);
   const [issued, setIssued] = useState<StudentDocIssued | null>(null);
-  const [backs, setBacks] = useState(false);
   const sessionStart = `${ctx.session}-04-01`;
   const handover = isHandoverDoc(type);
 
@@ -324,10 +324,13 @@ export function IssueDocumentPanel({ open, onClose, grNo, initialType }: { open:
         {preview && !isHandoverDoc(preview.type) && (issued || !block) && (
           <div className="grid gap-2">
             <span className="mtb-label">{issued ? "Printed document" : "Preview"}</span>
-            {preview.type === "ID_CARD" && <CardBackSwitch checked={backs} onChange={setBacks} />}
-            <PrintSheet paper={docPaper(preview.type)} label={`${STUDENT_DOC_LABEL[preview.type]} preview`} zoom={preview.type === "ID_CARD" ? 0.62 : 0.55}>
-              <DocumentView d={preview} backs={backs} />
-            </PrintSheet>
+            {preview.type === "ID_CARD" ? (
+              <IdCardOutput cards={[preview]} name={issued?.serialNo ?? preview.snapshot.grNo} zoom={0.62} draft={!issued} />
+            ) : (
+              <PrintSheet paper={docPaper(preview.type)} label={`${STUDENT_DOC_LABEL[preview.type]} preview`} zoom={0.55}>
+                <DocumentView d={preview} />
+              </PrintSheet>
+            )}
           </div>
         )}
       </div>

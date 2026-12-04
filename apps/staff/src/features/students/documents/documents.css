@@ -42,10 +42,18 @@
 .mtb-idcard-seal { width: 19mm; height: 19mm; border-radius: 999px; border: 0.3mm dashed var(--ink-subtle); display: grid; place-content: center; text-align: center; font-size: 5.6pt; color: var(--ink-subtle); align-self: center; }
 .mtb-idcard-signs { display: flex; justify-content: space-between; align-items: end; gap: 4mm; padding: 0 3mm 2mm; }
 .mtb-idcard-sign { flex: 1; border-top: 0.25mm solid var(--ink); padding-top: 0.6mm; text-align: center; font-size: 6pt; color: var(--ink-muted); }
-.mtb-idcard-blank { width: 85.6mm; height: 54mm; }
 
-/* A sheet of ten cards on A4 (8 mm margins) */
-.mtb-idsheet { width: 194mm; display: grid; grid-template-columns: repeat(2, 85.6mm); justify-content: center; column-gap: 8mm; row-gap: 2.5mm; align-content: start; }
+/*
+ * A page of ID cards (an A4 or Letter sheet, or a card-size page): every card and cut guide sits at its exact place in
+ * mm (sheetLayout in cardPdf.ts, which the PDF is built from too), on a page with no margin of its own.
+ */
+.mtb-idsheet { position: relative; overflow: hidden; background: #fff; flex: none; box-sizing: border-box; }
+.mtb-idslot { position: absolute; width: 85.6mm; height: 54mm; transform-origin: 0 0; }
+.mtb-idcut { position: absolute; box-sizing: content-box; border: 0 solid #000; }
+.mtb-idcut-v { border-left-width: 0.12mm; }
+.mtb-idcut-h { border-top-width: 0.12mm; }
+/* The cards drawn once more at their real size, off the screen, while the PDF is made (IdCardOutput). */
+.mtb-idstage { position: fixed; left: -10000px; top: 0; width: 90mm; pointer-events: none; }
 
 /* A4 landscape sheet (10 mm margins): the board-document collection sheet */
 .mtb-doc-a4l { width: 277mm; padding: 6mm 0; font-size: 9.5pt; line-height: 1.3; }
@@ -73,13 +81,18 @@
   .mtb-doc-zoom { zoom: var(--doc-zoom, 0.72); display: grid; justify-items: center; gap: 20px; }
   .mtb-doc { box-shadow: var(--shadow-md); }
   .mtb-doc-zoom .mtb-print-area > * + * { margin-top: 20px; }
-  .mtb-idsheet { padding: 6mm 0; background: var(--surface); }
+  .mtb-idsheet { box-shadow: var(--shadow-md); }
+  /* card-size pages side by side, not one long column */
+  .mtb-doc-zoom .mtb-print-area:has(> .mtb-idsheet-card) { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+  .mtb-doc-zoom .mtb-print-area:has(> .mtb-idsheet-card) > * + * { margin-top: 0; }
   .mtb-doc-a4l { padding: 8mm; }
   .mtb-labelsheet { box-shadow: var(--shadow-md); }
 }
 
 @media print {
-  .mtb-doc, .mtb-idcard { box-shadow: none !important; }
+  .mtb-doc, .mtb-idcard, .mtb-idsheet { box-shadow: none !important; }
+  .mtb-idsheet { break-inside: avoid; }
+  .mtb-idstage { display: none !important; }
   .mtb-doc-desk, .mtb-doc-zoom { display: block !important; padding: 0 !important; background: none !important; zoom: 1 !important; }
   .mtb-doc + .mtb-doc, .mtb-idsheet + .mtb-idsheet, .mtb-labelsheet + .mtb-labelsheet { break-before: page; }
   .mtb-doc-screen-only { display: none !important; }

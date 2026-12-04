@@ -51,8 +51,9 @@ import { apiMessage, classShortOf, fieldError, isBoardClass, LoadError, stagger,
 import { AdmissionFormsPanel, AdmissionSlipsPanel, LettersPanel } from "./BatchPanels";
 import { CollectionSheetPanel } from "./CollectionSheetPanel";
 import { DOC_SHORT, IssueDocumentPanel } from "./IssueDocumentPanel";
-import { CardBackSwitch, PrintSheet, printNow } from "./print";
-import { DocumentView, docPaper, IdCardSheets, type DocInput } from "./templates";
+import { IdCardOutput } from "./IdCardOutput";
+import { PrintSheet, printNow } from "./print";
+import { DocumentView, docPaper, type DocInput } from "./templates";
 
 const ICON: Record<StudentDocType, IconName> = {
   ID_CARD: "idCard",
@@ -89,7 +90,6 @@ function DocumentPanel({ doc, open, onClose }: { doc: StudentDocIssued | null; o
   const [reason, setReason] = useState("");
   const [other, setOther] = useState("");
   const [current, setCurrent] = useState<StudentDocIssued | null>(doc);
-  const [backs, setBacks] = useState(false);
   const [returning, setReturning] = useState(false);
   const [returnedOn, setReturnedOn] = useState<string>(today());
   const [returnError, setReturnError] = useState("");
@@ -251,10 +251,14 @@ function DocumentPanel({ doc, open, onClose }: { doc: StudentDocIssued | null; o
             ["Prints", `${d.prints.length} (${d.prints.length - 1} ${d.prints.length - 1 === 1 ? "reprint" : "reprints"})`],
           ]}
         />
-        {d.type === "ID_CARD" && <CardBackSwitch checked={backs} onChange={setBacks} />}
-        <PrintSheet paper={docPaper(d.type)} label={`${STUDENT_DOC_LABEL[d.type]} ${d.serialNo}`} zoom={d.type === "ID_CARD" ? 0.62 : 0.55}>
-          <DocumentView d={asInput(d)} backs={backs} />
-        </PrintSheet>
+        {d.type === "ID_CARD" ? (
+          // The paper and the back are chosen here; printing stays with Reprint… below, which logs it with a reason.
+          <IdCardOutput cards={[asInput(d)]} name={d.serialNo} zoom={0.62} actions={false} />
+        ) : (
+          <PrintSheet paper={docPaper(d.type)} label={`${STUDENT_DOC_LABEL[d.type]} ${d.serialNo}`} zoom={0.55}>
+            <DocumentView d={asInput(d)} />
+          </PrintSheet>
+        )}
         <div className="grid gap-2">
           <span className="mtb-label">Print log</span>
           <Timeline label="Print log" items={[...d.prints].reverse().map((pr, i) => ({ id: `${pr.at}-${i}`, date: pakistanDate(pr.at), title: i === d.prints.length - 1 ? "Original printed" : `Reprint ${d.prints.length - i - 1}`, description: `${formatDateTime(pr.at)} · ${pr.by}${pr.reason ? ` · ${pr.reason}` : ""}`, icon: "printer", tone: i === d.prints.length - 1 ? "brand" : "neutral" }))} />
@@ -313,27 +317,42 @@ function DocumentPanel({ doc, open, onClose }: { doc: StudentDocIssued | null; o
   );
 }
 
-/** ID cards for a whole class: preview the sheet, issue a serial for each card, print ten to an A4 sheet. */
+/**
+ * ID cards for a whole class and section in one go (change request 03-Dec-2026, Module 03). Choose the class, then
+ * the section: every enrolled student gets a card with its own serial number, and the set is printed or saved as a
+ * print-ready PDF on the paper chosen (IdCardOutput). A class whose cards were issued earlier this session can be
+ * printed again without new serial numbers; that is logged on each card with the reason, as a single reprint is.
+ */
 function ClassCardsPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ctx = useCtx();
   const toast = useToast();
   const queryClient = useQueryClient();
   const classes = useQuery(metaQueries.classes(ctx.campus));
-  const [cs, setCs] = useState("");
+  const [cls, setCls] = useState("");
+  const [section, setSection] = useState("");
+  const cs = cls && section ? `${cls}-${section}` : "";
   const roster = useQuery({ ...studentDocsQueries.classRoster(ctx, cs), enabled: open && Boolean(cs) });
+  const register = useQuery({ ...studentDocsQueries.register(ctx, "ID_CARD"), enabled: open && Boolean(cs) });
   const [confirming, setConfirming] = useState(false);
   const [issued, setIssued] = useState<StudentDocIssued[] | null>(null);
+  /** The set on screen was issued earlier: printing it again is logged on every card, once. */
+  const [again, setAgain] = useState(false);
+  const [reason, setReason] = useState("Class set printed again");
+  const [logged, setLogged] = useState(false);
   const [skipped, setSkipped] = useState<Array<{ name: string; reason: string }>>([]);
   const [key, setKey] = useState(newIdempotencyKey);
-  const [backs, setBacks] = useState(false);
+  const startOver = () => {
+    setIssued(null);
+    setAgain(false);
+    setLogged(false);
+    setReason("Class set printed again");
+    setSkipped([]);
+    setConfirming(false);
+    setKey(newIdempotencyKey());
+  };
   useEffect(() => {
-    if (open) {
-      setIssued(null);
-      setSkipped([]);
-      setConfirming(false);
-      setKey(newIdempotencyKey());
-    }
-  }, [open]);
+    if (open) startOver();
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const issue = useMutation({
     mutationFn: () => studentDocsApi.issue(ctx, { type: "ID_CARD", grNos: (roster.data ?? []).map((s) => s.grNo), details: {} }, key), // valid until the session's end at this campus (server default)
     onSuccess: (r) => {
@@ -341,41 +360,75 @@ function ClassCardsPanel({ open, onClose }: { open: boolean; onClose: () => void
       setIssued(r.issued);
       setSkipped(r.skipped);
       void queryClient.invalidateQueries({ queryKey: studentDocsQueries.all() });
-      toast({ title: `${r.issued.length} ID cards issued for ${cs}`, message: r.skipped.length ? `${r.skipped.length} skipped. Printing now.` : "Printing now: ten cards to an A4 sheet." });
+      toast({ title: `${r.issued.length} ID cards issued for ${cs}`, message: r.skipped.length ? `${r.skipped.length} skipped. Printing now.` : "Printing now. Change the paper or download the PDF under the preview." });
       printNow();
     },
   });
-  const options = (classes.data ?? []).flatMap((c) => c.sections.map((s) => `${c.short}-${s}`));
+  const classInfo = (classes.data ?? []).find((c) => c.short === cls);
+  // Cards of this section's students that are in force: issued this session, not cancelled, not handed back.
+  const held = (() => {
+    const byGr = new Map<string, StudentDocIssued>();
+    for (const d of register.data?.items ?? []) if (d.type === "ID_CARD" && d.status === "ISSUED" && !d.returnedOn && !byGr.has(d.grNo)) byGr.set(d.grNo, d);
+    return (roster.data ?? []).flatMap((s) => (byGr.has(s.grNo) ? [byGr.get(s.grNo)!] : []));
+  })();
+  const students = roster.data?.length ?? 0;
   const preview: DocInput[] = issued
     ? issued.map((d) => asInput(d, 1))
     : (roster.data ?? []).map((s) => ({ type: "ID_CARD" as const, serialNo: "Assigned on issue", issuedOn: today(), details: {}, snapshot: s }));
+  const logReprints = async () => {
+    if (!again || logged || !issued) return;
+    const why = reason.trim();
+    if (why.length < 3) throw new Error("Say why the cards are printed again; it is kept in each card's print log.");
+    for (const d of issued) await studentDocsApi.reprint(d.id, why, newIdempotencyKey());
+    setLogged(true);
+    void queryClient.invalidateQueries({ queryKey: studentDocsQueries.all() });
+  };
   return (
     <SidePanel
       open={open}
       onClose={onClose}
       wide
-      title={issued ? `${issued.length} ID cards issued` : "ID cards for a class"}
-      description="CR80 cards, ten to an A4 sheet. Each card gets its own serial number in the register."
+      title={issued ? `${issued.length} ID ${issued.length === 1 ? "card" : "cards"} ${again ? `of ${cs}` : "issued"}` : "ID cards for a class"}
+      description={issued && again ? "Issued earlier this session. Printing them again gives no new serial numbers." : "Every student of the class and section at once. Each card gets its own serial number in the register."}
       footer={
         issued ? (
           <>
-            <Button onClick={onClose}>Done</Button>
-            <Button variant="primary" icon="printer" onClick={() => window.print()}>
-              Print
+            <Button onClick={startOver}>Another class</Button>
+            <Button variant="primary" onClick={onClose}>
+              Done
             </Button>
           </>
         ) : (
           <>
             <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" icon="idCard" disabled={!roster.data?.length} onClick={() => setConfirming(true)}>
-              Issue {roster.data?.length ?? 0} cards and print
+            <Button variant="primary" icon="idCard" disabled={!students} onClick={() => setConfirming(true)}>
+              Issue {students} cards and print
             </Button>
           </>
         )
       }
     >
       <div className="grid gap-4">
-        {!issued && <Select label="Class and section" value={cs} onChange={(e) => setCs(e.target.value)} options={[{ value: "", label: "Choose…" }, ...options]} />}
+        {!issued && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select
+              label="Class"
+              value={cls}
+              onChange={(e) => {
+                setCls(e.target.value);
+                setSection("");
+              }}
+              options={[{ value: "", label: "Choose…" }, ...(classes.data ?? []).map((c) => ({ value: c.short, label: c.name }))]}
+            />
+            <Select
+              label="Section"
+              value={section}
+              disabled={!classInfo}
+              onChange={(e) => setSection(e.target.value)}
+              options={[{ value: "", label: classInfo ? "Choose…" : "Choose the class first" }, ...(classInfo?.sections ?? []).map((x) => ({ value: x, label: x }))]}
+            />
+          </div>
+        )}
         {skipped.length > 0 && (
           <Banner tone="warning" title={`${skipped.length} not issued`}>
             {skipped.map((s) => `${s.name}: ${s.reason}`).join(" ")}
@@ -384,12 +437,38 @@ function ClassCardsPanel({ open, onClose }: { open: boolean; onClose: () => void
         {roster.isError && <LoadError what="class list" error={roster.error} onRetry={() => void roster.refetch()} />}
         {cs && roster.isLoading && <Skeleton height={320} />}
         {cs && roster.data?.length === 0 && <EmptyState icon="students" title="No students" description={`Nobody is enrolled in ${cs}.`} />}
-        {preview.length > 0 && <CardBackSwitch checked={backs} onChange={setBacks} />}
-        {preview.length > 0 && (
-          <PrintSheet paper="ID_SHEET" label={`ID cards ${cs}`} zoom={0.5}>
-            <IdCardSheets cards={preview} backs={backs} />
-          </PrintSheet>
+        {!issued && students > 0 && held.length > 0 && (
+          <Banner
+            tone="info"
+            icon="idCard"
+            title={`${held.length} of ${students} students of ${cs} already hold a card issued this session`}
+            actions={
+              <Button
+                size="sm"
+                icon="printer"
+                onClick={() => {
+                  setIssued(held);
+                  setAgain(true);
+                }}
+              >
+                Print these cards
+              </Button>
+            }
+          >
+            Print them again, or save them as a PDF, with the same serial numbers. Issuing new cards cancels and replaces these.
+          </Banner>
         )}
+        {issued && again && (
+          <Input
+            label="Reason for printing again"
+            required
+            disabled={logged}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            help={logged ? "Logged on every card. Print or download as often as needed now." : "Kept in each card's print log when you print or download."}
+          />
+        )}
+        {preview.length > 0 && <IdCardOutput cards={preview} name={cs} draft={!issued} {...(again ? { beforeOutput: logReprints } : {})} />}
       </div>
       <ConfirmDialog
         open={confirming}
@@ -399,13 +478,13 @@ function ClassCardsPanel({ open, onClose }: { open: boolean; onClose: () => void
         }}
         onConfirm={() => issue.mutate()}
         icon="idCard"
-        title={`Issue ${roster.data?.length ?? 0} ID cards for ${cs}?`}
+        title={`Issue ${students} ID cards for ${cs}?`}
         message="Each student gets a new serial number. Any card already issued this session is cancelled and replaced, and the register records it."
         details={[
-          ["Class", cs],
-          ["Cards", String(roster.data?.length ?? 0)],
+          ["Class and section", cs],
+          ["Cards", String(students)],
+          ...(held.length ? ([["Cards replaced", String(held.length)]] as Array<[string, string]>) : []),
           ["Valid until", "The last day of the session at this campus"],
-          ["A4 sheets", String(Math.ceil((roster.data?.length ?? 0) / 10) * (backs ? 2 : 1)) + (backs ? " (fronts and backs)" : "")],
         ]}
         confirmLabel="Issue and print"
         loading={issue.isPending}

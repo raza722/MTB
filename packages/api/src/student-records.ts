@@ -417,7 +417,7 @@ export const STUDENT_DOC_LABEL: Record<StudentDocType, string> = {
 
 /** Paper each document prints on. */
 export const STUDENT_DOC_PAPER: Record<StudentDocType, string> = {
-  ID_CARD: "ID card size (CR80), 10 to an A4 sheet",
+  ID_CARD: "ID card size (CR80): an A4 or Letter sheet of cards, or card paper",
   ADMISSION_SLIP: "Half A4, two to a sheet",
   LEAVING_CERT: "A4",
   CHARACTER_CERT: "A4",

@@ -1,16 +1,21 @@
-import { Switch } from "@mtb/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { useAppearance } from "../../../app/appearance";
 import { footerBoxes } from "../../../app/print/letterhead";
 import "./documents.css";
 
-/** A4_LANDSCAPE: wide registers and sign-for sheets. A4_LABELS: eight postal labels to an A4 sheet. */
-export type Paper = "A4" | "A5" | "ID_SHEET" | "A4_LANDSCAPE" | "A4_LABELS";
+/**
+ * A4_LANDSCAPE: wide registers and sign-for sheets. A4_LABELS: eight postal labels to an A4 sheet. The three ID papers
+ * (an A4 or Letter sheet of cards, or a card-size page) have no page margin: IdCardSheets places every card and cut
+ * guide on the full page itself, as the PDF does.
+ */
+export type Paper = "A4" | "A5" | "ID_SHEET" | "ID_SHEET_LETTER" | "ID_CARD" | "A4_LANDSCAPE" | "A4_LABELS";
 
 const PAGE_SIZE: Record<Paper, string> = {
   A4: "size: A4 portrait; margin: 10mm;",
   A5: "size: A5 portrait; margin: 8mm;",
-  ID_SHEET: "size: A4 portrait; margin: 8mm;",
+  ID_SHEET: "size: 210mm 297mm; margin: 0;",
+  ID_SHEET_LETTER: "size: 215.9mm 279.4mm; margin: 0;",
+  ID_CARD: "size: 85.6mm 54mm; margin: 0;",
   A4_LANDSCAPE: "size: A4 landscape; margin: 10mm 10mm 14mm;",
   A4_LABELS: "size: A4 portrait; margin: 10mm;",
 };
@@ -40,16 +45,6 @@ export function PrintSheet({ paper, label, zoom = 0.72, footer, children }: { pa
           {children}
         </div>
       </div>
-    </div>
-  );
-}
-
-/** "Print the back too": the backs follow each sheet of fronts, mirrored for two-sided printing. */
-export function CardBackSwitch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="grid gap-1">
-      <Switch label="Print the back of the card too (two-sided printing)" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="text-small text-ink-muted">The backs come on the next sheet in mirrored order, so they line up when the printer turns the sheet over.</span>
     </div>
   );
 }

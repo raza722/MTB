@@ -5,6 +5,7 @@ import { CREST_SRC, Letterhead, printStamp, SCHOOL_NAME, schoolHeading } from ".
 import { CAMPUS_CODES, CAMPUS_LABEL } from "../../../app/shell/campus";
 import { classShortOf, sectionOf } from "../shared";
 import { PhotoBox } from "@mtb/ui";
+import { backSlot, CARD_PAGE_SCALE, sheetLayout, type CardPaper } from "./cardPdf";
 
 /*
  * Printed student documents, laid out as the old desktop system printed them (its report designs and the printouts
@@ -153,32 +154,49 @@ export function IdCardBack({ d }: { d: DocInput }) {
 }
 
 /**
- * Ten cards to an A4 sheet; later cards go on the next sheet. With `backs`, each sheet of fronts is followed by a
- * sheet of backs in mirrored order (left and right swapped in each row), so a two-sided print lines up.
+ * The cards on the paper chosen, page by page, every card and cut guide at its exact place in mm (sheetLayout, which
+ * the PDF is built from too): ten to an A4 sheet, eight to a Letter sheet, or one to a card-size page. With `backs`,
+ * each sheet of fronts is followed by a sheet of backs in mirrored order (left and right swapped in each row), so a
+ * two-sided print lines up; on card paper each card's back follows its front.
  */
-export function IdCardSheets({ cards, backs = false }: { cards: DocInput[]; backs?: boolean }) {
-  const pages: DocInput[][] = [];
-  for (let i = 0; i < cards.length; i += 10) pages.push(cards.slice(i, i + 10));
-  const total = pages.length * (backs ? 2 : 1);
+export function IdCardSheets({ cards, backs = false, paper = "A4", cutMarks = true }: { cards: DocInput[]; backs?: boolean; paper?: CardPaper; cutMarks?: boolean }) {
+  const layout = sheetLayout(paper);
+  const onCard = paper === "CARD";
+  const mm = (v: number) => `${Math.round(v * 1000) / 1000}mm`;
+  const batches: DocInput[][] = [];
+  for (let i = 0; i < cards.length; i += layout.perPage) batches.push(cards.slice(i, i + layout.perPage));
+  const total = batches.length * (backs ? 2 : 1);
+  const face = (slot: number, key: string, node: ReactNode) => {
+    const s = layout.slots[slot]!;
+    return (
+      <div key={key} className="mtb-idslot" style={{ left: mm(s.x), top: mm(s.y), ...(onCard ? { transform: `scale(${CARD_PAGE_SCALE})` } : {}) }}>
+        {node}
+      </div>
+    );
+  };
+  const page = (key: string, label: string, faces: ReactNode[]) => (
+    <section key={key} className={`mtb-idsheet${onCard ? " mtb-idsheet-card" : ""}`} style={{ width: mm(layout.paper.w), height: mm(layout.paper.h) }} aria-label={label}>
+      {faces}
+      {cutMarks &&
+        layout.marks.map((m, i) => (
+          <span
+            key={`cut-${i}`}
+            className={`mtb-idcut ${m.x1 === m.x2 ? "mtb-idcut-v" : "mtb-idcut-h"}`}
+            aria-hidden="true"
+            style={{ left: mm(Math.min(m.x1, m.x2)), top: mm(Math.min(m.y1, m.y2)), width: mm(Math.abs(m.x2 - m.x1)), height: mm(Math.abs(m.y2 - m.y1)) }}
+          />
+        ))}
+    </section>
+  );
   return (
     <>
-      {pages.map((p, i) => {
-        const mirrored: Array<DocInput | null> = [];
-        for (let r = 0; r < p.length; r += 2) mirrored.push(p[r + 1] ?? null, p[r]!);
-        return (
-          <Fragment key={i}>
-            <section className="mtb-idsheet" aria-label={`Sheet ${i * (backs ? 2 : 1) + 1} of ${total}${backs ? ", fronts" : ""}`}>
-              {p.map((c) => (
-                <IdCard key={c.serialNo + c.snapshot.grNo} d={c} />
-              ))}
-            </section>
-            {backs && (
-              <section className="mtb-idsheet" aria-label={`Sheet ${i * 2 + 2} of ${total}, backs (mirrored for two-sided printing)`}>
-                {mirrored.map((c, k) => (c ? <IdCardBack key={`b-${c.serialNo}${c.snapshot.grNo}`} d={c} /> : <span key={`blank-${k}`} className="mtb-idcard-blank" aria-hidden="true" />))}
-              </section>
-            )}
-          </Fragment>
-        );
+      {batches.flatMap((p, i) => {
+        const n = i * (backs ? 2 : 1) + 1;
+        const what = onCard ? "Card" : "Sheet";
+        return [
+          page(`f${i}`, `${what} ${n} of ${total}${backs ? ", front" : ""}`, p.map((c, k) => face(k, `f-${c.serialNo}${c.snapshot.grNo}`, <IdCard d={c} />))),
+          ...(backs ? [page(`b${i}`, `${what} ${n + 1} of ${total}, back${onCard ? "" : " (mirrored for two-sided printing)"}`, p.map((c, k) => face(backSlot(layout, k), `b-${c.serialNo}${c.snapshot.grNo}`, <IdCardBack d={c} />)))] : []),
+        ];
       })}
     </>
   );
