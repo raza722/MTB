@@ -18,6 +18,7 @@ export function useToday(): IsoDate {
 
 const NAV: SubNavItem[] = [
   { to: "/attendance", label: "Today", icon: "attendance", exact: true },
+  { to: "/attendance/class-summary", label: "Class summary", icon: "listChecks" },
   { to: "/attendance/monthly", label: "Monthly sheet", icon: "calendar" },
   { to: "/attendance/students", label: "Student reports", icon: "user" },
   { to: "/attendance/absentees", label: "Absentees", icon: "message" },
@@ -85,6 +86,8 @@ export interface SessionSpan {
   starts: IsoDate;
   /** Last day with registers: today in the current session, the read span's last day in an earlier one. */
   last: IsoDate;
+  /** The session's last day (a day off can be marked up to it). */
+  sessionEnds: IsoDate;
   /** The campus's weekly days off, 0 = Sunday … 6 = Saturday. */
   weeklyOff: number[];
   /** False until the school calendar has answered; queries that depend on the span wait for it. */
@@ -109,6 +112,7 @@ export function useSessionSpan(): SessionSpan {
     today,
     starts,
     last: ends < today ? ends : today,
+    sessionEnds: d?.ends ?? `${ctx.session + 1}-03-31`,
     weeklyOff: d?.weeklyOff ?? [0],
     ready: !!d,
   };

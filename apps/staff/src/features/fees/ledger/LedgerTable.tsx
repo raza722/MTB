@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useState } from "react";
 import { useCtx, useReadOnly } from "../../../app/session";
-import { feeToday, FeesDocHead, PaperSize, useCanAny } from "../shared";
+import { feeToday, FeesDocHead, LowAttendanceAlert, PaperSize, useCanAny } from "../shared";
 import { AddChargePanel, CancelChargeModal } from "./ChargePanels";
 
 const DOC_LABEL: Record<LedgerDocType, string> = { CHARGE: "Charge", LATE_FINE: "Late fine", RECEIPT: "Receipt", CANCELLATION: "Cancellation", UNAPPLIED: "Unapplied salary deduction" };
@@ -285,6 +285,11 @@ export function LedgerTable({ grNo, defaultSession, student }: { grNo: string; d
             <dt className="text-ink-muted">Admission date</dt>
             <dd className="m-0 tabular-nums">{student.admissionDate ? formatDate(student.admissionDate) : ""}</dd>
           </dl>
+        </div>
+      )}
+      {ledger.data?.attendance?.below && (
+        <div className="mtb-no-print">
+          <LowAttendanceAlert attendance={ledger.data.attendance} name={student?.name ?? "This student"} />
         </div>
       )}
       <div className={cx("flex flex-wrap items-end justify-between gap-4", paperCard && "mtb-no-print")}>

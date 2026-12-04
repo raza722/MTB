@@ -56,6 +56,8 @@ export interface AttendanceCampusRow extends AttendanceTotals {
 export interface AttendanceClosedDay {
   name: string;
   kind: SchoolEventKind | "WEEKLY_OFF";
+  /** The class's own day off (prep leave or an off day marked from its register): it can be taken back. */
+  ownDayOff?: boolean;
 }
 
 export interface AttendanceDay {
@@ -305,14 +307,23 @@ export interface AttendanceSmsResult {
 
 /* ------------------------------------------------------------------ Calendar */
 
-export type SchoolEventKind = "HOLIDAY" | "VACATION" | "EXAM" | "EVENT";
+/** OFFDAY: a scheduled day off, such as the last Saturday of the month. PREP: prep leave before exams (staff still work). */
+export type SchoolEventKind = "HOLIDAY" | "VACATION" | "EXAM" | "EVENT" | "OFFDAY" | "PREP";
 
 export const SCHOOL_EVENT_KIND_LABEL: Record<SchoolEventKind, string> = {
   HOLIDAY: "Public holiday",
   VACATION: "Vacation",
   EXAM: "Exams",
   EVENT: "School event",
+  OFFDAY: "Off day",
+  PREP: "Prep leave",
 };
+
+/** A wing: a class level (Montessori, Primary, Middle…) that has classes at the campus in the session. */
+export interface CalendarLevel {
+  id: string;
+  name: string;
+}
 
 export interface SchoolEvent {
   /** Exam days from the exam date sheets (TERM / BOARD papers) come as kind EXAM with id "exam-{examId}-{yyyymmdd}", locked:
@@ -334,6 +345,11 @@ export interface SchoolEvent {
   /** The entry can no longer be changed or removed (it has started and closed registers, or came from the old system). */
   locked?: boolean;
   lockedReason?: string;
+  /** The wing the entry is for (its id in `levels`) and its name; absent = every class of the campus. */
+  level?: string;
+  levelName?: string;
+  /** Set on a class's own entry: a day off marked from its register, or a rest day from the old system. */
+  classSection?: string;
 }
 
 export interface SchoolEventBody {
@@ -346,6 +362,34 @@ export interface SchoolEventBody {
   nameUr?: string;
   closesRegisters: boolean;
   note?: string;
+  /** A wing's id from `levels` for an entry of that wing only ("" or absent: every class). Needs one campus. */
+  level?: string;
+}
+
+/** A class's own day off, marked from its register: prep leave before exams, or an off day. */
+export type ClassDayOffKind = "PREP" | "OFFDAY";
+
+export interface ClassDayOffBody {
+  campus: CampusCode;
+  session: number;
+  date: IsoDate;
+  kind: ClassDayOffKind;
+  note?: string;
+}
+
+/** A calendar entry that starts within two days: shown in the bell. */
+export interface CalendarNotice {
+  /** "cal-{entry id}" */
+  id: string;
+  /** "In 2 days: Iqbal Day", "Tomorrow: …", "Today: …" */
+  title: string;
+  /** Kind · dates · wing or "All classes" · campus (when the reader has several). */
+  body: string;
+  date: IsoDate;
+  kind: SchoolEventKind;
+  at: IsoDateTime;
+  read: boolean;
+  campus: CampusScope;
 }
 
 export interface AttendanceCalendarData {
@@ -366,6 +410,8 @@ export interface AttendanceCalendarData {
   registersTo?: IsoDate;
   /** The campus's weekly days off, 0 = Sunday … 6 = Saturday (C5; without it the UI assumes Sunday). */
   weeklyOff?: number[];
+  /** The wings an entry can be made for (one campus only). */
+  levels?: CalendarLevel[];
 }
 
 /* ------------------------------------------------------------------ Summary */
@@ -421,7 +467,13 @@ export const attendanceApi = {
   classReport: (ctx: Ctx, classSection: string, from: IsoDate, to: IsoDate) => apiFetch<AttendanceClassReport>("/attendance/class-report", { query: q(ctx, { classSection, from, to }) }),
   absentees: (ctx: Ctx, date?: IsoDate) => apiFetch<AttendanceAbsenteesDay>("/attendance/absentees", { query: q(ctx, { date }) }),
   smsAbsentees: (body: AttendanceSmsBody, idempotencyKey: string) => apiFetch<AttendanceSmsResult>("/attendance/absentees/sms", { method: "POST", body, idempotencyKey }),
+  /** No class that day for this one class (today or later): its register is closed and the day is not counted. Answers the register. */
+  setDayOff: (classSection: string, body: ClassDayOffBody) => apiFetch<AttendanceRegister>(`/attendance/registers/${encodeURIComponent(classSection)}/day-off`, { method: "POST", body }),
+  clearDayOff: (ctx: Ctx, classSection: string, date: IsoDate) => apiFetch<AttendanceRegister>(`/attendance/registers/${encodeURIComponent(classSection)}/day-off`, { method: "DELETE", query: q(ctx, { date }) }),
   calendar: (ctx: Ctx) => apiFetch<AttendanceCalendarData>("/attendance/calendar", { query: q(ctx) }),
+  calendarNotices: () => apiFetch<CalendarNotice[]>("/attendance/calendar/notices"),
+  /** Without ids: every notice of today's list. */
+  readCalendarNotices: (ids?: string[]) => apiFetch<{ status: "ok" }>("/attendance/calendar/notices/read", { method: "POST", body: ids ? { ids } : {} }),
   createEvent: (body: SchoolEventBody) => apiFetch<SchoolEvent>("/attendance/calendar", { method: "POST", body }),
   updateEvent: (id: string, body: SchoolEventBody) => apiFetch<SchoolEvent>(`/attendance/calendar/${encodeURIComponent(id)}`, { method: "PUT", body }),
   deleteEvent: (id: string) => apiFetch<{ status: "ok" }>(`/attendance/calendar/${encodeURIComponent(id)}`, { method: "DELETE" }),
@@ -442,6 +494,8 @@ export const attendanceQueries = {
     queryOptions({ queryKey: ["attendance", ...ctxKey(ctx), "class-report", classSection, from, to], queryFn: () => attendanceApi.classReport(ctx, classSection, from, to) }),
   absentees: (ctx: Ctx, date?: IsoDate) => queryOptions({ queryKey: ["attendance", ...ctxKey(ctx), "absentees", date ?? "today"], queryFn: () => attendanceApi.absentees(ctx, date) }),
   calendar: (ctx: Ctx) => queryOptions({ queryKey: ["attendance", ...ctxKey(ctx), "calendar"], queryFn: () => attendanceApi.calendar(ctx), staleTime: 60_000 }),
+  /** Not under a campus: the notices are the reader's, whatever campus is open. */
+  calendarNotices: () => queryOptions({ queryKey: ["attendance", "calendar-notices"], queryFn: () => attendanceApi.calendarNotices(), staleTime: 5 * 60_000, refetchInterval: 15 * 60_000, retry: false }),
   summary: (ctx: Ctx) => queryOptions({ queryKey: ["attendance", ...ctxKey(ctx), "summary"], queryFn: () => attendanceApi.summary(ctx) }),
 };
 

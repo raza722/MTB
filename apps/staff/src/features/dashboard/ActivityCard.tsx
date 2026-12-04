@@ -84,6 +84,8 @@ const EVENT: Record<DashboardEvent["kind"], { label: string; tone: string }> = {
   VACATION: { label: "Vacation", tone: "info" },
   EXAM: { label: "Exams", tone: "warning" },
   EVENT: { label: "School event", tone: "brand" },
+  OFFDAY: { label: "Off day", tone: "neutral" },
+  PREP: { label: "Prep leave", tone: "info" },
   TEST: { label: "Entrance test", tone: "neutral" },
 };
 

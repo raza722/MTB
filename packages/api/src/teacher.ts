@@ -22,6 +22,15 @@ export interface TeacherClosedDay {
   name: string;
   nameUr?: string;
   kind: string;
+  /** The class's own day off (prep leave or an off day marked from its register): its teacher can take it back. */
+  ownDayOff?: boolean;
+}
+
+/** "No class that day" for one of the teacher's classes: prep leave before exams, or an off day. */
+export interface TeacherDayOffBody {
+  date: IsoDate;
+  kind: "PREP" | "OFFDAY";
+  note?: string;
 }
 
 export type TeacherRegisterStatus = "NOT_MARKED" | "SUBMITTED" | "CHANGE_PENDING";
@@ -338,6 +347,11 @@ export const teacherApi = {
     apiFetch<TeacherRegister>(`${base}/registers/${encodeURIComponent(classSection)}/submit`, { method: "POST", query: ctxQuery(ctx), body, idempotencyKey }),
   requestChange: (ctx: Ctx, classSection: string, body: TeacherChangeInput, idempotencyKey: string) =>
     apiFetch<TeacherChangeRequest>(`${base}/registers/${encodeURIComponent(classSection)}/changes`, { method: "POST", query: ctxQuery(ctx), body, idempotencyKey }),
+  /** No class that day (today or later) for a class the teacher teaches; answers the register. */
+  setDayOff: (ctx: Ctx, classSection: string, body: TeacherDayOffBody) =>
+    apiFetch<TeacherRegister>(`${base}/registers/${encodeURIComponent(classSection)}/day-off`, { method: "POST", query: ctxQuery(ctx), body }),
+  clearDayOff: (ctx: Ctx, classSection: string, date: IsoDate) =>
+    apiFetch<TeacherRegister>(`${base}/registers/${encodeURIComponent(classSection)}/day-off`, { method: "DELETE", query: { ...ctxQuery(ctx), date } }),
 
   papers: (ctx: Ctx) => apiFetch<TeacherPaper[]>(`${base}/papers`, { query: ctxQuery(ctx) }),
   paper: (ctx: Ctx, ref: TeacherPaperRef) => apiFetch<TeacherPaperSheet>(paperPath(ref), { query: ctxQuery(ctx) }),

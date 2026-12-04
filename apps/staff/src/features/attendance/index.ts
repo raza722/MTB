@@ -5,3 +5,4 @@ export { StudentReportPage, type StudentReportSearch } from "./StudentReportPage
 export { AbsenteesPage } from "./AbsenteesPage";
 export { CalendarPage } from "./CalendarPage";
 export { SummaryPage } from "./SummaryPage";
+export { ClassSummaryPage, type ClassSummarySearch } from "./ClassSummaryPage";

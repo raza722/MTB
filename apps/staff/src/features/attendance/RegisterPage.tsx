@@ -18,6 +18,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { z } from "zod";
 import { RequireSingleCampus, useContextLine } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
+import { DAY_OFF_LABEL, DayOffDialog, type DayOffValue } from "./DayOff";
 import { AttendanceShell, CodeBadge, errorText, lastOpenDay, MARK_ORDER, PrintSheet, QueryError, teacherText, useCanMark, useSections, useSessionSpan } from "./shared";
 
 const MARK_HINT: Record<RegisterCode, string> = { P: "Present", A: "Absent", L: "On leave", LT: "Late (counts as attended)" };
@@ -65,6 +66,43 @@ function CountsBar({ counts, total }: { counts: Record<RegisterCode, number>; to
           of <b className="mtb-num text-ink">{total}</b> students
         </span>
       </div>
+    </div>
+  );
+}
+
+export const SUMMARY_LABEL: Record<RegisterCode, string> = { P: "Present", A: "Absent", L: "On leave", LT: "Late" };
+
+/**
+ * The class's day in one look (change request 03-Dec-2026): how many are present, absent, on leave and late, and who.
+ * While the office is marking, it follows the marks as they are chosen.
+ */
+export function DaySummary({ students, codeOf }: { students: AttendanceRegisterStudent[]; codeOf: (s: AttendanceRegisterStudent) => RegisterCode | null | undefined }) {
+  return (
+    <div className="att-sum">
+      {MARK_ORDER.map((c) => {
+        const list = students.filter((s) => codeOf(s) === c);
+        return (
+          <section key={c} className="att-sum-col" aria-label={`${SUMMARY_LABEL[c]}: ${list.length}`}>
+            <header>
+              <CodeBadge code={c} compact />
+              <span>{SUMMARY_LABEL[c]}</span>
+              <b className="mtb-num">{list.length}</b>
+            </header>
+            {list.length === 0 ? (
+              <p>Nobody</p>
+            ) : (
+              <ol>
+                {list.map((s) => (
+                  <li key={s.grNo}>
+                    <span className="att-roll">{s.rollNo || "—"}</span>
+                    <span>{s.name}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -193,6 +231,7 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
   const [confirm, setConfirm] = useState(false);
   const [changeFor, setChangeFor] = useState<AttendanceRegisterStudent | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
+  const [dayOff, setDayOff] = useState(false);
 
   const reg = q.data;
   const marking = !!reg && !reg.closed && reg.status === "NOT_MARKED" && day === today && canMark && !readOnly;
@@ -222,6 +261,33 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
     },
   });
 
+  // "No class that day" for this one class: prep leave or an off day, today or later. Taking it back opens the register again.
+  const afterDayOff = (date: IsoDate, r: AttendanceRegister) => {
+    if (date === day) qc.setQueryData(attendanceQueries.register(ctx, classSection, day).queryKey, r);
+    void qc.invalidateQueries({ queryKey: ["attendance"] });
+    void qc.invalidateQueries({ queryKey: ["teacher"] });
+    void qc.invalidateQueries({ queryKey: ["dashboard"] });
+  };
+  const setOff = useMutation({
+    mutationFn: (v: DayOffValue) => attendanceApi.setDayOff(classSection, { campus: ctx.campus as CampusCode, session: ctx.session, date: v.date, kind: v.kind, ...(v.note ? { note: v.note } : {}) }),
+    onSuccess: (r, v) => {
+      setDayOff(false);
+      setDraft(null);
+      afterDayOff(v.date, r);
+      // a later day: open that day, so the day off is seen and can be taken back
+      if (v.date !== day) onDate(v.date === defaultDay ? undefined : v.date);
+      toast({ title: `${classSection}: ${DAY_OFF_LABEL[v.kind].toLowerCase()} on ${formatDate(v.date)}`, message: "The register is closed for that day and the day is not counted in attendance." });
+    },
+  });
+  const clearOff = useMutation({
+    mutationFn: () => attendanceApi.clearDayOff(ctx, classSection, day),
+    onSuccess: (r) => {
+      afterDayOff(day, r);
+      toast({ title: `${classSection}: the day off is taken back`, message: `${formatDate(day)} is a school day for the class again.` });
+    },
+  });
+  const canDayOff = canMark && !readOnly;
+
   const list = sections.data ?? [];
   const at = list.findIndex((s) => s.classSection === classSection);
   const goto = (cs: string) => void navigate({ to: "/attendance/register/$classSection", params: { classSection: cs }, search: (p: Record<string, unknown>) => p } as never);
@@ -234,11 +300,23 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
       <Button size="sm" variant="quiet" icon="chevronLeft" disabled={at <= 0} onClick={() => goto(list[at - 1]!.classSection)} aria-label="Previous class" />
       <Button size="sm" variant="quiet" icon="chevronRight" disabled={at < 0 || at >= list.length - 1} onClick={() => goto(list[at + 1]!.classSection)} aria-label="Next class" />
       <div className="w-full sm:w-44">
-        <DatePicker aria-label="Day" value={day} today={today} minDate={span.starts} maxDate={span.last} onValueChange={(d) => onDate(d && d !== defaultDay ? d : undefined)} />
+        <DatePicker aria-label="Day" value={day} today={today} minDate={span.starts} maxDate={canDayOff ? span.sessionEnds : span.last} onValueChange={(d) => onDate(d && d !== defaultDay ? d : undefined)} />
       </div>
       <Button size="sm" icon="printer" disabled={!reg || !!reg.closed || (reg.status === "NOT_MARKED" && !marking)} onClick={() => window.print()}>
         Print
       </Button>
+      {canDayOff && (
+        <Button
+          size="sm"
+          icon="calendar"
+          onClick={() => {
+            setOff.reset();
+            setDayOff(true);
+          }}
+        >
+          No class…
+        </Button>
+      )}
     </div>
   );
 
@@ -269,8 +347,42 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
         )}
         {reg?.closed && (
           <div className="mtb-card">
-            <EmptyState icon="calendar" title={`No attendance — ${reg.closed.name}`} description={`Registers are closed on ${formatLongDate(day)}. Choose another day.`} />
+            {reg.closed.ownDayOff ? (
+              <EmptyState
+                icon="calendar"
+                title={`No class — ${reg.closed.name}`}
+                description={`${classSection} has no class on ${formatLongDate(day)}. The day is not counted in the students' attendance.`}
+                action={
+                  canDayOff && day >= today ? (
+                    <Button icon="refresh" loading={clearOff.isPending} loadingLabel="Taking back…" onClick={() => clearOff.mutate()}>
+                      Take the day off back
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <EmptyState icon="calendar" title={`No attendance — ${reg.closed.name}`} description={`Registers are closed on ${formatLongDate(day)}. Choose another day.`} />
+            )}
+            {clearOff.isError && (
+              <div className="px-4 pb-4">
+                <Banner tone="danger" title="The day off was not taken back.">
+                  {errorText(clearOff.error)}
+                </Banner>
+              </div>
+            )}
           </div>
+        )}
+        {dayOff && (
+          <DayOffDialog
+            classSection={classSection}
+            today={today}
+            defaultDay={day}
+            lastDay={span.sessionEnds}
+            saving={setOff.isPending}
+            error={setOff.isError ? errorText(setOff.error) : undefined}
+            onClose={() => setDayOff(false)}
+            onSave={(v) => setOff.mutate(v)}
+          />
         )}
         {reg && !reg.closed && (
           <>
@@ -283,6 +395,10 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
             ) : marking ? (
               <Banner tone="info" title={reg.classTeacher ? `${reg.classTeacher} hasn't marked this register yet.` : "This register hasn't been marked yet."}>
                 You can mark it for them. Everyone starts as present: change only the students who are absent, on leave or late, then submit. The register locks once it is submitted.
+              </Banner>
+            ) : day > today ? (
+              <Banner tone="info" icon="calendar" title="This day has not come yet.">
+                The register opens on {formatLongDate(day)}. If {classSection} will not meet that day, use “No class…”.
               </Banner>
             ) : reg.status === "NOT_MARKED" ? (
               <Banner tone="warning" title="Not marked yet.">
@@ -367,6 +483,12 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
               )}
             </Panel>
 
+            {(marking || reg.status !== "NOT_MARKED") && (
+              <Panel id="att-day-summary" rise={1} title="Summary of the day" description={`${classSection} on ${formatLongDate(day)}: who is present, absent, on leave and late.`}>
+                <DaySummary students={reg.students} codeOf={(s) => (marking ? (marks[s.grNo] ?? "P") : s.code)} />
+              </Panel>
+            )}
+
             {marking && (
               <div className="att-submitbar" role="region" aria-label="Submit the register">
                 <span className="text-body-strong">
@@ -423,6 +545,19 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
                   ))}
                 </tbody>
               </table>
+              <div className="att-print-sum">
+                {MARK_ORDER.map((c) => {
+                  const names = reg.students.filter((s) => (marking ? (marks[s.grNo] ?? "P") : s.code) === c).map((s) => s.name);
+                  return (
+                    <p key={c}>
+                      <b>
+                        {SUMMARY_LABEL[c]} ({names.length}):
+                      </b>{" "}
+                      {names.length ? names.join(", ") : "nobody"}
+                    </p>
+                  );
+                })}
+              </div>
             </PrintSheet>
 
             <ConfirmDialog

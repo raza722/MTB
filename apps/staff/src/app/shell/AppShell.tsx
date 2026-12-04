@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Fragment, lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { ReportNotificationItems, useReportNotificationCount } from "../../features/reports/bell";
+import { CalendarNoticeItems, useCalendarNoticeCount } from "../../features/attendance/bell";
 import { useAppearance } from "../appearance";
 import { campusesFor, canTeach, useCan, useCanGroupWide, useCtx, useReadOnly, useRoleLabel, useSessionStatus, useSessionUser, useSetCtx, type SessionStatus } from "../session";
 import { campusLabel } from "./campus";
@@ -366,7 +367,11 @@ function Notifications() {
   const canTeachHere = canTeach(user, ctx.campus) && ctx.campus !== "ALL";
   const teaching = useQuery({ ...teacherQueries.notifications(ctx), enabled: canTeachHere });
   const teachingUnread = teaching.data?.filter((n) => !n.read).length ?? 0;
-  const count = (approvals.data?.length ?? 0) + (canDashboard && summary.data?.sms?.failed ? 1 : 0) + reportUnread + teachingUnread;
+  // Calendar entries that start within two days, for those who run the school day (dashboard or attendance screens).
+  const canAttendance = useCan("attendance.view");
+  const canCalendarNotices = canDashboard || canAttendance;
+  const calendarUnread = useCalendarNoticeCount(canCalendarNotices);
+  const count = (approvals.data?.length ?? 0) + (canDashboard && summary.data?.sms?.failed ? 1 : 0) + reportUnread + teachingUnread + calendarUnread;
   return (
     <Menu
       label="Notifications"
@@ -395,6 +400,7 @@ function Notifications() {
         </MenuItem>
       )}
       {count === 0 && <MenuItem icon="checkCircle">You're all caught up</MenuItem>}
+      <CalendarNoticeItems enabled={canCalendarNotices} canOpen={canAttendance} />
       <ReportNotificationItems enabled={canReports} />
     </Menu>
   );

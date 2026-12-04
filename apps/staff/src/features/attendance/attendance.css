@@ -20,6 +20,17 @@
 .att-register > li.is-absent { background: color-mix(in srgb, var(--status-absent-tint) 55%, transparent); }
 .att-register > li.is-pending { background: color-mix(in srgb, var(--warning-tint) 50%, transparent); }
 .att-roll { font-variant-numeric: tabular-nums; color: var(--ink-muted); font-size: 13px; text-align: right; }
+
+/* ---------- Summary of the day: counts and names by mark ---------- */
+.att-sum { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; }
+.att-sum-col { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); min-width: 0; }
+.att-sum-col > header { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 500; color: var(--ink); }
+.att-sum-col > header b { margin-left: auto; font-size: 18px; }
+.att-sum-col > p { margin: 0; padding: var(--space-3); font-size: 13px; color: var(--ink-muted); }
+.att-sum-col > ol { list-style: none; margin: 0; padding: var(--space-1) 0; max-height: 300px; overflow: auto; }
+.att-sum-col > ol > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: var(--space-2); padding: 4px var(--space-3); font-size: 13px; line-height: 18px; }
+.att-print-sum { margin-top: 10pt; }
+.att-print-sum p { margin: 0 0 4pt; text-align: left; }
 .att-name { display: grid; min-width: 0; }
 .att-name a, .att-name b { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .att-name a { text-decoration: none; }
@@ -93,6 +104,8 @@
 .att-chip.k-VACATION { background: var(--info-tint); color: var(--info-ink); }
 .att-chip.k-EXAM { background: var(--warning-tint); color: var(--warning-ink); }
 .att-chip.k-EVENT { background: var(--brand-tint); color: var(--brand-ink); }
+.att-chip.k-OFFDAY { background: color-mix(in srgb, #0e8f8f 18%, var(--surface-raised)); color: color-mix(in srgb, #0e8f8f 62%, var(--ink)); }
+.att-chip.k-PREP { background: color-mix(in srgb, #7c5cd6 18%, var(--surface-raised)); color: color-mix(in srgb, #7c5cd6 62%, var(--ink)); }
 .att-chip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 @media (max-width: 720px) { .att-cal-day { min-height: 56px; } .att-chip { font-size: 0; padding: 0; height: 6px; } }
 .att-kind-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
@@ -100,6 +113,30 @@
 .att-kind-dot.k-VACATION { background: var(--info); }
 .att-kind-dot.k-EXAM { background: var(--warning); }
 .att-kind-dot.k-EVENT { background: var(--brand); }
+.att-kind-dot.k-OFFDAY { background: #0e8f8f; }
+.att-kind-dot.k-PREP { background: #7c5cd6; }
+.att-kind-dot.k-OFF { background: var(--surface-sunken); border: 1px dashed var(--border-strong, var(--border)); }
+
+/* ---------- The year at a glance: every day coloured by what it is ---------- */
+.att-year { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+.att-ym { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.att-ym-title { font-size: 13px; font-weight: 600; color: var(--ink); text-align: left; border: 0; background: transparent; padding: 0; font-family: inherit; }
+button.att-ym-title { cursor: pointer; }
+button.att-ym-title:hover { color: var(--brand-ink); text-decoration: underline; }
+button.att-ym-title:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+.att-ym-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.att-yd { display: grid; place-items: center; height: 24px; border-radius: var(--radius-sm); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.att-yd.is-head { height: 18px; font-size: 10px; font-weight: 500; color: var(--ink-muted); }
+.att-yd.is-pad { visibility: hidden; }
+.att-yd.is-today { box-shadow: inset 0 0 0 2px var(--brand); font-weight: 700; }
+.att-yd.k-OFF { background: var(--surface-sunken); color: var(--ink-subtle); }
+.att-yd.k-HOLIDAY { background: var(--danger-tint); color: var(--danger-ink); }
+.att-yd.k-VACATION { background: var(--info-tint); color: var(--info-ink); }
+.att-yd.k-EXAM { background: var(--warning-tint); color: var(--warning-ink); }
+.att-yd.k-EVENT { background: var(--brand-tint); color: var(--brand-ink); }
+.att-yd.k-OFFDAY { background: color-mix(in srgb, #0e8f8f 22%, var(--surface-raised)); color: color-mix(in srgb, #0e8f8f 62%, var(--ink)); }
+.att-yd.k-PREP { background: color-mix(in srgb, #7c5cd6 22%, var(--surface-raised)); color: color-mix(in srgb, #7c5cd6 62%, var(--ink)); }
+.att-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: 12px; color: var(--ink-muted); }
 
 /* ---------- Lists inside panels ---------- */
 .att-list { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -164,4 +201,32 @@
   .att-print-only .att-old-table tbody td { height: 12pt; }
   .att-print-only .att-old-table .att-old-gr { white-space: nowrap; }
   .att-print-only .att-old-table .att-old-name { width: 44mm; }
+}
+
+/* ---------- Printing: the academic calendar (the year on one landscape page, colours kept, then the list) ---------- */
+@media print {
+  .att-print-only .att-year { grid-template-columns: repeat(4, 1fr); gap: 5mm 6mm; margin-top: 4mm; }
+  .att-print-only .att-ym { break-inside: avoid; gap: 1.5mm; }
+  .att-print-only .att-ym-title { font-size: 9.5pt; font-weight: 700; color: #000; }
+  .att-print-only .att-ym-grid { gap: 0.6mm; }
+  .att-print-only .att-yd { height: 5.4mm; font-size: 7.5pt; border-radius: 0.8mm; color: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .att-print-only .att-yd.is-head { height: 4mm; font-size: 6.5pt; color: #444; }
+  .att-print-only .att-yd.k-OFF { background: #e4e4e4; color: #555; }
+  .att-print-only .att-yd.k-HOLIDAY { background: #f6b9b4; }
+  .att-print-only .att-yd.k-VACATION { background: #b7d5f5; }
+  .att-print-only .att-yd.k-EXAM { background: #f7dd95; }
+  .att-print-only .att-yd.k-EVENT { background: #bfe5c8; }
+  .att-print-only .att-yd.k-OFFDAY { background: #a9dede; }
+  .att-print-only .att-yd.k-PREP { background: #d3c6f4; }
+  .att-print-only .att-legend { margin-top: 5mm; gap: 2mm 7mm; font-size: 8.5pt; color: #000; }
+  .att-print-only .att-kind-dot { width: 3.2mm; height: 3.2mm; border-radius: 0.6mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .att-print-only .att-kind-dot.k-HOLIDAY { background: #f6b9b4; }
+  .att-print-only .att-kind-dot.k-VACATION { background: #b7d5f5; }
+  .att-print-only .att-kind-dot.k-EXAM { background: #f7dd95; }
+  .att-print-only .att-kind-dot.k-EVENT { background: #bfe5c8; }
+  .att-print-only .att-kind-dot.k-OFFDAY { background: #a9dede; }
+  .att-print-only .att-kind-dot.k-PREP { background: #d3c6f4; }
+  .att-print-only .att-kind-dot.k-OFF { background: #e4e4e4; border: 0; }
+  .att-print-only .att-year-list { break-before: page; margin-top: 0; font-size: 9pt; }
+  .att-print-only .att-year-list th { font-weight: 700; }
 }

@@ -8,7 +8,7 @@ import { Page, PageHeader, RequirePermission, RequireSingleCampus } from "../../
 import { useCan, useCtx, useReadOnly } from "../../../app/session";
 import { ReceiptA5 } from "../receipt/ReceiptA5";
 import { AddChargePanel } from "../ledger/ChargePanels";
-import { FeesNav, useCanAny } from "../shared";
+import { FeesNav, LowAttendanceAlert, useCanAny } from "../shared";
 import { ReceiptActionButtons } from "../receipt/ReceiptActions";
 import { ChargeTable } from "./ChargeTable";
 import { PaymentPanel } from "./PaymentPanel";
@@ -179,6 +179,7 @@ function CounterBody({ grNo, setGr }: { grNo: string; setGr: (gr: string | undef
             </Banner>
           ) : null}
           {data.data?.left && <LeftStudentBanner on={formatDate(data.data.left.on)} reason={data.data.left.reason} {...(data.data.left.status ? { status: data.data.left.status } : {})} />}
+          {data.data && <LowAttendanceAlert attendance={data.data.attendance} name={data.data.student.name} />}
           {data.data && data.data.charges.length === 0 && (
             <div className="mtb-card">
               <EmptyState

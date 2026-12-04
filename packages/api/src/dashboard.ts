@@ -63,7 +63,7 @@ export interface DashboardEvent {
   title: string;
   /** The entry's note, or "" when it has none. */
   detail: string;
-  kind: "HOLIDAY" | "VACATION" | "EXAM" | "EVENT" | "TEST";
+  kind: "HOLIDAY" | "VACATION" | "EXAM" | "EVENT" | "OFFDAY" | "PREP" | "TEST";
 }
 
 export interface DashboardSummary {

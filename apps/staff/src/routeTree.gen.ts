@@ -56,6 +56,7 @@ import { Route as AppAdmissionsTestsRouteImport } from './routes/_app/admissions
 import { Route as AppAttendanceIndexRouteImport } from './routes/_app/attendance/index'
 import { Route as AppAttendanceAbsenteesRouteImport } from './routes/_app/attendance/absentees'
 import { Route as AppAttendanceCalendarRouteImport } from './routes/_app/attendance/calendar'
+import { Route as AppAttendanceClassSummaryRouteImport } from './routes/_app/attendance/class-summary'
 import { Route as AppAttendanceMonthlyRouteImport } from './routes/_app/attendance/monthly'
 import { Route as AppAttendanceStudentsRouteImport } from './routes/_app/attendance/students'
 import { Route as AppAttendanceSummaryRouteImport } from './routes/_app/attendance/summary'
@@ -416,6 +417,12 @@ const AppAttendanceCalendarRoute = AppAttendanceCalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => AppAttendanceRoute,
 } as any)
+const AppAttendanceClassSummaryRoute =
+  AppAttendanceClassSummaryRouteImport.update({
+    id: '/class-summary',
+    path: '/class-summary',
+    getParentRoute: () => AppAttendanceRoute,
+  } as any)
 const AppAttendanceMonthlyRoute = AppAttendanceMonthlyRouteImport.update({
   id: '/monthly',
   path: '/monthly',
@@ -1092,6 +1099,7 @@ export interface FileRoutesByFullPath {
   '/admissions/tests': typeof AppAdmissionsTestsRoute
   '/attendance/absentees': typeof AppAttendanceAbsenteesRoute
   '/attendance/calendar': typeof AppAttendanceCalendarRoute
+  '/attendance/class-summary': typeof AppAttendanceClassSummaryRoute
   '/attendance/monthly': typeof AppAttendanceMonthlyRoute
   '/attendance/students': typeof AppAttendanceStudentsRoute
   '/attendance/summary': typeof AppAttendanceSummaryRoute
@@ -1249,6 +1257,7 @@ export interface FileRoutesByTo {
   '/admissions/tests': typeof AppAdmissionsTestsRoute
   '/attendance/absentees': typeof AppAttendanceAbsenteesRoute
   '/attendance/calendar': typeof AppAttendanceCalendarRoute
+  '/attendance/class-summary': typeof AppAttendanceClassSummaryRoute
   '/attendance/monthly': typeof AppAttendanceMonthlyRoute
   '/attendance/students': typeof AppAttendanceStudentsRoute
   '/attendance/summary': typeof AppAttendanceSummaryRoute
@@ -1421,6 +1430,7 @@ export interface FileRoutesById {
   '/_app/admissions/tests': typeof AppAdmissionsTestsRoute
   '/_app/attendance/absentees': typeof AppAttendanceAbsenteesRoute
   '/_app/attendance/calendar': typeof AppAttendanceCalendarRoute
+  '/_app/attendance/class-summary': typeof AppAttendanceClassSummaryRoute
   '/_app/attendance/monthly': typeof AppAttendanceMonthlyRoute
   '/_app/attendance/students': typeof AppAttendanceStudentsRoute
   '/_app/attendance/summary': typeof AppAttendanceSummaryRoute
@@ -1594,6 +1604,7 @@ export interface FileRouteTypes {
     | '/admissions/tests'
     | '/attendance/absentees'
     | '/attendance/calendar'
+    | '/attendance/class-summary'
     | '/attendance/monthly'
     | '/attendance/students'
     | '/attendance/summary'
@@ -1751,6 +1762,7 @@ export interface FileRouteTypes {
     | '/admissions/tests'
     | '/attendance/absentees'
     | '/attendance/calendar'
+    | '/attendance/class-summary'
     | '/attendance/monthly'
     | '/attendance/students'
     | '/attendance/summary'
@@ -1922,6 +1934,7 @@ export interface FileRouteTypes {
     | '/_app/admissions/tests'
     | '/_app/attendance/absentees'
     | '/_app/attendance/calendar'
+    | '/_app/attendance/class-summary'
     | '/_app/attendance/monthly'
     | '/_app/attendance/students'
     | '/_app/attendance/summary'
@@ -2389,6 +2402,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/attendance/calendar'
       preLoaderRoute: typeof AppAttendanceCalendarRouteImport
+      parentRoute: typeof AppAttendanceRoute
+    }
+    '/_app/attendance/class-summary': {
+      id: '/_app/attendance/class-summary'
+      path: '/class-summary'
+      fullPath: '/attendance/class-summary'
+      preLoaderRoute: typeof AppAttendanceClassSummaryRouteImport
       parentRoute: typeof AppAttendanceRoute
     }
     '/_app/attendance/monthly': {
@@ -3343,6 +3363,7 @@ const AppAdmissionsRouteWithChildren = AppAdmissionsRoute._addFileChildren(
 interface AppAttendanceRouteChildren {
   AppAttendanceAbsenteesRoute: typeof AppAttendanceAbsenteesRoute
   AppAttendanceCalendarRoute: typeof AppAttendanceCalendarRoute
+  AppAttendanceClassSummaryRoute: typeof AppAttendanceClassSummaryRoute
   AppAttendanceMonthlyRoute: typeof AppAttendanceMonthlyRoute
   AppAttendanceStudentsRoute: typeof AppAttendanceStudentsRoute
   AppAttendanceSummaryRoute: typeof AppAttendanceSummaryRoute
@@ -3353,6 +3374,7 @@ interface AppAttendanceRouteChildren {
 const AppAttendanceRouteChildren: AppAttendanceRouteChildren = {
   AppAttendanceAbsenteesRoute: AppAttendanceAbsenteesRoute,
   AppAttendanceCalendarRoute: AppAttendanceCalendarRoute,
+  AppAttendanceClassSummaryRoute: AppAttendanceClassSummaryRoute,
   AppAttendanceMonthlyRoute: AppAttendanceMonthlyRoute,
   AppAttendanceStudentsRoute: AppAttendanceStudentsRoute,
   AppAttendanceSummaryRoute: AppAttendanceSummaryRoute,

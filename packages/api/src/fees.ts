@@ -74,6 +74,22 @@ export interface CounterFine {
   fined: boolean;
 }
 
+/**
+ * A student's attendance this session, for the fee screens (change request 03-Dec-2026): below `line` (80%) the fee
+ * counter and the fee card show an alert, so a running scholarship or concession can be reviewed.
+ */
+export interface FeeAttendanceAlert {
+  /** Present + late of the days marked, one decimal. Days without school, prep leave and off days are never counted. */
+  percent: number;
+  attended: number;
+  marked: number;
+  /** The least attendance a concession needs (setting attendance.concessionPercent). */
+  line: number;
+  below: boolean;
+  /** The student's concessions running today. */
+  concessions: Array<{ id: string; type: string; pct: number }>;
+}
+
 export interface CounterData {
   student: StudentSummary;
   /** Open charges, oldest first, including ones not yet due. */
@@ -88,6 +104,8 @@ export interface CounterData {
   left?: { on: IsoDate; reason: string; status?: "LEFT" | "STRUCK_OFF" | "EXPELLED" | "PASSED_OUT" };
   /** Open dues the student still owes at another campus (collected there; the ledger lists them). Omitted when none. */
   otherCampusDues?: Rupees;
+  /** Omitted when nothing is marked yet or the student has left. */
+  attendance?: FeeAttendanceAlert;
 }
 
 /** How a parent pays at the counter. */
@@ -357,6 +375,8 @@ export interface Ledger {
   balance: Rupees;
   /** Overdue part of the balance. */
   arrears: Rupees;
+  /** Omitted when nothing is marked yet or the student has left. */
+  attendance?: FeeAttendanceAlert;
 }
 
 export const feesApi = {

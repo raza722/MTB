@@ -1,11 +1,13 @@
 import { newIdempotencyKey, photoUrl, teacherApi, teacherCountMarks, teacherCountsLine, teacherQueries, type RegisterCode, type TeacherRegister, type TeacherRegisterStudent } from "@mtb/api";
-import { formatLongDate, formatTime, type IsoDate } from "@mtb/domain";
+import { formatDate, formatLongDate, formatTime, type IsoDate } from "@mtb/domain";
 import { Avatar, Banner, Button, buttonClassName, EmptyState, Icon, Input, Modal, Panel, Segmented, Skeleton, StatusBadge, cx, useToast } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useCan, useCtx } from "../../app/session";
 import { Page, PageHeader } from "../../app/shell/page";
+import { DAY_OFF_LABEL, DayOffDialog, type DayOffValue } from "../attendance/DayOff";
+import { useToday } from "../attendance/shared";
 import { ChangeRequestPanel } from "./ChangeRequestPanel";
 import { errorText, MARK_LABEL, MarkChip, MarkControl, QueryState } from "./shared";
 
@@ -85,16 +87,98 @@ function RegisterView({ reg, requestedDate }: { reg: TeacherRegister; requestedD
     },
   });
 
+  // "No class that day" for this class (prep leave or an off day), today or later; taking it back opens the register again.
+  const today = useToday();
+  const [dayOff, setDayOff] = useState(false);
+  const afterDayOff = (date: IsoDate, data: TeacherRegister) => {
+    if (date === reg.date) queryClient.setQueryData(teacherQueries.register(ctx, reg.classSection, requestedDate).queryKey, data);
+    void queryClient.invalidateQueries({ queryKey: teacherQueries.all(ctx) });
+    void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+  };
+  const setOff = useMutation({
+    mutationFn: (v: DayOffValue) => teacherApi.setDayOff(ctx, reg.classSection, { date: v.date, kind: v.kind, ...(v.note ? { note: v.note } : {}) }),
+    onSuccess: (data, v) => {
+      setDayOff(false);
+      afterDayOff(v.date, data);
+      toast({
+        title: `${reg.classSection}: ${DAY_OFF_LABEL[v.kind].toLowerCase()} on ${formatDate(v.date)}`,
+        message: v.date === reg.date ? "The register is closed for that day and the day is not counted in attendance." : "It is on the school calendar and the day will not be counted. To take it back before the day, ask the office.",
+      });
+    },
+  });
+  const clearOff = useMutation({
+    mutationFn: () => teacherApi.clearDayOff(ctx, reg.classSection, reg.date),
+    onSuccess: (data) => {
+      afterDayOff(reg.date, data);
+      toast({ title: `${reg.classSection}: the day off is taken back`, message: `${formatDate(reg.date)} is a school day for the class again.` });
+    },
+  });
+  const dayOffDialog = dayOff && (
+    <DayOffDialog
+      classSection={reg.classSection}
+      today={today}
+      defaultDay={reg.date}
+      saving={setOff.isPending}
+      error={setOff.isError ? errorText(setOff.error) : undefined}
+      onClose={() => setDayOff(false)}
+      onSave={(v) => setOff.mutate(v)}
+    />
+  );
+  // Offered on today's register (and a later day's): a past day's register is history.
+  const dayOffButton = reg.date >= today && (
+    <Button
+      icon="calendar"
+      onClick={() => {
+        setOff.reset();
+        setDayOff(true);
+      }}
+    >
+      No class…
+    </Button>
+  );
+
   const title = `${reg.classSection} register`;
   const context = `${formatLongDate(reg.date)} · ${reg.enrolled} students · ${reg.campusName}`;
 
   if (closed) {
     return (
       <Page>
-        <PageHeader title={title} context={context} actions={<BackLink />} />
+        <PageHeader
+          title={title}
+          context={context}
+          actions={
+            <>
+              <BackLink />
+              {!closed.ownDayOff && dayOffButton}
+            </>
+          }
+        />
         <div className="mtb-card mtb-rise">
-          <EmptyState icon="calendar" title={`No attendance — ${closed.name}`} description="Registers are closed for the day. Nothing needs marking." />
+          {closed.ownDayOff ? (
+            <EmptyState
+              icon="calendar"
+              title={`No class — ${closed.name}`}
+              description={`${reg.classSection} has no class on ${formatLongDate(reg.date)}. Nothing needs marking, and the day is not counted in the students' attendance.`}
+              action={
+                reg.date >= today ? (
+                  <Button icon="refresh" loading={clearOff.isPending} loadingLabel="Taking back…" onClick={() => clearOff.mutate()}>
+                    Take the day off back
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <EmptyState icon="calendar" title={`No attendance — ${closed.name}`} description="Registers are closed for the day. Nothing needs marking." />
+          )}
+          {clearOff.isError && (
+            <div className="px-4 pb-4">
+              <Banner tone="danger" title="The day off was not taken back.">
+                {errorText(clearOff.error)}
+              </Banner>
+            </div>
+          )}
         </div>
+        {dayOffDialog}
       </Page>
     );
   }
@@ -109,6 +193,7 @@ function RegisterView({ reg, requestedDate }: { reg: TeacherRegister; requestedD
         actions={
           <>
             <BackLink />
+            {dayOffButton}
             {canRequestChange && (
               <Button
                 icon="edit"
@@ -123,6 +208,7 @@ function RegisterView({ reg, requestedDate }: { reg: TeacherRegister; requestedD
           </>
         }
       />
+      {dayOffDialog}
 
       {submitted && reg.status === "CHANGE_PENDING" && (
         <Banner tone="warning" icon="clock" title="Change pending approval.">

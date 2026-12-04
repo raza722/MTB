@@ -1,7 +1,8 @@
-import { ApiError, feeSetupQueries, metaQueries, type CampusCode, type CampusScope, type ClassInfo, type Permission } from "@mtb/api";
+import { ApiError, feeSetupQueries, metaQueries, type CampusCode, type CampusScope, type ClassInfo, type FeeAttendanceAlert, type Permission } from "@mtb/api";
 import { formatLakh, formatRs, pakistanToday, type IsoDate } from "@mtb/domain";
-import { Banner, Button, Menu, MenuItem, StatusBadge } from "@mtb/ui";
+import { Banner, Button, buttonClassName, Menu, MenuItem, StatusBadge } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { SubNav, type SubNavItem } from "../../app/shell/SubNav";
 import { useCan, useCtx } from "../../app/session";
@@ -241,3 +242,35 @@ export function FeesDocHead({ title, sub, right, campus, campusName }: { title: 
     </div>
   );
 }
+
+/**
+ * The alert on the fee counter and the fee card when a student's attendance this session is below the line a
+ * concession needs (change request 03-Dec-2026, Module 04: 80%). It names the concessions that are running, so the
+ * office can stop them under Fees › Concessions and the next vouchers go back to the full fee. Nothing is changed
+ * automatically. Shows nothing at or above the line.
+ */
+export function LowAttendanceAlert({ attendance, name }: { attendance: FeeAttendanceAlert | undefined; name: string }) {
+  if (!attendance?.below) return null;
+  const running = attendance.concessions;
+  const list = running.map((c) => `${c.type} ${c.pct}%`).join(", ");
+  return (
+    <Banner
+      tone={running.length ? "danger" : "warning"}
+      icon="alertCircle"
+      title={`Attendance ${attendance.percent.toFixed(1)}%: below the ${attendance.line}% a concession needs`}
+      actions={
+        running.length ? (
+          <Link to="/fees/concessions" className={buttonClassName({ size: "sm" })}>
+            Open concessions
+          </Link>
+        ) : undefined
+      }
+    >
+      {name} attended {attendance.attended} of {attendance.marked} marked days this session.{" "}
+      {running.length
+        ? `Running now: ${list}. Review ${running.length === 1 ? "it" : "them"}: stopping a concession puts the next vouchers back to the full fee.`
+        : "No scholarship or concession is running for this student."}
+    </Banner>
+  );
+}
+

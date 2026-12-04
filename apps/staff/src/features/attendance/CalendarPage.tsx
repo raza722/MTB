@@ -1,4 +1,4 @@
-import { ApiError, attendanceApi, attendanceQueries, can, SCHOOL_EVENT_KIND_LABEL, type CampusScope, type SchoolEvent, type SchoolEventBody, type SchoolEventKind } from "@mtb/api";
+import { ApiError, attendanceApi, attendanceQueries, can, SCHOOL_EVENT_KIND_LABEL, type CalendarLevel, type CampusScope, type SchoolEvent, type SchoolEventBody, type SchoolEventKind } from "@mtb/api";
 import { daysBetween, formatCount, formatDate, formatLongDate } from "@mtb/domain";
 import { Banner, Button, ConfirmDialog, DataTable, DatePicker, EmptyState, Input, Panel, Segmented, Select, SidePanel, Skeleton, StatCard, StatusBadge, Switch, Textarea, Urdu, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,9 +6,19 @@ import { useState, type CSSProperties } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
 import { useCan, useCtx, useReadOnly, useSessionUser } from "../../app/session";
-import { AttendanceShell, errorText, monthLabel, monthsBetween, QueryError, useToday } from "./shared";
+import { AttendanceShell, errorText, monthLabel, monthsBetween, PrintSheet, QueryError, useToday } from "./shared";
 
-const KINDS: SchoolEventKind[] = ["HOLIDAY", "VACATION", "EXAM", "EVENT"];
+const KINDS: SchoolEventKind[] = ["HOLIDAY", "VACATION", "OFFDAY", "PREP", "EXAM", "EVENT"];
+/** Kinds that mean "no classes": chosen, they switch "close registers" on. */
+const NO_SCHOOL: SchoolEventKind[] = ["HOLIDAY", "VACATION", "OFFDAY", "PREP"];
+/** Who an entry is for: one class, one wing, or every class of the campus. */
+const forLabel = (e: Pick<SchoolEvent, "classSection" | "levelName">) => e.classSection ?? e.levelName ?? "All classes";
+/** A wing's entry carries the wing's name where entries of several wings are shown together. */
+const chipText = (e: SchoolEvent) => (e.levelName ? `${e.levelName}: ${e.name}` : e.name);
+/** The entries of one wing's calendar: its own and those for every class. "" = everything on the campus calendar. */
+const forWing = (events: SchoolEvent[], wing: string) => (wing ? events.filter((e) => !e.classSection && (!e.level || e.level === wing)) : events);
+/** Does the entry close the day for everyone looking at this calendar (the whole campus, or the chosen wing)? */
+const closesAll = (e: SchoolEvent, wing: string) => e.closesRegisters && !e.classSection && (wing !== "" || !e.level);
 const pad = (n: number) => String(n).padStart(2, "0");
 const daysIn = (e: Pick<SchoolEvent, "from" | "to">) => daysBetween(e.from, e.to) + 1;
 /** The server says whether an entry is locked (started and closing registers, or from the old system). */
@@ -26,7 +36,10 @@ const bodyOf = (e: SchoolEvent): SchoolEventBody => ({
   nameUr: e.nameUr ?? "",
   closesRegisters: e.closesRegisters,
   note: e.note ?? "",
+  level: e.level ?? "",
 });
+/** `level` is sent only when a wing is chosen (no wing: the entry is for every class). */
+const toSend = ({ level, ...rest }: SchoolEventBody): SchoolEventBody => (level ? { ...rest, level } : rest);
 
 function sessionMonthList(session: number): string[] {
   const out: string[] = [];
@@ -47,7 +60,7 @@ function KindLabel({ kind }: { kind: SchoolEventKind }) {
   );
 }
 
-function MonthGrid({ month, events, weeklyOff, today, onPick }: { month: string; events: SchoolEvent[]; weeklyOff: number[]; today: string; onPick: (e: SchoolEvent) => void }) {
+function MonthGrid({ month, events, wing, weeklyOff, today, onPick }: { month: string; events: SchoolEvent[]; wing: string; weeklyOff: number[]; today: string; onPick: (e: SchoolEvent) => void }) {
   const [y, m] = month.split("-").map(Number) as [number, number];
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
@@ -69,24 +82,105 @@ function MonthGrid({ month, events, weeklyOff, today, onPick }: { month: string;
           const weekday = (((lead + i) % 7) + 1) % 7;
           const off = weeklyOff.includes(weekday);
           const here = events.filter((e) => e.from <= date && date <= e.to);
-          const closed = here.some((e) => e.closesRegisters);
+          const closed = here.some((e) => closesAll(e, wing));
           return (
             <div
               key={date}
               role="gridcell"
-              aria-label={`${formatLongDate(date)}${here.length ? `: ${here.map((e) => e.name).join(", ")}` : off ? `: ${WEEKDAY_NAMES[weekday]}, weekly day off` : ""}`}
+              aria-label={`${formatLongDate(date)}${here.length ? `: ${here.map(chipText).join(", ")}` : off ? `: ${WEEKDAY_NAMES[weekday]}, weekly day off` : ""}`}
               className={`att-cal-day ${off ? "is-sun" : ""} ${closed ? "is-closed" : ""} ${date === today ? "is-today" : ""}`}
             >
               <span className="d">{i + 1}</span>
               {here.map((e) => (
-                <button key={e.id} type="button" className={`att-chip k-${e.kind}`} title={e.name} onClick={() => onPick(e)}>
-                  {e.name}
+                <button key={e.id} type="button" className={`att-chip k-${e.kind}`} title={chipText(e)} onClick={() => onPick(e)}>
+                  {chipText(e)}
                 </button>
               ))}
             </div>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The kind that colours a day: a day closed for everyone on this calendar first, else whatever is on it (with all
+ * wings shown, a wing's own day too; one class's day off is left to the month view), by kind: holiday, vacation, off
+ * day, prep leave, then exams and events.
+ */
+const DAY_ORDER: SchoolEventKind[] = ["HOLIDAY", "VACATION", "OFFDAY", "PREP", "EXAM", "EVENT"];
+function dayKind(here: SchoolEvent[], wing: string): SchoolEventKind | null {
+  const closing = here.filter((e) => closesAll(e, wing));
+  const pool = closing.length ? closing : here.filter((e) => !e.classSection);
+  return DAY_ORDER.find((k) => pool.some((e) => e.kind === k)) ?? null;
+}
+
+function Legend({ weeklyOff }: { weeklyOff: number[] }) {
+  return (
+    <ul className="att-legend">
+      {KINDS.map((k) => (
+        <li key={k}>
+          <KindLabel kind={k} />
+        </li>
+      ))}
+      <li>
+        <span className="inline-flex items-center gap-2">
+          <span className="att-kind-dot k-OFF" aria-hidden="true" />
+          {weeklyOff.length ? `Weekly day off (${weeklyOff.map((d) => WEEKDAY_NAMES[d]).join(", ")})` : "Weekly day off"}
+        </span>
+      </li>
+    </ul>
+  );
+}
+
+/**
+ * The whole session at a glance, a small grid per month with every day coloured by what it is (change request
+ * 03-Dec-2026): on the screen, and on the printed academic calendar.
+ */
+function YearGrid({ months, events, wing, weeklyOff, today, onMonth }: { months: string[]; events: SchoolEvent[]; wing: string; weeklyOff: number[]; today?: string; onMonth?: (m: string) => void }) {
+  return (
+    <div className="att-year">
+      {months.map((month) => {
+        const [y, m] = month.split("-").map(Number) as [number, number];
+        const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+        const inMonth = events.filter((e) => e.from <= `${month}-31` && e.to >= `${month}-01`);
+        return (
+          <section key={month} className="att-ym" aria-label={monthLabel(month)}>
+            {onMonth ? (
+              <button type="button" className="att-ym-title" onClick={() => onMonth(month)} title={`Open ${monthLabel(month)}`}>
+                {monthLabel(month)}
+              </button>
+            ) : (
+              <div className="att-ym-title">{monthLabel(month)}</div>
+            )}
+            <div className="att-ym-grid">
+              {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+                <span key={i} className="att-yd is-head" aria-hidden="true">
+                  {d}
+                </span>
+              ))}
+              {Array.from({ length: lead }, (_, i) => (
+                <span key={`p${i}`} className="att-yd is-pad" aria-hidden="true" />
+              ))}
+              {Array.from({ length: days }, (_, i) => {
+                const date = `${month}-${pad(i + 1)}`;
+                const weekday = (((lead + i) % 7) + 1) % 7;
+                const here = inMonth.filter((e) => e.from <= date && date <= e.to);
+                const kind = dayKind(here, wing);
+                const off = weeklyOff.includes(weekday);
+                const what = here.length ? here.map(chipText).join(", ") : off ? "Weekly day off" : "";
+                return (
+                  <span key={date} className={`att-yd ${kind ? `k-${kind}` : off ? "k-OFF" : ""} ${date === today ? "is-today" : ""}`} title={what ? `${formatDate(date)}: ${what}` : formatDate(date)}>
+                    {i + 1}
+                  </span>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -101,7 +195,7 @@ const schema = z
 
 type Draft = SchoolEventBody;
 
-function EventForm({ event, draftCampus, canAll, onClose }: { event: SchoolEvent | "new" | null; draftCampus: CampusScope; canAll: boolean; onClose: () => void }) {
+function EventForm({ event, draftCampus, draftLevel, levels, canAll, onClose }: { event: SchoolEvent | "new" | null; draftCampus: CampusScope; draftLevel: string; levels: CalendarLevel[]; canAll: boolean; onClose: () => void }) {
   const ctx = useCtx();
   const toast = useToast();
   const qc = useQueryClient();
@@ -109,7 +203,7 @@ function EventForm({ event, draftCampus, canAll, onClose }: { event: SchoolEvent
   const canManage = useCan("attendance.calendar");
   const today = useToday();
   const existing = event && event !== "new" ? event : null;
-  const blank: Draft = { campus: draftCampus, session: ctx.session, from: "", to: "", kind: "HOLIDAY", name: "", nameUr: "", closesRegisters: true, note: "" };
+  const blank: Draft = { campus: draftCampus, session: ctx.session, from: "", to: "", kind: "HOLIDAY", name: "", nameUr: "", closesRegisters: true, note: "", level: draftCampus === "ALL" ? "" : draftLevel };
   const [draft, setDraft] = useState<Draft>(existing ? bodyOf(existing) : blank);
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -123,8 +217,14 @@ function EventForm({ event, draftCampus, canAll, onClose }: { event: SchoolEvent
     onClose();
   };
   const save = useMutation({
-    mutationFn: () => (existing ? attendanceApi.updateEvent(existing.id, draft) : attendanceApi.createEvent(draft)),
-    onSuccess: (e) => done(existing ? `${e.name} updated` : `${e.name} added`, e.closesRegisters ? `Registers are closed from ${formatDate(e.from)} to ${formatDate(e.to)}; teachers see “No attendance today”.` : "Registers stay open on these days."),
+    mutationFn: () => (existing ? attendanceApi.updateEvent(existing.id, toSend(draft)) : attendanceApi.createEvent(toSend(draft))),
+    onSuccess: (e) =>
+      done(
+        existing ? `${e.name} updated` : `${e.name} added`,
+        e.closesRegisters
+          ? `Registers ${e.classSection ? `of ${e.classSection} ` : e.levelName ? `of ${e.levelName} ` : ""}are closed ${e.to !== e.from ? `from ${formatDate(e.from)} to ${formatDate(e.to)}` : `on ${formatDate(e.from)}`}; teachers see “No attendance today”.`
+          : "Registers stay open on these days.",
+      ),
     onError: (e) => {
       if (e instanceof ApiError && e.field) setErrors({ [e.field]: e.message });
     },
@@ -151,7 +251,11 @@ function EventForm({ event, draftCampus, canAll, onClose }: { event: SchoolEvent
       open={event !== null}
       onClose={onClose}
       title={existing ? existing.name : "Add a day to the calendar"}
-      description={existing ? `${formatDate(existing.from)}${existing.to !== existing.from ? ` to ${formatDate(existing.to)}` : ""} · ${existing.campus === "ALL" ? "All campuses" : campusLabel(existing.campus)}` : "Holidays and vacations close registers; exams and events can keep them open."}
+      description={
+        existing
+          ? `${formatDate(existing.from)}${existing.to !== existing.from ? ` to ${formatDate(existing.to)}` : ""} · ${existing.campus === "ALL" ? "All campuses" : campusLabel(existing.campus)} · ${forLabel(existing)}`
+          : "Holidays, vacations, off days and prep leave close registers; exams and events can keep them open."
+      }
       footer={
         editable ? (
           <>
@@ -188,7 +292,7 @@ function EventForm({ event, draftCampus, canAll, onClose }: { event: SchoolEvent
           value={draft.kind}
           onChange={(e) => {
             const kind = e.target.value as SchoolEventKind;
-            set({ kind, closesRegisters: kind === "HOLIDAY" || kind === "VACATION" ? true : draft.closesRegisters });
+            set({ kind, closesRegisters: NO_SCHOOL.includes(kind) ? true : draft.closesRegisters });
           }}
           options={KINDS.map((k) => ({ value: k, label: SCHOOL_EVENT_KIND_LABEL[k] }))}
         />
@@ -202,13 +306,28 @@ function EventForm({ event, draftCampus, canAll, onClose }: { event: SchoolEvent
           label="Applies to"
           disabled={!editable || !canAll || ctx.campus === "ALL"}
           value={draft.campus === "ALL" ? "ALL" : "CAMPUS"}
-          onChange={(e) => set({ campus: e.target.value === "ALL" ? "ALL" : (ctx.campus as CampusScope) })}
+          onChange={(e) => set(e.target.value === "ALL" ? { campus: "ALL", level: "" } : { campus: ctx.campus as CampusScope })}
           options={[
             ...(ctx.campus !== "ALL" ? [{ value: "CAMPUS", label: campusLabel(ctx.campus) }] : []),
             { value: "ALL", label: "All campuses", disabled: !canAll },
           ]}
           help={canAll ? undefined : "Only head office can add a day for every campus."}
         />
+        {existing?.classSection ? (
+          <p className="m-0 text-small text-ink-muted">For {existing.classSection} only: a day off marked from the class's register.</p>
+        ) : (
+          levels.length > 0 && (
+            <Select
+              label="For"
+              disabled={!editable || draft.campus === "ALL"}
+              value={draft.campus === "ALL" ? "" : (draft.level ?? "")}
+              onChange={(e) => set({ level: e.target.value })}
+              options={[{ value: "", label: "All classes" }, ...levels.map((l) => ({ value: l.id, label: `${l.name} wing only` }))]}
+              error={errors.level}
+              help={draft.campus === "ALL" ? "A day for every campus is for every class." : draft.level ? "Only this wing's classes are closed or shown the day; staff days stay as they are." : undefined}
+            />
+          )
+        )}
         <Textarea label="Note" disabled={!editable} rows={2} value={draft.note ?? ""} onChange={(e) => set({ note: e.target.value })} help="For example: “Date depends on the moon sighting.”" />
         {save.isError && !(save.error instanceof ApiError && save.error.field) && (
           <Banner tone="danger" title="Not saved.">
@@ -233,7 +352,11 @@ function EventForm({ event, draftCampus, canAll, onClose }: { event: SchoolEvent
   );
 }
 
-/** Public holidays, vacations, exams and school events. Days without school close the registers everywhere. */
+/**
+ * Public holidays, vacations, off days, prep leave, exams and school events, for the whole campus or one wing.
+ * Days without school close the registers of the classes they are for. Month, year (colour-coded) and list views;
+ * "Print calendar" prints the year on one landscape page with the list of days behind it.
+ */
 export function CalendarPage() {
   const ctx = useCtx();
   const user = useSessionUser();
@@ -246,15 +369,22 @@ export function CalendarPage() {
   // The session's months from its real dates (April–March until the calendar answers).
   const months = data ? monthsBetween(data.starts, data.ends) : sessionMonthList(ctx.session);
   const [view, setView] = useState("month");
+  // The calendar of one wing (its own entries and those for every class), or everything at the campus.
+  const levels = ctx.campus === "ALL" ? [] : (data?.levels ?? []);
+  const [wingPicked, setWing] = useState("");
+  const wing = levels.some((l) => l.id === wingPicked) ? wingPicked : "";
+  const wingName = levels.find((l) => l.id === wing)?.name;
   const [picked, setMonth] = useState<string | null>(null);
   const month = picked && months.includes(picked) ? picked : !readOnly && months.includes(today.slice(0, 7)) ? today.slice(0, 7) : months[0]!;
   const [open, setOpen] = useState<SchoolEvent | "new" | null>(null);
-  const events = data?.events ?? [];
+  const events = forWing(data?.events ?? [], wing);
   // The campus's weekly days off (Sunday until the server sends them).
   const weeklyOff = data?.weeklyOff ?? [0];
   const at = months.indexOf(month);
   const upcoming = events.filter((e) => e.to >= today).slice(0, 4);
-  const closedDays = events.filter((e) => e.closesRegisters && e.kind !== "EXAM").reduce((a, e) => a + daysIn(e), 0);
+  const closedDays = events.filter((e) => closesAll(e, wing) && e.kind !== "EXAM").reduce((a, e) => a + daysIn(e), 0);
+  const sessionText = data ? `${formatDate(data.starts).slice(-4)}–${formatDate(data.ends).slice(-2)}` : "";
+  const scopeText = `${ctx.campus === "ALL" ? "All campuses" : campusLabel(ctx.campus)} · ${wingName ? `${wingName} wing` : "All classes"}`;
 
   const columns: Array<Column<SchoolEvent>> = [
     {
@@ -284,6 +414,7 @@ export function CalendarPage() {
     },
     { key: "kind", header: "Kind", width: 150, render: (e) => <KindLabel kind={e.kind} /> },
     { key: "campus", header: "Campus", width: 150, render: (e) => (e.campus === "ALL" ? "All campuses" : campusLabel(e.campus)) },
+    { key: "for", header: "For", width: 150, render: (e) => forLabel(e) },
     { key: "closes", header: "Registers", width: 130, render: (e) => (e.closesRegisters ? <StatusBadge status="holiday">Closed</StatusBadge> : <StatusBadge status="success">Open</StatusBadge>) },
     { key: "days", header: "Days", align: "right", width: 70, render: (e) => <span className="mtb-num">{daysIn(e)}</span> },
   ];
@@ -292,11 +423,16 @@ export function CalendarPage() {
     <AttendanceShell
       title="School calendar"
       actions={
-        canManage && !readOnly ? (
-          <Button variant="primary" icon="plus" onClick={() => setOpen("new")}>
-            Add a day
+        <>
+          <Button icon="printer" disabled={!data} onClick={() => window.print()}>
+            Print calendar
           </Button>
-        ) : undefined
+          {canManage && !readOnly && (
+            <Button variant="primary" icon="plus" onClick={() => setOpen("new")}>
+              Add a day
+            </Button>
+          )}
+        </>
       }
     >
       {q.isError && <QueryError what="The school calendar" error={q.error} onRetry={() => void q.refetch()} />}
@@ -317,7 +453,7 @@ export function CalendarPage() {
               />
             </div>
             <div style={{ "--i": 2 } as CSSProperties}>
-              <StatCard label="Days without school" icon="flag" tone="info" value={formatCount(closedDays)} foot="Holidays, vacations and closed events" />
+              <StatCard label="Days without school" icon="flag" tone="info" value={formatCount(closedDays)} foot={wingName ? `For the ${wingName} wing: holidays, vacations, off days` : "Holidays, vacations, off days and closed events"} />
             </div>
             <div style={{ "--i": 3 } as CSSProperties}>
               <StatCard label="Next" icon="bolt" tone="warning" value={upcoming[0] ? formatDate(upcoming[0].from) : "—"} foot={upcoming[0] ? `${upcoming[0].name}${upcoming[0].from > today ? ` · in ${daysBetween(today, upcoming[0].from)} days` : " · today"}` : "Nothing else this session"} />
@@ -331,24 +467,48 @@ export function CalendarPage() {
           id="att-cal"
           rise={1}
           flush={view === "list"}
-          title={view === "month" ? monthLabel(month) : `All of ${data ? `${formatDate(data.starts).slice(-4)}–${formatDate(data.ends).slice(-2)}` : "the session"}`}
-          description={ctx.campus === "ALL" ? "Days for every campus. Choose a campus to see its own events too." : `${campusLabel(ctx.campus)}, including days set for every campus.`}
+          title={view === "month" ? monthLabel(month) : `All of ${sessionText || "the session"}`}
+          description={
+            ctx.campus === "ALL"
+              ? "Days for every campus. Choose a campus to see its own events and its wings."
+              : wingName
+                ? `${campusLabel(ctx.campus)}, ${wingName} wing: its own days and those for every class.`
+                : `${campusLabel(ctx.campus)}, including days set for every campus and for one wing or class.`
+          }
           actions={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {levels.length > 0 && (
+                <Select aria-label="Wing" value={wing} onChange={(e) => setWing(e.target.value)} options={[{ value: "", label: "All wings" }, ...levels.map((l) => ({ value: l.id, label: l.name }))]} />
+              )}
               {view === "month" && (
                 <>
                   <Button size="sm" variant="quiet" icon="chevronLeft" aria-label="Previous month" disabled={at <= 0} onClick={() => setMonth(months[at - 1]!)} />
                   <Button size="sm" variant="quiet" icon="chevronRight" aria-label="Next month" disabled={at >= months.length - 1} onClick={() => setMonth(months[at + 1]!)} />
                 </>
               )}
-              <Segmented aria-label="View" value={view} onChange={setView} options={[{ value: "month", label: "Month" }, { value: "list", label: "List" }]} />
+              <Segmented aria-label="View" value={view} onChange={setView} options={[{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "list", label: "List" }]} />
             </div>
           }
         >
           {!data ? (
             <Skeleton height={420} />
           ) : view === "month" ? (
-            <MonthGrid month={month} events={events} weeklyOff={weeklyOff} today={today} onPick={setOpen} />
+            <MonthGrid month={month} events={events} wing={wing} weeklyOff={weeklyOff} today={today} onPick={setOpen} />
+          ) : view === "year" ? (
+            <div className="grid gap-4">
+              <YearGrid
+                months={months}
+                events={events}
+                wing={wing}
+                weeklyOff={weeklyOff}
+                today={today}
+                onMonth={(m) => {
+                  setMonth(m);
+                  setView("month");
+                }}
+              />
+              <Legend weeklyOff={weeklyOff} />
+            </div>
           ) : (
             <DataTable caption="School calendar" columns={columns} rows={events} rowKey="id" onRowClick={setOpen} maxHeight={560} empty={<EmptyState icon="calendar" title="Nothing on the calendar" description="Add public holidays, vacations and school events." />} />
           )}
@@ -368,7 +528,7 @@ export function CalendarPage() {
                   <button type="button" className="grid min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left" onClick={() => setOpen(e)}>
                     <span className="font-medium text-ink">{e.name}</span>
                     <span className="text-small text-ink-muted">
-                      {SCHOOL_EVENT_KIND_LABEL[e.kind]} · {daysIn(e)} {daysIn(e) === 1 ? "day" : "days"} · {e.closesRegisters ? "no school" : "registers open"}
+                      {SCHOOL_EVENT_KIND_LABEL[e.kind]} · {forLabel(e)} · {daysIn(e)} {daysIn(e) === 1 ? "day" : "days"} · {e.closesRegisters ? "no school" : "registers open"}
                     </span>
                   </button>
                 </li>
@@ -384,7 +544,47 @@ export function CalendarPage() {
           </ul>
         </Panel>
       </div>
-      {open !== null && <EventForm key={open === "new" ? "new" : open.id} event={open} draftCampus={ctx.campus} canAll={canAll} onClose={() => setOpen(null)} />}
+      {open !== null && <EventForm key={open === "new" ? "new" : open.id} event={open} draftCampus={ctx.campus} draftLevel={wing} levels={levels} canAll={canAll} onClose={() => setOpen(null)} />}
+      {data && (
+        <PrintSheet landscape title={`Academic calendar ${sessionText}`} scope={scopeText} signatures={[]}>
+          <YearGrid months={months} events={events} wing={wing} weeklyOff={weeklyOff} />
+          <Legend weeklyOff={weeklyOff} />
+          <table className="att-year-list">
+            <thead>
+              <tr>
+                <th className="l">Dates</th>
+                <th className="l">Day</th>
+                <th className="l">Kind</th>
+                <th className="l">For</th>
+                <th>Registers</th>
+                <th>Days</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((e) => (
+                <tr key={e.id}>
+                  <td className="l">
+                    {formatDate(e.from)}
+                    {e.to !== e.from && ` to ${formatDate(e.to)}`}
+                  </td>
+                  <td className="l">{e.name}</td>
+                  <td className="l">
+                    <KindLabel kind={e.kind} />
+                  </td>
+                  <td className="l">{e.campus === "ALL" && ctx.campus !== "ALL" ? "All campuses" : forLabel(e)}</td>
+                  <td>{e.closesRegisters ? "Closed" : "Open"}</td>
+                  <td>{daysIn(e)}</td>
+                </tr>
+              ))}
+              {events.length === 0 && (
+                <tr>
+                  <td colSpan={6}>Nothing on the calendar.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </PrintSheet>
+      )}
     </AttendanceShell>
   );
 }
