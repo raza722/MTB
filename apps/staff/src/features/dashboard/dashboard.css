@@ -70,29 +70,56 @@ a.mtb-dash-glance:hover { transform: translateX(3px); border-color: var(--border
 .mtb-dash-glance-icon { width: 36px; height: 36px; flex: none; display: grid; place-content: center; border-radius: var(--radius-md); background: var(--brand-tint); color: var(--brand-ink); }
 .mtb-dash-glance-value { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---------- Stat cards ---------- */
-.mtb-dash-kpis { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
-.mtb-kpi { position: relative; overflow: hidden; text-align: left; font: inherit; color: inherit; transition: transform var(--motion-base) var(--ease-out), box-shadow var(--motion-base) var(--ease-out), border-color var(--motion-fast) ease; }
-.mtb-kpi::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--chart-1); transform: scaleX(0); transform-origin: left; transition: transform var(--motion-slow) var(--ease-out); }
-.mtb-kpi-link { cursor: pointer; }
-.mtb-kpi-link:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); border-color: var(--border-strong); }
-.mtb-kpi-link:hover::after, .mtb-kpi-link:focus-visible::after { transform: scaleX(1); }
-.mtb-kpi-link:active { transform: translateY(-1px); }
-.mtb-kpi-go { position: absolute; right: var(--space-5); bottom: var(--space-5); color: var(--ink-subtle); opacity: 0; transform: translateX(-6px); transition: opacity var(--motion-base) ease, transform var(--motion-base) var(--ease-out); }
-.mtb-kpi-link:hover .mtb-kpi-go, .mtb-kpi-link:focus-visible .mtb-kpi-go { opacity: 1; transform: none; }
-.mtb-kpi-main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-3); min-height: 40px; }
-.mtb-kpi-main .mtb-spark { flex: 1 1 80px; min-width: 80px; max-width: 128px; }
-.mtb-kpi .mtb-stat-foot { margin-top: auto; padding-right: var(--space-6); }
-.mtb-delta-pill { padding: 1px 8px 1px 6px; border-radius: var(--radius-full); background: var(--success-tint); }
-.mtb-delta-pill.mtb-delta-down { background: var(--danger-tint); }
-.mtb-delta-pill.mtb-delta-flat { background: var(--neutral-tint); }
+/* The meter's fill grows in (used by other screens too). */
 .mtb-meter-animate > span { transform-origin: left center; animation: mtb-grow-x 1000ms var(--ease-out) 450ms both; }
 
 /* ---------- Panels ---------- */
-.mtb-dash-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: stretch; }
+/* Change request, 03-Dec-2026: the main column and the "Upcoming events" side panel. On a narrow screen the panel comes
+   right after the two attendance cards; from 1280px it stands beside the whole main column. */
+.mtb-dash-layout { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); grid-template-areas: "att" "side" "rest"; align-items: start; }
+.mtb-dash-area-att { grid-area: att; min-width: 0; }
+.mtb-dash-area-side { grid-area: side; min-width: 0; }
+.mtb-dash-area-rest { grid-area: rest; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
 @media (min-width: 1280px) {
-  .mtb-dash-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .mtb-dash-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 360px); grid-template-areas: "att side" "rest side"; }
+  .mtb-dash-area-side { position: sticky; top: var(--space-4); }
 }
+.mtb-dash-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: stretch; }
+@media (min-width: 1024px) {
+  .mtb-dash-pair { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+/* Today's attendance: two cards, students and staff, each with total, present and absent over one bar of the roll. */
+.mtb-dash-att { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) {
+  .mtb-dash-att { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* The link stays at the top right and the line under the title wraps, whatever the card's width. */
+:is(.mtb-dash-att, .mtb-dash-area-side) .mtb-dash-card-head { flex-wrap: nowrap; }
+:is(.mtb-dash-att, .mtb-dash-area-side) .mtb-dash-card-head > :first-child { flex: 1 1 0; }
+:is(.mtb-dash-att, .mtb-dash-area-side) .mtb-dash-card-head > :last-child:not(:first-child) { flex: none; white-space: nowrap; }
+/* Three figures side by side. Labels are never cut ("Total students" takes two lines in a narrow card) and the figure
+   shrinks with the card, so a five-digit roll still fits. */
+.mtb-dash-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; container-type: inline-size; }
+.mtb-dash-count { min-width: 0; display: grid; align-content: space-between; gap: 6px; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sunken); }
+.mtb-dash-count dt { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); overflow-wrap: anywhere; }
+.mtb-dash-count dd { margin: 0; font-size: clamp(20px, 7.4cqw, 30px); line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* In a narrow card every label keeps room for two lines, so the three figures stand on one line. */
+@container (max-width: 379.98px) {
+  .mtb-dash-count dt { min-height: 32px; }
+}
+.mtb-dash-count.tone-success { border-color: transparent; background: var(--success-tint); }
+.mtb-dash-count.tone-success :is(dt, dd) { color: var(--success-ink); }
+.mtb-dash-count.tone-danger { border-color: transparent; background: var(--danger-tint); }
+.mtb-dash-count.tone-danger :is(dt, dd) { color: var(--danger-ink); }
+.mtb-dash-split { display: flex; gap: 2px; height: 10px; margin-top: var(--space-4); overflow: hidden; border-radius: var(--radius-full); background: var(--chart-track); }
+.mtb-dash-split > span { flex: 1 1 0; min-width: 3px; transform-origin: left center; animation: mtb-grow-x 900ms var(--ease-out) 300ms both; }
+.mtb-dash-split > .tone-success { background: var(--success); }
+.mtb-dash-split > .tone-danger { background: var(--danger); }
+.mtb-dash-split > .tone-warning { background: var(--warning); }
+.mtb-dash-split > .tone-neutral { background: var(--border-strong); }
+.mtb-dash-split-foot { margin: var(--space-2) 0 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
 .mtb-dash-card { display: flex; flex-direction: column; min-width: 0; transition: box-shadow var(--motion-base) ease, border-color var(--motion-fast) ease; }
 .mtb-dash-card:hover { border-color: var(--border-strong); }
 .mtb-dash-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-5) var(--space-5) 0; }
@@ -100,20 +127,6 @@ a.mtb-dash-glance:hover { transform: translateX(3px); border-color: var(--border
 .mtb-dash-card-head p { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .mtb-dash-card-body { flex: 1; min-width: 0; padding: var(--space-5); }
 .mtb-dash-approvals > .mtb-card { height: 100%; }
-
-.mtb-dash-figures { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); margin: 0; }
-.mtb-dash-figures dt { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
-.mtb-dash-figures dd { margin: 2px 0 0; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.mtb-dash-figure-lg { font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.mtb-dash-figures dd.mtb-dash-figure-lg { margin-top: 0; }
-
-/* Fee status legend: each row opens the student list filtered by that status. */
-.mtb-dash-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.mtb-dash-legend-row { display: flex; align-items: center; gap: var(--space-3); margin: 0 -10px; padding: 8px 10px; border-radius: var(--radius-md); color: inherit; text-decoration: none; transition: background var(--motion-fast) ease; }
-a.mtb-dash-legend-row:hover { background: var(--surface-hover); }
-.mtb-dash-legend-n { min-width: 4ch; text-align: right; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.mtb-dash-legend-pct { min-width: 4ch; text-align: right; font-size: 13px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.mtb-dash-target { display: grid; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 
 /* Activity feed: a timeline with a tinted icon per kind of event. */
 .mtb-dash-feed { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -131,7 +144,7 @@ a.mtb-dash-legend-row:hover { background: var(--surface-hover); }
 .mtb-dash-feed-icon.tone-danger { background: var(--danger-tint); color: var(--danger-ink); }
 .mtb-dash-feed-icon.tone-neutral { background: var(--neutral-tint); color: var(--neutral-ink); }
 
-/* Coming up: a date tile, what happens, and how far away it is. */
+/* Upcoming events: a date tile in the calendar's colour for the kind, what happens, and how far away it is. */
 .mtb-dash-upcoming { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .mtb-dash-upcoming-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
 .mtb-dash-date { width: 48px; height: 52px; display: grid; place-content: center; justify-items: center; border-radius: var(--radius-md); background: var(--neutral-tint); color: var(--neutral-ink); line-height: 1; }
@@ -140,14 +153,6 @@ a.mtb-dash-legend-row:hover { background: var(--surface-hover); }
 .mtb-dash-date.tone-warning { background: var(--warning-tint); color: var(--warning-ink); }
 .mtb-dash-date.tone-danger { background: var(--danger-tint); color: var(--danger-ink); }
 .mtb-dash-date.tone-info { background: var(--info-tint); color: var(--info-ink); }
+.mtb-dash-date.tone-brand { background: var(--brand-tint); color: var(--brand-ink); }
 .mtb-dash-when { padding: 2px 8px; border-radius: var(--radius-full); background: var(--surface-sunken); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; }
-
-/* Campuses compared: track length is the target, the fill is what's collected. */
-.mtb-dash-compare { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); }
-@media (min-width: 1024px) {
-  .mtb-dash-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-10); }
-}
-.mtb-dash-compare-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-bottom: 6px; }
-.mtb-dash-compare-track { position: relative; height: 12px; overflow: hidden; border-radius: 2px 6px 6px 2px; background: var(--chart-track); }
-.mtb-dash-compare-track > span { position: absolute; inset: 0 auto 0 0; border-radius: 2px 6px 6px 2px; background: var(--chart-1); transform-origin: left center; animation: mtb-grow-x 900ms var(--ease-out) both; }
-.mtb-dash-compare-meta { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.mtb-dash-when.is-now { background: var(--success-tint); color: var(--success-ink); }

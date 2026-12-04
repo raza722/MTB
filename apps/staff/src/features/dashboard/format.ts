@@ -1,26 +1,9 @@
-import { formatDate, formatLakh, formatPercent, formatRs, type IsoDate } from "@mtb/domain";
+import { formatPercent, type IsoDate } from "@mtb/domain";
 import type { CSSProperties } from "react";
 
 /** A percentage, or "—" when there is no value (nothing marked yet). */
 export function percentOrDash(v: number | null | undefined, fractionDigits = 1): string {
   return v === null || v === undefined ? "—" : formatPercent(v, fractionDigits);
-}
-
-/** Axis ticks in lakh, the unit people at MTB count fees in: 0, 2 lakh, 4 lakh … */
-export function lakhTick(v: number): string {
-  if (v === 0) return "0";
-  const lakh = v / 100_000;
-  return `${Number.isInteger(lakh) ? lakh : lakh.toFixed(1).replace(/\.0$/, "")} lakh`;
-}
-
-/** "06 Oct" */
-export function shortDate(d: IsoDate): string {
-  return formatDate(d).slice(0, 6).replace("-", " ");
-}
-
-/** Rupees with lakh alongside when the preference is on: "Rs 2,140,000 (Rs 21.4 lakh)". */
-export function money(amount: number, lakh: boolean): string {
-  return lakh && amount >= 100_000 ? `${formatRs(amount)} (${formatLakh(amount)})` : formatRs(amount);
 }
 
 /** Days from today (the server's day, DashboardSummary.today), in words: "Today", "Tomorrow", "In 3 days". */

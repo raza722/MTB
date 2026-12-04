@@ -7,12 +7,9 @@ import { useCan, useCtx } from "../../app/session";
 import { ActivityCard, UpcomingCard } from "./ActivityCard";
 import { ApprovalsCard } from "./ApprovalsCard";
 import { AttendanceCard } from "./AttendanceCard";
-import { CampusComparison } from "./CampusComparison";
-import { CollectionsCard } from "./CollectionsCard";
-import { FeeStatusCard } from "./FeeStatusCard";
+import { AttendanceToday } from "./AttendanceToday";
 import { Hero } from "./Hero";
 import { stagger } from "./format";
-import { KpiCards } from "./KpiCards";
 import "./dashboard.css";
 
 export function DashboardPage() {
@@ -36,30 +33,31 @@ export function DashboardPage() {
             {summary.error.message}
           </Banner>
         )}
-        <KpiCards s={s} />
-        <div className="mtb-dash-grid">
-          <CollectionsCard s={s} />
-          <FeeStatusCard s={s} />
-          <AttendanceCard s={s} />
-          <UpcomingCard s={s} />
-          {s?.campuses && s.campuses.some((r) => r.collected !== null) && (
-            <div className="xl:col-span-2">
-              {/* Campuses where the caller has no fees.view carry no money figures (access parity). */}
-              <CampusComparison
-                rows={s.campuses.flatMap((r) => (r.collected === null || r.target === null ? [] : [{ ...r, collected: r.collected, target: r.target, arrears: r.arrears ?? 0 }]))}
-              />
-            </div>
-          )}
-          {canApprove ? (
-            <>
-              <div className="mtb-dash-approvals mtb-rise min-w-0" style={stagger(9)}>
-                <ApprovalsCard />
+        {/*
+          Change request, 03-Dec-2026: no fee figures here (they stay in Fees and its reports). The main column holds
+          today's attendance, students and staff, then attendance by class, approvals and activity; the side panel
+          holds the calendar's upcoming events. On a narrow screen the panel comes right after the two cards.
+        */}
+        <div className="mtb-dash-layout">
+          <div className="mtb-dash-area-att">
+            <AttendanceToday s={s} />
+          </div>
+          <aside className="mtb-dash-area-side" aria-label="Upcoming events">
+            <UpcomingCard s={s} />
+          </aside>
+          <div className="mtb-dash-area-rest">
+            <AttendanceCard s={s} />
+            {canApprove ? (
+              <div className="mtb-dash-pair">
+                <div className="mtb-dash-approvals mtb-rise min-w-0" style={stagger(7)}>
+                  <ApprovalsCard />
+                </div>
+                <ActivityCard s={s} />
               </div>
-              <ActivityCard s={s} />
-            </>
-          ) : (
-            <ActivityCard s={s} wide />
-          )}
+            ) : (
+              <ActivityCard s={s} wide />
+            )}
+          </div>
         </div>
       </div>
     </RequirePermission>

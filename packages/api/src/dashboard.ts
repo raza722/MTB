@@ -50,32 +50,57 @@ export interface DashboardActivity {
   receiptNo?: string;
 }
 
+/**
+ * A coming entry of the school calendar (Attendance › Calendar), or an entrance test day. Fee due dates and late-fine
+ * days left the dashboard with the fee figures (change request, 03-Dec-2026).
+ */
 export interface DashboardEvent {
   id: string;
+  /** The first day; before today for an entry that is already running. */
   date: IsoDate;
+  /** The last day of an entry of several days. */
+  to?: IsoDate;
   title: string;
+  /** The entry's note, or "" when it has none. */
   detail: string;
-  /** EVENT: a calendar event such as a sports day. MEETING has no source yet (there is no meeting calendar). */
-  kind: "FEE_DUE" | "LATE_FINE" | "TEST" | "EXAM" | "MEETING" | "EVENT";
+  kind: "HOLIDAY" | "VACATION" | "EXAM" | "EVENT" | "TEST";
 }
 
 export interface DashboardSummary {
   /** The server's day (Pakistan time): the Hero date, "Yesterday" in activity, today's collection bar. */
   today: IsoDate;
-  /** percent and deltaPts are null when nothing is marked today (or yesterday, for the delta): shown as "—". */
-  attendance: { percent: number | null; present: number; total: number; deltaPts: number | null };
+  /**
+   * Today's student registers. percent and deltaPts are null when nothing is marked today (or yesterday, for the
+   * delta): shown as "—". total = students marked so far; present includes late arrivals. students = on roll today in
+   * the open sections; notMarked = students - total. dayOff says why there is no school today (one campus), else null.
+   */
+  attendance: {
+    percent: number | null;
+    present: number;
+    total: number;
+    deltaPts: number | null;
+    students: number;
+    absent: number;
+    onLeave: number;
+    notMarked: number;
+    dayOff: string | null;
+  };
   /*
    * Each figure only where the caller holds the right of the screen that owns it, as the old software showed money
    * only on the Fee tab and fee reports an account was given: fees.view for feesToday, month, arrears,
-   * collectionsTrend and feeStatus; admissions.view; sms.view; hr.view for staff.
+   * collectionsTrend and feeStatus; admissions.view; sms.view. The dashboard no longer draws the fee figures
+   * (change request, 03-Dec-2026); they are still answered for fees.view holders.
    */
   feesToday?: { amount: Rupees; receipts: number };
   month?: { collected: Rupees; target: Rupees };
   arrears?: { amount: Rupees; students: number };
   admissions?: { session: number; week: number };
   sms?: { delivered: number; failed: number; queued: number };
-  /** Staff on roll today and how many came in (Staff & payroll attendance). present includes late arrivals. */
-  staff?: { total: number; present: number; late: number; onLeave: number; notMarked: number };
+  /**
+   * Staff on roll today and how many came in (Staff & payroll attendance), for every dashboard.view holder: counts
+   * only. present includes late arrivals and half days; total = present + absent + onLeave + notMarked.
+   */
+  staff: { total: number; present: number; absent: number; late: number; onLeave: number; notMarked: number };
   /** School days in the last 30 calendar days, oldest first. */
   collectionsTrend?: CollectionDay[];
   /** Last 14 school days, oldest first; the last point is today. */

@@ -1,5 +1,5 @@
 import { admissionsQueries, type DashboardSummary } from "@mtb/api";
-import { formatCount, formatLongDate, formatRs, formatSession } from "@mtb/domain";
+import { formatCount, formatLongDate, formatSession } from "@mtb/domain";
 import { buttonClassName, Crest, Icon, Skeleton, type IconName } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -33,7 +33,8 @@ function Glance({ icon, value, label, i, to }: { icon: IconName; value: string; 
 }
 
 /**
- * The school crest beside the greeting, today's headline in one sentence, Collect fee, and the small figures.
+ * The school crest beside the greeting, today's attendance in one sentence, Collect fee, and the small figures.
+ * No fee figures and no staff line since the change request of 03-Dec-2026: staff attendance is a card of its own.
  * The crest took the place of the "Find a student" button (user's choice, 19-Nov-2026: design option A); search stays
  * in the top bar and on Ctrl+K.
  */
@@ -44,12 +45,8 @@ export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approv
   const canAdmissions = useCan("admissions.view");
   const canSms = useCan("sms.view");
   const canApprove = useCan("approvals.decide");
-  const canStaff = useCan("hr.view");
-  const staff = s?.staff;
   // Admissions is real (module 3): the same figures as the Admissions page (admitted this session, this week), not the dashboard mock's.
   const admissions = useQuery({ ...admissionsQueries.pipeline(ctx, { pageSize: 1 }), enabled: canAdmissions });
-  // Before anyone is marked today (the fingerprint file comes in later), show the roll rather than "0 present".
-  const staffMarked = staff ? staff.total - staff.notMarked - staff.onLeave > 0 : false;
   const percent = s?.attendance.percent ?? null;
   const delta = s?.attendance.deltaPts ?? null;
 
@@ -87,12 +84,9 @@ export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approv
         <p className="m-0 max-w-[62ch] text-body text-ink-muted">
           {s ? (
             <>
-              {s.feesToday && (
-                <>
-                  <strong className="font-semibold text-ink">{formatRs(s.feesToday.amount)}</strong> collected so far today from {formatCount(s.feesToday.receipts)} {s.feesToday.receipts === 1 ? "receipt" : "receipts"}.{" "}
-                </>
-              )}
-              {percent === null ? (
+              {s.attendance.dayOff ? (
+                `No school today: ${s.attendance.dayOff}.`
+              ) : percent === null ? (
                 "No attendance marked yet today."
               ) : (
                 <>
@@ -121,22 +115,13 @@ export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approv
             {canAdmissions && admissions.data && (
               <Glance i={0} icon="admissions" value={`${formatCount(admissions.data.counts.ADMITTED)} admitted through Admissions`} label={`+${formatCount(admissions.data.admittedThisWeek)} this week`} to="/admissions" />
             )}
-            {staff && staff.total > 0 && (
-              <Glance
-                i={1}
-                icon="hr"
-                value={staffMarked ? `Staff present: ${formatCount(staff.present)} of ${formatCount(staff.total)}` : `${formatCount(staff.total)} staff on roll today`}
-                label={staffMarked ? `${formatCount(staff.late)} late · ${formatCount(staff.onLeave)} on leave` : `Not marked yet · ${formatCount(staff.onLeave)} on leave`}
-                {...(canStaff ? { to: "/hr/attendance" } : {})}
-              />
-            )}
             {s.sms && (
               <Glance i={2} icon="sms" value={`${formatCount(s.sms.delivered)} SMS delivered`} label={`${formatCount(s.sms.failed)} failed · ${formatCount(s.sms.queued)} queued`} {...(canSms ? { to: "/sms" } : {})} />
             )}
             {canApprove && approvals !== undefined && <Glance i={3} icon="inbox" value={`${formatCount(approvals)} approvals waiting`} label="Attendance and receipts" />}
           </>
         ) : (
-          [0, 1, 2, 3].map((i) => (
+          [0, 1, 2].map((i) => (
             <li key={i} className="mtb-dash-glance">
               <Skeleton width={36} height={36} />
               <Skeleton width={140} />
