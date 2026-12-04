@@ -26,6 +26,7 @@ const NAV: SetupNavItem[] = [
   { to: "/setup/roles", label: "Roles", icon: "shield", any: ["setup.manage", "users.manage"] },
   { to: "/setup/campus-settings", label: "Campus settings", icon: "settings", any: ["settings.manage"] },
   { to: "/setup/audit", label: "Audit log", icon: "listChecks", any: ["setup.manage", "users.manage"] },
+  { to: "/setup/import", label: "Data import", icon: "upload", any: ["data.import"] },
 ];
 
 /** True when the user has any of the permissions at the current campus. */

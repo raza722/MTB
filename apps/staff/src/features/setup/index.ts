@@ -8,4 +8,5 @@ export { UsersPage } from "./UsersPage";
 export { RolesPage } from "./RolesPage";
 export { CampusSettingsPage } from "./CampusSettingsPage";
 export { AuditPage } from "./AuditPage";
+export { ImportPage } from "./ImportPage";
 export { RequireAny } from "./shared";

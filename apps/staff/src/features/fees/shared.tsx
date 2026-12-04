@@ -12,9 +12,16 @@ import "./fees.css";
 export function FeesNav() {
   // Tabs a role can't open are left out (the pages check again).
   const collect = useCan("fees.collect");
+  const bank = useCan("fees.bank");
   const reports = useCan("fees.reports");
+  const online = useCanAny(["fees.bank", "fees.setup"]);
+  // Requirements Revision #01 (R2a): two desks. The cash counter takes payments at the window; the bank desk enters
+  // what reached the bank (deposit slips, cheques, online transfers) from the statement.
   const items: SubNavItem[] = [
-    ...(collect ? [{ to: "/fees/counter", label: "Counter", icon: "fees" as const }] : []),
+    ...(collect ? [{ to: "/fees/counter", label: "Cash counter", icon: "fees" as const }] : []),
+    ...(bank ? [{ to: "/fees/bank-desk", label: "Bank desk", icon: "building" as const }] : []),
+    // Requirements Revision #01 (R4): payments parents make from home (Bank desk or Fee setup)
+    ...(online ? [{ to: "/fees/online", label: "Online payments", icon: "globe" as const }] : []),
     { to: "/fees/candidates", label: "Test fees", icon: "admissions" },
     { to: "/fees/vouchers", label: "Vouchers", icon: "file" },
     { to: "/fees/structure", label: "Structure", icon: "layers" },

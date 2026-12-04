@@ -136,6 +136,22 @@ export interface AccountsJournalLine {
   credit: Rupees;
   /** The cash or bank line of a cash/bank voucher, added by the server from the voucher's header. */
   contra?: boolean;
+  /**
+   * Optional warehouse head the money was for (a warehouse item category code, e.g. "wc-l3"; requirements revision
+   * #01, R6). It never changes the posting; Accounts shows spending by warehouse head in the money summary.
+   */
+  warehouseHead?: string;
+  /** Filled in by the server for display: the warehouse head's name. */
+  warehouseHeadName?: string;
+}
+
+/** A warehouse head a voucher line can carry: the warehouse's item categories (GET /accounts/warehouse-heads). */
+export interface AccountsWarehouseHead {
+  code: string;
+  name: string;
+  /** Inactive heads stay listed so old vouchers show their name; only active ones are offered. */
+  active: boolean;
+  forSale: boolean;
 }
 
 export interface AccountsCheque {
@@ -217,7 +233,7 @@ export interface AccountsVoucherInput {
    * Journal vouchers: every line. Cash and bank vouchers: the other side only (debits on a payment, credits on a
    * receipt); the server adds the cash or bank line.
    */
-  lines: Array<Omit<AccountsJournalLine, "id" | "accountName" | "contra">>;
+  lines: Array<Omit<AccountsJournalLine, "id" | "accountName" | "contra" | "warehouseHeadName">>;
   cashBankAccount?: string;
   party?: string;
   reference?: string;
@@ -297,6 +313,8 @@ export interface AccountsLedgerLine {
   credit: Rupees;
   /** Running net debit after this line. */
   balance: Rupees;
+  /** The line's warehouse head (its name), when it has one (requirements revision #01, R6). */
+  warehouseHead?: string;
 }
 
 /** Ask for this instead of an account code to get every bank account in one book. */
@@ -584,6 +602,59 @@ export interface AccountsOverview {
   recent: AccountsVoucherRow[];
 }
 
+/* ================================================================== Money summary (requirements revision #01, R1) */
+
+/** Which money: cash only, bank & online only (deposit slip, cheque, online transfer), or both. */
+export type AccountsMoneyChannel = "all" | "cash" | "bank";
+
+export const ACCOUNTS_MONEY_CHANNEL_LABEL: Record<AccountsMoneyChannel, string> = {
+  all: "Cash and bank",
+  cash: "Cash only",
+  bank: "Bank & online only",
+};
+
+export interface AccountsMoneyRow {
+  /** "earned", "received.cash", "spent.52", "payable.2101", "wh.wc-l3", "net.left" … */
+  key: string;
+  label: string;
+  /** One line saying what the figure is. */
+  definition?: string;
+  /** 0 = a main figure, 1 = a part of the one above. */
+  level: 0 | 1;
+  /** FLOW: money in the month (the total adds the months). POSITION: a balance at the month end (the total is at `to`). */
+  kind: "FLOW" | "POSITION";
+  /** Where the figure comes from: the fee office, posted vouchers in Accounts, or both (the nets). */
+  source: "FEES" | "ACCOUNTS" | "BOTH";
+  strong?: boolean;
+  /** One value per month, in the order of `months`. */
+  values: Rupees[];
+  total: Rupees;
+}
+
+export interface AccountsMoneySection {
+  key: "income" | "expenses" | "net" | "warehouse";
+  title: string;
+  rows: AccountsMoneyRow[];
+}
+
+export interface AccountsMoneySummary {
+  from: IsoDate;
+  to: IsoDate;
+  sessionStart: IsoDate;
+  campus: CampusScope;
+  channel: AccountsMoneyChannel;
+  /** Each calendar month the dates touch, with the part of it inside the dates. */
+  months: Array<{ month: string; from: IsoDate; to: IsoDate }>;
+  sections: AccountsMoneySection[];
+  notes: string[];
+}
+
+export interface AccountsMoneyQuery {
+  from?: IsoDate;
+  to?: IsoDate;
+  channel?: AccountsMoneyChannel;
+}
+
 /* ================================================================== Client */
 
 const enc = encodeURIComponent;
@@ -637,6 +708,11 @@ export const accountsApi = {
   signOff: (body: { account: string; month: string }) => apiFetch<AccountsBankRec>("/accounts/bank-rec/sign-off", { method: "POST", body }),
 
   periods: (ctx: Ctx) => apiFetch<AccountsPeriod[]>("/accounts/periods", { query: ctxQuery(ctx) }),
+
+  /** Earned, received, receivable, spent, paid, payable and what is left, month by month (requirements revision #01). */
+  moneySummary: (ctx: Ctx, q: AccountsMoneyQuery = {}) => apiFetch<AccountsMoneySummary>("/accounts/money-summary", { query: { ...ctxQuery(ctx), ...q } }),
+  /** The warehouse heads a voucher line can carry. */
+  warehouseHeads: (ctx: Ctx) => apiFetch<AccountsWarehouseHead[]>("/accounts/warehouse-heads", { query: ctxQuery(ctx) }),
   closePeriod: (body: { campus: CampusCode; month: string }) => apiFetch<AccountsPeriod>("/accounts/periods/close", { method: "POST", body }),
   reopenPeriod: (body: { campus: CampusCode; month: string; reason: string }) => apiFetch<AccountsPeriod>("/accounts/periods/reopen", { method: "POST", body }),
 };
@@ -663,6 +739,11 @@ export const accountsQueries = {
   bankRec: (account: string, month: string) =>
     queryOptions({ queryKey: ["accounts", "bank-rec", account, month], queryFn: () => accountsApi.bankRec(account, month), enabled: account !== "" && month !== "" }),
   periods: (ctx: Ctx) => queryOptions({ queryKey: ["accounts", ...ctxKey(ctx), "periods"], queryFn: () => accountsApi.periods(ctx) }),
+  moneySummary: (ctx: Ctx, q: AccountsMoneyQuery = {}) =>
+    queryOptions({ queryKey: ["accounts", ...ctxKey(ctx), "money-summary", q], queryFn: () => accountsApi.moneySummary(ctx, q) }),
+  /** Warehouse heads change rarely: kept for 10 minutes; a failure (an API that doesn't serve them yet) hides the picker. */
+  warehouseHeads: (ctx: Ctx) =>
+    queryOptions({ queryKey: ["accounts", ...ctxKey(ctx), "warehouse-heads"], queryFn: () => accountsApi.warehouseHeads(ctx), staleTime: 600_000, retry: false }),
 };
 
 /** "Rs 12,450,800 Dr" — balance with its side, as accountants read it. */

@@ -1,7 +1,9 @@
-import { COUNTER_PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from "@mtb/api";
+import { CHANNEL_METHODS, COUNTER_PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from "@mtb/api";
 import { formatRs } from "@mtb/domain";
 import { AmountInput, Button, DatePicker, Input, Select, StatusBadge, Switch } from "@mtb/ui";
-import type { RefObject } from "react";
+import { Link } from "@tanstack/react-router";
+import { useEffect, type RefObject } from "react";
+import { useCan } from "../../../app/session";
 import { BANKS } from "../schemas";
 import { allocate, type FeeCounterState } from "./useFeeCounter";
 import "./counter.css";
@@ -20,6 +22,15 @@ function quickAmounts(due: number): number[] {
 export function PaymentPanel({ state, today, onReview, readOnly, firstFieldRef }: { state: FeeCounterState; today: string; onReview: () => void; readOnly: boolean; firstFieldRef: RefObject<HTMLInputElement | null> }) {
   const { payment: p, setPayment, errors } = state;
   const set = (patch: Partial<typeof p>) => setPayment({ ...p, ...patch });
+  // Requirements Revision #01 (R2c): the methods of the user's money channels. A role with one channel (cash desk or
+  // bank desk) sees only its methods; with both, or neither (as before), all four. The server checks too.
+  const cash = useCan("fees.cash");
+  const bank = useCan("fees.bank");
+  const methods = cash || bank ? COUNTER_PAYMENT_METHODS.filter((m) => (m === "CASH" ? cash : CHANNEL_METHODS.bank.includes(m) && bank)) : COUNTER_PAYMENT_METHODS;
+  const first = methods[0] ?? "CASH";
+  useEffect(() => {
+    if (!methods.includes(p.method)) setPayment({ ...p, method: first });
+  }, [p.method, first]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = p.method === "CASH" && p.received !== null ? p.received - state.payNow : null;
   const nothing = state.chosen.length === 0;
 
@@ -40,12 +51,14 @@ export function PaymentPanel({ state, today, onReview, readOnly, firstFieldRef }
         <fieldset className="m-0 grid gap-2 border-0 p-0" disabled={readOnly}>
           <legend className="mtb-label mb-2">Payment method</legend>
           <div className="grid grid-cols-2 gap-2">
-            {COUNTER_PAYMENT_METHODS.map((m) => (
+            {methods.map((m) => (
               <button key={m} type="button" className="fee-method" aria-pressed={p.method === m} onClick={() => set({ method: m })}>
                 {PAYMENT_METHOD_LABEL[m]}
               </button>
             ))}
           </div>
+          {bank && <p className="m-0 text-small text-ink-muted">Bank slips, cheques and transfers from the bank statement: <Link to="/fees/bank-desk" className="text-brand-ink underline-offset-2 hover:underline">Bank desk</Link>.</p>}
+          {cash && !bank && <p className="m-0 text-small text-ink-muted">Your role takes cash. Bank deposits, cheques and transfers are entered on the bank desk.</p>}
         </fieldset>
 
         <div className="grid gap-3">

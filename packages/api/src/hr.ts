@@ -411,7 +411,8 @@ export interface HrDayRow {
   /** null = not marked yet. */
   status: HrDayStatus | null;
   lateMinutes: number;
-  source: "DEVICE" | "MANUAL" | "LEAVE" | "CALENDAR" | null;
+  /** ONLINE: the day comes from the person's own check in / check out in the staff app (Requirements Revision #01, R5). */
+  source: "DEVICE" | "MANUAL" | "LEAVE" | "CALENDAR" | "ONLINE" | null;
   leaveType: string | null;
   note: string | null;
   editedBy: string | null;
@@ -1159,6 +1160,157 @@ export interface HrSettings {
 
 export type HrSettingsSection = "designations" | "departments" | "leaveTypes" | "loanTypes" | "criteria" | "payDefaults" | "campus";
 
+/* ================================================================== Online attendance (Requirements Revision #01, R5) */
+
+/** NO_LOCATION: the browser sent no location; OUTSIDE: further from the campus than the distance allowed. */
+export type HrOnlineFlag = "NO_LOCATION" | "OUTSIDE";
+/** OK and APPROVED marks count (register, payroll); PENDING waits for HR; REJECTED never counts. */
+export type HrOnlineReview = "OK" | "PENDING" | "APPROVED" | "REJECTED";
+
+export const HR_ONLINE_FLAG_LABEL: Record<HrOnlineFlag, string> = { NO_LOCATION: "No location", OUTSIDE: "Away from campus" };
+export const HR_ONLINE_REVIEW_LABEL: Record<HrOnlineReview, string> = { OK: "Accepted", PENDING: "Waiting for review", APPROVED: "Approved", REJECTED: "Rejected" };
+
+/** One of the person's own marks today. */
+export interface HrOnlineMarkBrief {
+  id: string;
+  /** "07:52", server time (Pakistan). */
+  at: string;
+  distanceM: number | null;
+  accuracyM: number | null;
+  flag: HrOnlineFlag | null;
+  review: HrOnlineReview;
+  reviewNote: string | null;
+  counted: boolean;
+}
+
+/** GET /hr/attendance/online/me: the signed-in staff member's day. 404 NOT_LINKED without a staff record. */
+export interface HrOnlineMe {
+  staffId: string;
+  name: string;
+  campus: CampusCode;
+  campusName: string;
+  today: IsoDate;
+  /** Server time when this was read: "13:05". */
+  now: string;
+  enabled: boolean;
+  locationRequired: boolean;
+  radiusM: number | null;
+  checkInFrom: string | null;
+  checkInTo: string | null;
+  hasCampusLocation: boolean;
+  lateAfter: string;
+  /** Holiday or weekly off name. */
+  closed: string | null;
+  onLeave: string | null;
+  /** The day as payroll reads it. */
+  dayStatus: HrDayStatus | null;
+  daySource: HrDayRow["source"];
+  timeIn: string | null;
+  timeOut: string | null;
+  lateMinutes: number;
+  checkIn: HrOnlineMarkBrief | null;
+  checkOut: HrOnlineMarkBrief | null;
+  canCheckIn: boolean;
+  canCheckOut: boolean;
+  /** Why a button is off. */
+  hint: string | null;
+}
+
+export interface HrOnlineMarkInput {
+  kind: "IN" | "OUT";
+  latitude?: number | null;
+  longitude?: number | null;
+  /** Metres, as the browser reports it. */
+  accuracy?: number | null;
+}
+
+/** A mark in HR's list. */
+export interface HrOnlineMark {
+  id: string;
+  staffId: string;
+  name: string;
+  employeeNo: string;
+  designation: string;
+  date: IsoDate;
+  kind: "IN" | "OUT";
+  time: string;
+  distanceM: number | null;
+  accuracyM: number | null;
+  flag: HrOnlineFlag | null;
+  review: HrOnlineReview;
+  counted: boolean;
+  reviewNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: IsoDateTime | null;
+  /** Browser it came from, "Chrome on Android". */
+  device: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  rowVer: number;
+}
+
+export interface HrOnlineMarks {
+  campus: CampusCode;
+  /** null when listing everything waiting for review. */
+  date: IsoDate | null;
+  /** Marks waiting for review at the campus, any day. */
+  pending: number;
+  setting: { enabled: boolean; radiusM: number | null; locationRequired: boolean; checkInFrom: string | null; checkInTo: string | null; hasLocation: boolean };
+  rows: HrOnlineMark[];
+}
+
+export interface HrOnlineSetting {
+  campus: CampusCode;
+  campusName: string;
+  enabled: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  radiusM: number;
+  locationRequired: boolean;
+  checkInFrom: string;
+  checkInTo: string;
+  canEdit: boolean;
+  updatedBy: string | null;
+  updatedAt: IsoDateTime | null;
+  /** 0 = never set. */
+  rowVer: number;
+}
+
+export interface HrOnlineSettingInput {
+  campus: CampusCode;
+  enabled: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  radiusM: number;
+  locationRequired: boolean;
+  checkInFrom: string;
+  checkInTo: string;
+  rowVer: number;
+}
+
+/** A file for the browser to save (the bank's salary upload sheet). */
+export interface HrFile {
+  fileName: string;
+  mimeType: string;
+  contentBase64: string;
+}
+
+/** Save an HrFile in the browser. */
+export function saveHrFile(file: HrFile): void {
+  const bytes = Uint8Array.from(atob(file.contentBase64), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: file.mimeType }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** "350 m" / "2.4 km" */
+export const hrDistanceText = (m: number | null | undefined): string => (m === null || m === undefined ? "" : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
+
 /* ================================================================== Client */
 
 const q = (ctx: Ctx, extra: Record<string, string | number | undefined> = {}) => ({ ...ctxQuery(ctx), ...extra });
@@ -1224,7 +1376,19 @@ export const hrApi = {
   releaseHeld: (runId: string, staffId: string, body: { paymentDate: IsoDate }, idempotencyKey: string) =>
     apiFetch<HrPayrollRun>(`/hr/payroll/runs/${runId}/lines/${staffId}/release`, { method: "POST", body, idempotencyKey }),
   bankList: (id: string) => apiFetch<HrBankList>(`/hr/payroll/runs/${id}/bank-list`),
+  /** The bank's salary upload sheet (.xlsx) of an approved or paid sheet. payroll.manage only. */
+  bankSheet: (id: string) => apiFetch<HrFile>(`/hr/payroll/runs/${id}/bank-sheet`),
   structures: (ctx: Ctx) => apiFetch<HrSalaryStructureRow[]>("/hr/payroll/structures", { query: q(ctx) }),
+
+  /** The signed-in staff member's online attendance today. 404 NOT_LINKED without a staff record. */
+  onlineMe: () => apiFetch<HrOnlineMe>("/hr/attendance/online/me"),
+  /** Check in or check out now (server time), with the browser's location when allowed. */
+  onlineMark: (body: HrOnlineMarkInput, idempotencyKey: string) => apiFetch<HrOnlineMe>("/hr/attendance/online/me", { method: "POST", body, idempotencyKey }),
+  onlineMarks: (campus: CampusCode, p: { date?: IsoDate; pending?: boolean }) =>
+    apiFetch<HrOnlineMarks>("/hr/attendance/online", { query: { campus, date: p.date, pending: p.pending ? "true" : undefined } }),
+  reviewOnline: (id: string, body: { approve: boolean; note: string; rowVer: number }) => apiFetch<HrOnlineMark>(`/hr/attendance/online/${id}/review`, { method: "POST", body }),
+  onlineSettings: () => apiFetch<HrOnlineSetting[]>("/hr/attendance/online/settings"),
+  saveOnlineSettings: (body: HrOnlineSettingInput) => apiFetch<HrOnlineSetting[]>("/hr/attendance/online/settings", { method: "PUT", body }),
 
   loans: (ctx: Ctx) => apiFetch<HrLoanData>("/hr/loans", { query: q(ctx) }),
   requestLoan: (body: HrLoanInput, idempotencyKey: string) => apiFetch<HrLoan>("/hr/loans", { method: "POST", body, idempotencyKey }),
@@ -1271,6 +1435,13 @@ export const hrQueries = {
   salaryHistory: (ctx: Ctx, p: HrSalaryHistoryParams) =>
     queryOptions({ queryKey: ["hr", ...ctxKey(ctx), "salary-history", p.from, p.to, p.designationId ?? "", p.staffId ?? ""], queryFn: () => hrApi.salaryHistory(ctx, p), enabled: p.from !== "" && p.to !== "" }),
   settings: () => queryOptions({ queryKey: ["hr", "settings"], queryFn: hrApi.settings, staleTime: 60_000 }),
+  // refreshed each minute (server time, review results) only where online attendance is on
+  onlineMe: () => queryOptions({ queryKey: ["hr", "online-me"], queryFn: hrApi.onlineMe, retry: false, refetchInterval: (query) => (query.state.data?.enabled ? 60_000 : false) }),
+  onlineMarks: (ctx: Ctx, date: IsoDate) =>
+    queryOptions({ queryKey: ["hr", ...ctxKey(ctx), "attendance", "online", date], queryFn: () => hrApi.onlineMarks(ctx.campus as CampusCode, { date }), enabled: ctx.campus !== "ALL", retry: false }),
+  onlinePending: (ctx: Ctx) =>
+    queryOptions({ queryKey: ["hr", ...ctxKey(ctx), "attendance", "online", "pending"], queryFn: () => hrApi.onlineMarks(ctx.campus as CampusCode, { pending: true }), enabled: ctx.campus !== "ALL", retry: false }),
+  onlineSettings: () => queryOptions({ queryKey: ["hr", "online-settings"], queryFn: hrApi.onlineSettings, retry: false }),
 };
 
 /* ================================================================== Pure helpers (shared by screens and mocks) */

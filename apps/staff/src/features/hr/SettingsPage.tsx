@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { RequirePermission } from "../../app/shell/page";
 import { useCan, useReadOnly } from "../../app/session";
+import { OnlineAttendanceSettings } from "./OnlineSettingsPanel";
 import { useHrSettings } from "./StaffPanels";
 import { errorText, HrShell, LoadError, slide } from "./shared";
 
@@ -246,6 +247,9 @@ export function HrSettingsPage() {
                 </table>
               </div>
             </Panel>
+
+            {/* Requirements Revision #01 (R5): online attendance per campus */}
+            <OnlineAttendanceSettings rise={1} />
 
             <Panel id="defaults" title="Allowances and standard deductions" description="Worked out on every salary sheet." rise={1} actions={canPay ? <Button size="sm" variant="quiet" icon="edit" onClick={() => setDefaults(true)}>Edit</Button> : undefined}>
               <p className="m-0 text-small">

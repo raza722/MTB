@@ -144,7 +144,8 @@ function ModuleBack() {
   // tab itself shows none
   const collect = useCan("fees.collect");
   const feeReports = useCan("fees.reports");
-  const feesHome = collect ? "/fees/counter" : feeReports ? "/fees/reports" : "/fees/vouchers";
+  const bankDesk = useCan("fees.bank");
+  const feesHome = collect ? "/fees/counter" : bankDesk ? "/fees/bank-desk" : feeReports ? "/fees/reports" : "/fees/vouchers";
   const item = items.filter((n) => path.startsWith(`${n.match}/`)).sort((a, b) => b.match.length - a.match.length)[0];
   if (!item) return null;
   const to = item.to === "/fees" ? feesHome : item.to;
@@ -430,6 +431,10 @@ function UserMenu() {
       }
     >
       <MenuLabel>{role}</MenuLabel>
+      {/* Requirements Revision #01 (R5): any staff member's own check in / check out (teachers also have it on Today) */}
+      <MenuItem icon="clock" onSelect={() => void navigate({ to: "/hr/my-attendance" })}>
+        My attendance
+      </MenuItem>
       <MenuItem icon={theme === "dark" ? "sun" : "moon"} onSelect={() => setTheme(theme === "dark" ? "light" : "dark")}>
         {theme === "dark" ? "Light mode" : "Dark mode"}
       </MenuItem>

@@ -8,6 +8,7 @@ import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
 import { useCan, useReadOnly } from "../../../app/session";
 import { ReceiptA5 } from "./ReceiptA5";
 import { ReceiptActionButtons } from "./ReceiptActions";
+import { CorrectReceiptPanel, ReceiptCorrections, useCanCorrect } from "./CorrectReceiptPanel";
 import { FeesNav } from "../shared";
 import { useIdempotencyKey } from "../../../app/idempotency";
 
@@ -94,7 +95,9 @@ export function ReceiptPage({ receiptNo }: { receiptNo: string }) {
   const canCancel = useCan("fees.cancel.request");
   const readOnly = useReadOnly();
   const [cancelling, setCancelling] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
   const r = receipt.data;
+  const canCorrect = useCanCorrect(r) && !readOnly;
 
   return (
     <RequirePermission permission="fees.view" page="receipts">
@@ -108,10 +111,19 @@ export function ReceiptPage({ receiptNo }: { receiptNo: string }) {
               <ReceiptActionButtons
                 receipt={r}
                 extra={
-                  canCancel && r.status === "POSTED" && !readOnly ? (
-                    <Button variant="danger-quiet" icon="ban" onClick={() => setCancelling(true)}>
-                      Cancel receipt
-                    </Button>
+                  (canCancel && r.status === "POSTED" && !readOnly) || canCorrect ? (
+                    <>
+                      {canCorrect && (
+                        <Button icon="edit" onClick={() => setCorrecting(true)}>
+                          Correct details
+                        </Button>
+                      )}
+                      {canCancel && r.status === "POSTED" && !readOnly && (
+                        <Button variant="danger-quiet" icon="ban" onClick={() => setCancelling(true)}>
+                          Cancel receipt
+                        </Button>
+                      )}
+                    </>
                   ) : undefined
                 }
               />
@@ -155,11 +167,13 @@ export function ReceiptPage({ receiptNo }: { receiptNo: string }) {
                   ["Total", formatRs(r.total)],
                 ]}
               />
-              <p className="m-0 text-small text-ink-muted">Posted receipts can't be edited. To reverse one, cancel it; the principal approves the cancellation.</p>
+              <p className="m-0 text-small text-ink-muted">The amount, student and charges of a posted receipt can't be edited: cancel it (the principal approves) and post it again. The bank, reference, date, method and remarks can be corrected with a reason.</p>
+              <ReceiptCorrections receipt={r} />
             </div>
           </div>
         )}
         {r && <CancelReceiptPanel receipt={r} open={cancelling} onClose={() => setCancelling(false)} />}
+        {r && correcting && <CorrectReceiptPanel receipt={r} open onClose={() => setCorrecting(false)} />}
       </Page>
     </RequirePermission>
   );

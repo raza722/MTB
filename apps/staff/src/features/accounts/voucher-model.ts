@@ -9,6 +9,8 @@ export interface DraftLine {
   description: string;
   debit: Rupees | null;
   credit: Rupees | null;
+  /** Optional warehouse head (a warehouse item category code; requirements revision #01, R6). */
+  warehouseHead: string | null;
 }
 
 export interface Draft {
@@ -42,7 +44,7 @@ export interface Prefill {
 }
 
 let n = 0;
-export const newLine = (): DraftLine => ({ key: `new-${Date.now()}-${n++}`, accountCode: null, description: "", debit: null, credit: null });
+export const newLine = (): DraftLine => ({ key: `new-${Date.now()}-${n++}`, accountCode: null, description: "", debit: null, credit: null, warehouseHead: null });
 
 export const isCashBank = (t: AccountsManualType) => accountsVoucherSide(t) !== null;
 
@@ -90,7 +92,7 @@ export function draftFrom(v: AccountsVoucher): Draft {
     campus: v.campus,
     date: v.date,
     narration: v.narration,
-    lines: lines.map((l) => ({ key: l.id, accountCode: l.accountCode, description: l.description, debit: l.debit || null, credit: l.credit || null })),
+    lines: lines.map((l) => ({ key: l.id, accountCode: l.accountCode, description: l.description, debit: l.debit || null, credit: l.credit || null, warehouseHead: l.warehouseHead ?? null })),
     cashBankAccount: v.cashBankAccount ?? null,
     party: v.party ?? "",
     reference: v.reference ?? "",
@@ -129,6 +131,8 @@ export function toInput(d: Draft, session: number): AccountsVoucherInput {
       description: l.description.trim(),
       debit: side === "RECEIPT" ? 0 : (l.debit ?? 0),
       credit: side === "PAYMENT" ? 0 : (l.credit ?? 0),
+      // sent only when chosen, so a server without warehouse heads still takes every other voucher
+      ...(l.warehouseHead ? { warehouseHead: l.warehouseHead } : {}),
     })),
     ...(side && d.cashBankAccount ? { cashBankAccount: d.cashBankAccount } : {}),
     ...(d.party.trim() ? { party: d.party.trim() } : {}),
@@ -206,4 +210,21 @@ export function suggestCode(parentCode: string, existing: string[]): string {
     while (next < limit && used.has(next)) next++;
   }
   return `${parentCode}${String(next).padStart(width, "0")}`;
+}
+
+/**
+ * A new draft with another voucher's content, dated today (requirements revision #01, R2f): a posted voucher is never
+ * changed; after reversing it, "Copy to new voucher" starts the corrected one from its lines.
+ */
+export function copyDraft(v: AccountsVoucher): Draft {
+  const d = draftFrom(v);
+  const bank = accountsCashBankKind(d.type) === "BANK";
+  return {
+    ...d,
+    id: null,
+    date: accToday(),
+    lines: d.lines.map((l) => ({ ...l, key: newLine().key })),
+    chequeNo: "",
+    chequeDate: bank ? accToday() : null,
+  };
 }

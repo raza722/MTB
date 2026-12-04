@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useCtx } from "../../app/session";
 import { Page, PageHeader } from "../../app/shell/page";
+import { OnlineAttendanceCard } from "./OnlineAttendanceCard";
 import { RegisterCard } from "./RegisterCard";
 import { clock, greeting, periodPhase, pkMinutesNow, QueryState, RegisterStatusBadge, shortName, toMins } from "./shared";
 
@@ -47,6 +48,9 @@ function TodayBody({ t }: { t: TeacherToday }) {
       <p className="m-0 mtb-rise text-title-2 text-ink">
         {greeting()}, {shortName(t.teacherName)}
       </p>
+
+      {/* Requirements Revision #01 (R5): check in / check out, shown when the campus has online attendance on */}
+      <OnlineAttendanceCard rise={1} hideWhenOff />
 
       <div className={cx("grid items-start gap-6", hasMain && hasSide && "xl:grid-cols-2")}>
         {hasMain && (

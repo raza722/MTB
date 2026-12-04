@@ -8,6 +8,7 @@ import { Ltr, useLang } from "../../app/i18n";
 import { PageHeader, QueryState } from "../../app/shell/page";
 import { useChild } from "../../app/session";
 import { DocFrame, VoucherSheet } from "./documents";
+import { PayFromHome } from "./PayFromHome";
 
 /** The details a parent needs at the bank counter, readable on a phone. */
 function Summary({ v }: { v: FeeVoucher }) {
@@ -110,6 +111,7 @@ export function VoucherPage() {
           {(data) => (
             <div className="grid gap-4">
               <Summary v={data} />
+              <PayFromHome grNo={child.grNo} className="portal-no-print" />
               <Banner tone="info" className="portal-no-print">
                 {t("doc.voucherHint")} {t("doc.pdfHint")}
               </Banner>

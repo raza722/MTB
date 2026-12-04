@@ -43,12 +43,15 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useCan, useCtx, useReadOnly, useSessionUser } from "../../app/session";
 import { CAMPUS_LABEL, campusLabel } from "../../app/shell/campus";
 import { AccLink, AccountsShell, accountOptions, accToday, DocFoot, DocHead, errorField, errorText, LoadError, printAmt, sessionStartOf, TypeChip, useGo, VoucherStatus } from "./shared";
-import { amountOf, draftFrom, emptyDraft, isUsed, newLine, toInput, totalsOf, validateFinal, type Draft, type DraftLine, type HeaderField, type LineErrors, type Prefill } from "./voucher-model";
+import { amountOf, copyDraft, draftFrom, emptyDraft, isUsed, newLine, toInput, totalsOf, validateFinal, type Draft, type DraftLine, type HeaderField, type LineErrors, type Prefill } from "./voucher-model";
 
 const CAMPUS_CODES: CampusCode[] = ["KC", "SM", "UC", "MC", "HC"];
 
 /** Visually hides a field's label inside table cells; screen readers still hear it. */
 const cellField = "[&_.mtb-label]:sr-only";
+
+/** The "no warehouse head" choice in a line's picker (requirements revision #01, R6). */
+const NO_HEAD = "-";
 
 const TITLE: Record<AccountsManualType, string> = { JV: "Journal voucher", CP: "Cash payment voucher", CR: "Cash receipt voucher", BP: "Bank payment voucher", BR: "Bank receipt voucher" };
 
@@ -57,16 +60,32 @@ export interface VoucherPageProps {
   /** For a new voucher. */
   type: AccountsManualType;
   prefill: Prefill;
+  /** For a new voucher: the id of a voucher to copy the content from (Copy to new voucher). */
+  copyFrom?: string;
 }
 
 /** /accounts/vouchers/$voucherId — one voucher: entered, approved, posted, printed or reversed. "new" starts one. */
-export function VoucherPage({ voucherId, type, prefill }: VoucherPageProps) {
+export function VoucherPage({ voucherId, type, prefill, copyFrom }: VoucherPageProps) {
   const ctx = useCtx();
   const go = useGo();
   const isNew = voucherId === "new";
   const q = useQuery(accountsQueries.voucher(voucherId));
+  const src = useQuery({ ...accountsQueries.voucher(copyFrom ?? ""), enabled: isNew && Boolean(copyFrom) });
   const back = () => go("/accounts/vouchers");
 
+  if (isNew && copyFrom && src.data) {
+    return <VoucherForm key={`copy-${src.data.id}`} initial={copyDraft(src.data)} voucher={null} copiedFrom={src.data.voucherNo ?? undefined} />;
+  }
+  if (isNew && copyFrom && src.isLoading) {
+    return (
+      <AccountsShell title="Voucher">
+        <div className="mtb-card grid gap-4 p-5" aria-busy="true" aria-label="Loading the voucher to copy">
+          <Skeleton width="40%" height={22} />
+          <Skeleton height={160} />
+        </div>
+      </AccountsShell>
+    );
+  }
   if (isNew) {
     return <VoucherForm key={`new-${type}`} initial={emptyDraft(type, ctx.campus === "ALL" ? null : ctx.campus, prefill)} voucher={null} />;
   }
@@ -125,7 +144,7 @@ function BalanceStatus({ debit, credit }: { debit: number; credit: number }) {
   );
 }
 
-function VoucherForm({ initial, voucher }: { initial: Draft; voucher: AccountsVoucher | null }) {
+function VoucherForm({ initial, voucher, copiedFrom }: { initial: Draft; voucher: AccountsVoucher | null; copiedFrom?: string | undefined }) {
   const ctx = useCtx();
   const user = useSessionUser();
   const readOnlySession = useReadOnly();
@@ -164,6 +183,15 @@ function VoucherForm({ initial, voucher }: { initial: Draft; voucher: AccountsVo
   const byCode = useMemo(() => new Map(accounts.map((a) => [a.code, a])), [accounts]);
   // Cash and bank vouchers: the other side can't be cash, bank or a control account (fee office, payroll).
   const lineOptions = useMemo(() => accountOptions(accounts, (a) => (side ? a.kind === "OTHER" && !a.control : true)), [accounts, side]);
+  // Optional warehouse head per line (requirements revision #01, R6). An API that doesn't serve the list yet hides the column.
+  const headsQ = useQuery(accountsQueries.warehouseHeads(ctx));
+  const heads = useMemo(() => headsQ.data ?? [], [headsQ.data]);
+  const headName = (code: string | null) => (code ? (heads.find((h) => h.code === code)?.name ?? code) : "");
+  const headOptions = (current: string | null) => [
+    { value: NO_HEAD, label: "None", hint: "No warehouse head", keywords: ["none"] },
+    ...heads.filter((h) => h.active || h.code === current).map((h) => ({ value: h.code, label: h.name, hint: h.forSale ? "Book shop" : "Warehouse", keywords: [h.name, h.code] })),
+  ];
+  const showHeads = heads.length > 0 || draft.lines.some((l) => l.warehouseHead) || Boolean(voucher?.lines.some((l) => l.warehouseHead));
   const cashBankOptions = accounts.filter((a) => a.postable && a.active && a.kind === cashBankKind && (!draft.campus || !a.campus || a.campus === draft.campus));
 
   const update = (fn: (d: Draft) => Draft) => {
@@ -273,7 +301,7 @@ function VoucherForm({ initial, voucher }: { initial: Draft; voucher: AccountsVo
       setDialog(null);
       setActionKey(null);
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      toast({ title: `Reversed by ${v.voucherNo}`, message: `${voucher?.voucherNo} no longer counts in the ledger. Post a corrected voucher if one is needed.` });
+      toast({ title: `Reversed by ${v.voucherNo}`, message: `${voucher?.voucherNo} no longer counts in the ledger. To post the corrected one, open ${voucher?.voucherNo} and use Copy to new voucher.` });
       go("/accounts/vouchers/$voucherId", {}, { voucherId: v.id });
     },
     onError: (e) => setActionError(failText(e, "Not reversed")),
@@ -369,6 +397,31 @@ function VoucherForm({ initial, voucher }: { initial: Draft; voucher: AccountsVo
           <span className="text-ink">{l.description || <span className="text-ink-muted">—</span>}</span>
         ),
     },
+    ...(showHeads
+      ? [
+          {
+            key: "head",
+            header: "Warehouse head",
+            width: 210,
+            render: (l: DraftLine, i: number) =>
+              editable ? (
+                <div className={cellField}>
+                  <Combobox
+                    label={`Warehouse head, line ${i + 1}`}
+                    options={headOptions(l.warehouseHead)}
+                    value={l.warehouseHead}
+                    onValueChange={(v) => updateLine(l.key, { warehouseHead: v === NO_HEAD ? null : v })}
+                    placeholder="Optional"
+                    searchPlaceholder="Type a warehouse head"
+                    emptyText="No warehouse head matches."
+                  />
+                </div>
+              ) : (
+                <span className="text-ink">{voucher?.lines.find((x) => x.id === l.key)?.warehouseHeadName ?? (headName(l.warehouseHead) || <span className="text-ink-muted">—</span>)}</span>
+              ),
+          } satisfies Column<DraftLine>,
+        ]
+      : []),
   ];
 
   const amountColumns: Array<Column<DraftLine>> = side
@@ -487,6 +540,11 @@ function VoucherForm({ initial, voucher }: { initial: Draft; voucher: AccountsVo
         </>
       }
     >
+      {copiedFrom !== undefined && !voucher && (
+        <Banner tone="info" icon="file" title={`Copied from ${copiedFrom}.`}>
+          Check the date, the lines and the amounts, then save it or post it as a new voucher. The original is not changed.
+        </Banner>
+      )}
       {voucher?.system && (
         // a day's difference posted by hand is not "posted by the system" (test run F-043)
         <Banner tone="info" icon="bolt" title={voucher.source?.kind === "FEE_BATCH" && voucher.postedBy && !/automatic/i.test(voucher.postedBy) ? "Posted from the fee office." : "Posted by the system."}>
@@ -753,6 +811,11 @@ function VoucherForm({ initial, voucher }: { initial: Draft; voucher: AccountsVo
                 Post voucher
               </Button>
             )}
+            {(status === "POSTED" || status === "REVERSED") && canPost && !system && !voucher?.reverses && !readOnlySession && voucher && (
+              <Button variant="ghost" icon="file" onClick={() => go("/accounts/vouchers/$voucherId", { type: voucher.type, copy: voucher.id }, { voucherId: "new" })}>
+                Copy to new voucher
+              </Button>
+            )}
             {status === "POSTED" && canPost && !system && !voucher?.reverses && !readOnlySession && (
               <Button
                 variant="secondary"
@@ -962,7 +1025,10 @@ function VoucherLines({ voucher }: { voucher: AccountsVoucher }) {
           <tr key={l.id}>
             <td>{i + 1}</td>
             <td>{l.accountName}</td>
-            <td>{l.description || (voucher.lines.length <= 2 ? voucher.narration : "")}</td>
+            <td>
+              {l.description || (voucher.lines.length <= 2 ? voucher.narration : "")}
+              {l.warehouseHeadName ? ` (warehouse head: ${l.warehouseHeadName})` : ""}
+            </td>
             <td className="num" style={{ textAlign: "center" }}>
               {printAmt(l.debit ?? 0, 2)}
             </td>

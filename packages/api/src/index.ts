@@ -22,3 +22,5 @@ export * from "./teacher";
 export * from "./portal";
 export * from "./notices";
 export * from "./photos";
+export * from "./fees-online";
+export * from "./data-import";

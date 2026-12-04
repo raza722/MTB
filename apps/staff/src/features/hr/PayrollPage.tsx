@@ -1,4 +1,4 @@
-import { HR_CATEGORY_LABEL, HR_PAYMENT_LABEL, HR_PAYROLL_STATUS_LABEL, hrApi, hrMonthLabel, hrMonthShort, hrQueries, type CampusCode, type HrPayrollRun, type HrPayslip, type HrSalaryStructureRow } from "@mtb/api";
+import { HR_CATEGORY_LABEL, HR_PAYMENT_LABEL, HR_PAYROLL_STATUS_LABEL, hrApi, hrMonthLabel, hrMonthShort, hrQueries, saveHrFile, type CampusCode, type HrPayrollRun, type HrPayslip, type HrSalaryStructureRow } from "@mtb/api";
 import { formatCount, formatDate, formatDateTime, formatLakh, formatRs, formatSession, pakistanDate } from "@mtb/domain";
 import {
   AmountInput,
@@ -262,6 +262,15 @@ function RunView({ runId }: { runId: string }) {
       ),
   });
   const bank = useQuery({ ...hrQueries.bankList(runId), enabled: Boolean(r && (r.status === "APPROVED" || r.status === "PAID") && canPayroll) });
+  // Requirements Revision #01 (R5): the bank's salary upload sheet (.xlsx, built by the server from the same list)
+  const bankSheet = useMutation({
+    mutationFn: () => hrApi.bankSheet(runId),
+    onSuccess: (f) => {
+      saveHrFile(f);
+      toast({ title: "Bank sheet downloaded", message: `${f.fileName}. Check the columns against the bank's own upload format before the first upload.` });
+    },
+    onError: (e) => toast({ title: "Bank sheet not downloaded", message: errorText(e), tone: "danger" }),
+  });
   const error = recalc.error ?? submit.error ?? decide.error ?? pay.error;
 
   if (q.isError) return <LoadError what="The salary sheet" error={q.error} onRetry={() => void q.refetch()} />;
@@ -326,6 +335,11 @@ function RunView({ runId }: { runId: string }) {
               )}
             </Menu>
             {bank.data && (
+              <Button variant="primary" icon="download" loading={bankSheet.isPending} loadingLabel="Preparing…" onClick={() => bankSheet.mutate()}>
+                Download for bank (Excel)
+              </Button>
+            )}
+            {bank.data && (
               <Button
                 icon="download"
                 onClick={() =>
@@ -336,7 +350,7 @@ function RunView({ runId }: { runId: string }) {
                   )
                 }
               >
-                Bank file
+                Bank file (CSV)
               </Button>
             )}
             {r.status === "DRAFT" && canPayroll && (

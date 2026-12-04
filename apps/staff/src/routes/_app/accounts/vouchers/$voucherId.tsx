@@ -5,6 +5,8 @@ import { VoucherPage, type Prefill } from "../../../../features/accounts";
 interface VoucherSearch extends Prefill {
   /** For a new voucher: JV, CP, CR, BP or BR. */
   type?: AccountsManualType;
+  /** For a new voucher: copy the content of this voucher (Copy to new voucher). */
+  copy?: string;
 }
 
 const TYPES: AccountsManualType[] = ["JV", "CP", "CR", "BP", "BR"];
@@ -23,11 +25,12 @@ export const Route = createFileRoute("/_app/accounts/vouchers/$voucherId")({
       if (v) out[k] = v;
     }
     if (s.inflow === 1 || s.inflow === "1" || s.inflow === true) out.inflow = true;
+    if ((typeof s.copy === "string" && /^\d{1,18}$/.test(s.copy)) || typeof s.copy === "number") out.copy = String(s.copy);
     return out;
   },
   component: function VoucherRoute() {
     const { voucherId } = Route.useParams();
-    const { type, ...prefill } = Route.useSearch();
-    return <VoucherPage voucherId={voucherId} type={type ?? "JV"} prefill={prefill} />;
+    const { type, copy, ...prefill } = Route.useSearch();
+    return <VoucherPage voucherId={voucherId} type={type ?? "JV"} prefill={prefill} {...(copy ? { copyFrom: copy } : {})} />;
   },
 });

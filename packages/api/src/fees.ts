@@ -1,7 +1,7 @@
 import type { IsoDate, IsoDateTime, LateFinePolicy, Rupees } from "@mtb/domain";
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch } from "./client";
-import { ctxKey, type CampusCode, type Ctx } from "./context";
+import { ctxKey, ctxQuery, type CampusCode, type CampusScope, type Ctx } from "./context";
 import type { StudentSummary } from "./students";
 
 export interface Charge {
@@ -95,7 +95,7 @@ export type CounterPaymentMethod =
   | { method: "CASH"; received: Rupees }
   | { method: "BANK"; bank: string; slipNo: string; depositDate: IsoDate }
   | { method: "CHEQUE"; chequeNo: string; bank: string; chequeDate: IsoDate }
-  | { method: "ONLINE"; transactionId: string };
+  | { method: "ONLINE"; transactionId: string; /** Bank or wallet the transfer came through (bank desk, online payments). */ bank?: string; transferDate?: IsoDate };
 
 /**
  * How a receipt was paid. Besides the counter methods: SALARY, a child's fee deducted from a staff salary by payroll
@@ -192,7 +192,127 @@ export interface Receipt {
   note?: string;
   /** The campus's receipt notes from Setup → Campus settings (fee not refundable …), printed at the foot. */
   policyNotes?: string[];
+  /** Corrections of the details that are not money (bank, reference, date, method, remarks), newest first. */
+  corrections?: ReceiptCorrection[];
 }
+
+/** One correction of a posted receipt's details (Requirements Revision #01, R2f). Money never changes here. */
+export interface ReceiptCorrection {
+  id: string;
+  at: IsoDateTime;
+  by: string;
+  reason: string;
+  /** "Reference: KC-123 → KC-124", one line per field. */
+  changes: string[];
+}
+
+/**
+ * Correct a posted receipt's details. A field left out keeps its value. Bank receipts: method (BANK / CHEQUE / ONLINE),
+ * bank, reference (slip, cheque no. or transaction ID), deposit date. Cash receipts: paidBy and note only.
+ */
+export interface ReceiptCorrectionRequest {
+  reason: string;
+  /** How many corrections the caller saw (`corrections.length`); a newer one answers 409 CONCURRENCY. */
+  corrections: number;
+  method?: "BANK" | "CHEQUE" | "ONLINE";
+  bank?: string;
+  reference?: string;
+  depositDate?: IsoDate | null;
+  paidBy?: string;
+  note?: string;
+}
+
+/** The two money channels (R2c): cash = counter cash, salary deductions and old-system receipts; bank = bank deposits,
+ *  cheques and online transfers. Reports take `channel=cash|bank|all` (all = both with each side's subtotal). */
+export type FeeChannel = "cash" | "bank" | "all";
+
+export const FEE_CHANNEL_LABEL: Record<FeeChannel, string> = { cash: "Cash", bank: "Bank & online", all: "Both" };
+
+/** The counter methods of each channel. */
+export const CHANNEL_METHODS: Record<"cash" | "bank", Array<CounterPaymentMethod["method"]>> = { cash: ["CASH"], bank: ["BANK", "CHEQUE", "ONLINE"] };
+
+/** Bank desk: a voucher or student found, with what is owed on the deposit date. */
+export interface BankDeskFind {
+  kind: "VOUCHER" | "STUDENT";
+  key: string;
+  asOf: IsoDate;
+  voucherNo?: string;
+  voucherStatus?: "ISSUED" | "OVERDUE" | "PART_PAID" | "PAID" | "CANCELLED";
+  voucherAmount?: Rupees;
+  voucherDueDate?: IsoDate;
+  /** "2026-11" */
+  voucherMonth?: string;
+  student: { grNo: string; name: string; father: string; classSection: string; campus: CampusCode };
+  lines: Array<{ chargeId: string; head: string; dueDate: IsoDate; outstanding: Rupees; fine: Rupees; total: Rupees; due: boolean }>;
+  /** Everything open on the voucher (or the student), late fine on the deposit date included. */
+  total: Rupees;
+  /** The part due on or before the deposit date. */
+  dueNow: Rupees;
+}
+
+/** Bank desk: one payment from the bank statement. Less than owed is a part payment (oldest first). */
+export interface BankDeskEntry {
+  /** A voucher number or a G.R. number. */
+  key: string;
+  method: "BANK" | "CHEQUE" | "ONLINE";
+  bank: string;
+  /** Slip number, cheque number or transaction ID. */
+  reference: string;
+  /** Deposit, cheque or transfer date (the statement day); the late fine is worked out on it. */
+  depositDate: IsoDate;
+  amount: Rupees;
+  paidBy?: string;
+  note?: string;
+  /** Post even though the reference is already on a receipt (409 DUPLICATE_REFERENCE otherwise). */
+  allowDuplicate?: boolean;
+}
+
+export interface BankDeskRow {
+  receiptNo: string;
+  postedAt: IsoDateTime;
+  campus: CampusCode;
+  enteredOn: IsoDate;
+  enteredBy: string;
+  grNo: string;
+  studentName: string;
+  classSection: string;
+  method: "BANK" | "CHEQUE" | "ONLINE";
+  bank?: string;
+  reference?: string;
+  depositDate?: IsoDate;
+  voucherNo?: string;
+  amount: Rupees;
+  fine: Rupees;
+  status: "POSTED" | "CANCEL_PENDING" | "CANCELLED";
+  corrections: number;
+  /** Entered by the signed-in user. */
+  mine: boolean;
+}
+
+/** Bank desk: the bank & online receipts entered (by=entered) or deposited (by=deposit) on a day. */
+export interface BankDeskDay {
+  campus: CampusScope;
+  date: IsoDate;
+  by: "entered" | "deposit";
+  total: { receipts: number; amount: Rupees };
+  mine: { receipts: number; amount: Rupees };
+  byMethod: Array<{ key: string; label: string; receipts: number; amount: Rupees }>;
+  byBank: Array<{ key: string; label: string; receipts: number; amount: Rupees }>;
+  rows: BankDeskRow[];
+}
+
+export const bankDeskApi = {
+  find: (ctx: Ctx, key: string, asOf: IsoDate) => apiFetch<BankDeskFind>("/fees/bank-desk/find", { query: { ...ctxQuery(ctx), key, asOf } }),
+  post: (ctx: Ctx, body: BankDeskEntry, idempotencyKey: string) => apiFetch<Receipt>("/fees/bank-desk/receipts", { method: "POST", query: ctxQuery(ctx), body, idempotencyKey }),
+  day: (ctx: Ctx, date: IsoDate, by: "entered" | "deposit" = "entered") => apiFetch<BankDeskDay>("/fees/bank-desk/day", { query: { ...ctxQuery(ctx), date, by } }),
+};
+
+export const bankDeskQueries = {
+  find: (ctx: Ctx, key: string, asOf: IsoDate) =>
+    queryOptions({ queryKey: ["fees", ...ctxKey(ctx), "bank-desk", "find", key, asOf], queryFn: () => bankDeskApi.find(ctx, key, asOf), enabled: key.trim() !== "", retry: false }),
+  day: (ctx: Ctx, date: IsoDate, by: "entered" | "deposit" = "entered") =>
+    queryOptions({ queryKey: ["fees", ...ctxKey(ctx), "bank-desk", "day", date, by], queryFn: () => bankDeskApi.day(ctx, date, by) }),
+};
 
 /** UNAPPLIED: the part of a salary deduction (payroll child fee) that was more than what was due; it stays on the account. */
 export type LedgerDocType = "CHARGE" | "LATE_FINE" | "RECEIPT" | "CANCELLATION" | "UNAPPLIED";
@@ -247,6 +367,8 @@ export const feesApi = {
   smsReceipt: (receiptNo: string) => apiFetch<{ status: "QUEUED"; to: string }>(`/fees/receipts/${encodeURIComponent(receiptNo)}/sms`, { method: "POST" }),
   requestCancellation: (receiptNo: string, body: { reason: CancelReason; note: string }, idempotencyKey: string) =>
     apiFetch<Cancellation>(`/fees/receipts/${encodeURIComponent(receiptNo)}/cancel`, { method: "POST", body, idempotencyKey }),
+  /** Correct the details that are not money; kept in the receipt's `corrections` (R2f). */
+  correctReceipt: (receiptNo: string, body: ReceiptCorrectionRequest) => apiFetch<Receipt>(`/fees/receipts/${encodeURIComponent(receiptNo)}/correct`, { method: "POST", body }),
   ledger: (grNo: string, session: number | "ALL") => apiFetch<Ledger>(`/fees/students/${encodeURIComponent(grNo)}/ledger`, { query: { session } }),
   /** One-off charge (or a split into parts) on one student's ledger. */
   addCharge: (grNo: string, body: AddChargeRequest, idempotencyKey: string) =>

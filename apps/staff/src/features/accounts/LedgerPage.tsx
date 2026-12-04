@@ -108,7 +108,9 @@ export function LedgerPage({ search, setSearch }: { search: LedgerSearch; setSea
       render: (r) => (
         <span className="grid min-w-0">
           <span className="mtb-cell-primary truncate">{r.narration}</span>
-          {r.description && <span className="mtb-cell-secondary truncate">{r.description}</span>}
+          {(r.description || r.warehouseHead) && (
+            <span className="mtb-cell-secondary truncate">{[r.description, r.warehouseHead ? `Warehouse head: ${r.warehouseHead}` : ""].filter(Boolean).join(" · ")}</span>
+          )}
         </span>
       ),
     },
@@ -334,6 +336,7 @@ export function LedgerPage({ search, setSearch }: { search: LedgerSearch; setSea
                     <td>
                       {r.narration}
                       {r.description ? ` — ${r.description}` : ""}
+                      {r.warehouseHead ? ` (warehouse head: ${r.warehouseHead})` : ""}
                     </td>
                     <td className="num">{printAmt(r.debit ?? 0)}</td>
                     <td className="num">{printAmt(r.credit ?? 0)}</td>

@@ -68,6 +68,16 @@ export function ReportsPage() {
           ]}
         />
         <ReportLinks
+          id="reports-channel"
+          title="Cash and bank"
+          description="The cash side and the bank & online side apart, or both with each one's subtotal. Each opens in Reports with its Cash or bank filter set."
+          links={[
+            { id: "fee-daily-summary", f: { channel: "all" }, title: "Today: cash and bank side by side", description: "Each cashier's cash, bank, cheque and online, with the cash side, the bank side and the total." },
+            { id: "fee-collection-period", f: { channel: "all" }, title: "Between dates: both, with subtotals", description: "Day by day: cash, bank & online and the combined amount." },
+            { id: "fee-monthly-target", f: { channel: "all" }, title: "Month by month: cash and bank", description: "Each month's collection split into cash and bank & online, against the target." },
+          ]}
+        />
+        <ReportLinks
           id="reports-arrears"
           title="Money owed"
           description="Worked out from each student's ledger with today's late fine. Each opens in Reports."

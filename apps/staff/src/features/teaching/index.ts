@@ -4,6 +4,7 @@ export { LeavePage, MyAttendanceCard } from "./LeavePage";
 export { MarksEntryPage } from "./MarksEntryPage";
 export { MarksPage } from "./MarksPage";
 export { NotificationsPage } from "./NotificationsPage";
+export { OnlineAttendanceCard } from "./OnlineAttendanceCard";
 export { RegisterPage } from "./RegisterPage";
 export { RegistersPage } from "./RegistersPage";
 export { teachingPath } from "./shared";

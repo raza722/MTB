@@ -1,4 +1,4 @@
-import { HR_DAY_LABEL, hrApi, hrMonthLabel, hrQueries, hrSessionMonths, type CampusCode, type HrAttendanceMonth, type HrAttendanceRange, type HrDayRow, type HrDayStatus, type HrImportPreview, type HrImportResult, type HrMonthCode, type HrRangeCell } from "@mtb/api";
+import { HR_DAY_LABEL, HR_ONLINE_FLAG_LABEL, HR_ONLINE_REVIEW_LABEL, hrApi, hrDistanceText, hrMonthLabel, hrQueries, hrSessionMonths, type CampusCode, type HrAttendanceMonth, type HrAttendanceRange, type HrDayRow, type HrDayStatus, type HrImportPreview, type HrImportResult, type HrMonthCode, type HrOnlineMark, type HrRangeCell } from "@mtb/api";
 import { formatCount, formatDate, formatDateTime, formatWeekday } from "@mtb/domain";
 import {
   AnimatedNumber,
@@ -33,7 +33,7 @@ import { issues } from "./StaffPanels";
 import { campusHeading, DesignationSelect, downloadCsv, errorField, errorText, exactEmployeeNoOnly, filterNote, HrShell, LoadError, slide, staffOptions, thisMonth, today, useDesignationTitle, usePrint } from "./shared";
 import { useIdempotencyKey } from "../../app/idempotency";
 
-export type AttendanceView = "day" | "month" | "range" | "late" | "imports";
+export type AttendanceView = "day" | "month" | "range" | "late" | "imports" | "online";
 export interface AttendanceSearch {
   view?: AttendanceView;
   date?: string;
@@ -111,6 +111,7 @@ export function StaffAttendancePage({ search, setSearch }: { search: AttendanceS
               { value: "range", label: "Date range" },
               { value: "late", label: "Late arrivals" },
               { value: "imports", label: "Machine imports" },
+              { value: "online", label: "Online marks" },
             ]}
             className="justify-self-start"
           />
@@ -119,6 +120,7 @@ export function StaffAttendancePage({ search, setSearch }: { search: AttendanceS
           {view === "range" && <RangeView from={search.from ?? `${thisMonth()}-01`} to={search.to ?? today()} staffId={search.staff ?? ""} set={(p) => setSearch({ ...search, ...p })} />}
           {view === "late" && <LateView month={month} setMonth={(m) => setSearch({ ...search, month: m })} />}
           {view === "imports" && <ImportsView />}
+          {view === "online" && <OnlineView date={date} setDate={(d) => setSearch({ ...search, date: d })} />}
           {importing && ctx.campus !== "ALL" && <ImportModal campus={ctx.campus} deviceName={device ?? "Fingerprint machine"} onClose={() => setImporting(false)} onDone={(d) => setSearch({ view: "day", date: d })} />}
         </RequireSingleCampus>
       </HrShell>
@@ -142,6 +144,10 @@ function DayView({ date, setDate, onImport }: { date: string; setDate: (d: strin
   const canManage = useCan("hr.manage");
   const readOnly = useReadOnly();
   const q = useQuery(hrQueries.attendanceDay(ctx, date));
+  // online check ins of the day (Requirements Revision #01, R5): distance in the From column; an API without online
+  // attendance answers 404 and the column simply shows no distance
+  const online = useQuery(hrQueries.onlineMarks(ctx, date));
+  const onlineIn = (staffId: string) => online.data?.rows.find((m) => m.staffId === staffId && m.kind === "IN" && m.counted) ?? null;
   const { print, area } = usePrint();
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -224,6 +230,14 @@ function DayView({ date, setDate, onImport }: { date: string; setDate: (d: strin
     setDrafts(next);
     setEditing(true);
   };
+  // (R5) where staff check in online, whoever did not check in can be marked absent in one go; the salary sheet then
+  // takes the day off their pay. Nothing is saved until Save.
+  const markRestAbsent = () => {
+    const next = { ...drafts };
+    for (const r of working.filter((x) => x.status === null)) next[r.staffId] = { status: "ABSENT", timeIn: "", timeOut: "", note: "" };
+    setDrafts(next);
+    setEditing(true);
+  };
   const columns: Array<Column<HrDayRow>> = [
     {
       key: "name",
@@ -273,7 +287,15 @@ function DayView({ date, setDate, onImport }: { date: string; setDate: (d: strin
       header: "From",
       render: (r) => (
         <span className="text-small text-ink-muted">
-          {r.source === "DEVICE" ? "Fingerprint machine" : r.source === "LEAVE" ? "Approved leave" : r.source === "MANUAL" ? `Changed by ${r.editedBy ?? "office"}` : "—"}
+          {r.source === "DEVICE"
+            ? "Fingerprint machine"
+            : r.source === "ONLINE"
+              ? `Online check in${onlineIn(r.staffId)?.distanceM != null ? ` · ${hrDistanceText(onlineIn(r.staffId)?.distanceM)} from campus` : ""}`
+              : r.source === "LEAVE"
+                ? "Approved leave"
+                : r.source === "MANUAL"
+                  ? `Changed by ${r.editedBy ?? "office"}`
+                  : "—"}
           {r.note ? ` · ${r.note}` : ""}
         </span>
       ),
@@ -311,6 +333,11 @@ function DayView({ date, setDate, onImport }: { date: string; setDate: (d: strin
             <StatCard label="Absent or on leave" icon="calendar" loading={q.isLoading} value={<AnimatedNumber value={(d?.summary.absent ?? 0) + (d?.summary.leave ?? 0)} format={formatCount} />} foot={d ? `${d.summary.leave} on approved leave` : undefined} onClick={() => setFilter("LEAVE")} />
             <StatCard label="Not marked yet" icon="alertCircle" tone={(d?.summary.notMarked ?? 0) > 0 ? "info" : "neutral"} loading={q.isLoading} value={<AnimatedNumber value={d?.summary.notMarked ?? 0} format={formatCount} />} foot={d?.deviceName ? "Import from the machine" : "Mark them by hand"} onClick={() => setFilter("NOT")} />
           </div>
+          {online.data && online.data.pending > 0 && !editing && (
+            <Banner tone="warning" title={`${online.data.pending} online ${online.data.pending === 1 ? "mark waits" : "marks wait"} for review`}>
+              Marks made without location or away from the campus count only once approved. Open Online marks and choose Waiting for review.
+            </Banner>
+          )}
           {d && d.summary.notMarked > 0 && date === today() && canManage && !readOnly && !editing && (
             <Banner
               tone="info"
@@ -325,6 +352,11 @@ function DayView({ date, setDate, onImport }: { date: string; setDate: (d: strin
                   <Button size="sm" onClick={markRestPresent}>
                     Mark the rest present
                   </Button>
+                  {online.data?.setting.enabled && (
+                    <Button size="sm" onClick={markRestAbsent}>
+                      Mark the rest absent
+                    </Button>
+                  )}
                 </>
               }
             >
@@ -412,6 +444,176 @@ function DayView({ date, setDate, onImport }: { date: string; setDate: (d: strin
         </>
       )}
       {area}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- Online marks (Requirements Revision #01, R5) */
+
+function reviewBadge(m: HrOnlineMark) {
+  if (m.review === "OK") return <StatusBadge status="success">Accepted</StatusBadge>;
+  return <StatusBadge status={m.review === "PENDING" ? "pending" : m.review === "APPROVED" ? "approved" : "rejected"}>{HR_ONLINE_REVIEW_LABEL[m.review]}</StatusBadge>;
+}
+
+/** Check ins and check outs staff made in the staff app: a day's marks, or every mark waiting for review. */
+function OnlineView({ date, setDate }: { date: string; setDate: (d: string) => void }) {
+  const ctx = useCtx();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const canManage = useCan("hr.manage");
+  const readOnly = useReadOnly();
+  const [which, setWhich] = useState<"day" | "pending">("day");
+  const day = useQuery(hrQueries.onlineMarks(ctx, date));
+  const pending = useQuery(hrQueries.onlinePending(ctx));
+  const q = which === "pending" ? pending : day;
+  const [rejecting, setRejecting] = useState<HrOnlineMark | null>(null);
+  const [note, setNote] = useState("");
+  const review = useMutation({
+    mutationFn: (v: { m: HrOnlineMark; approve: boolean; note: string }) => hrApi.reviewOnline(v.m.id, { approve: v.approve, note: v.note, rowVer: v.m.rowVer }),
+    onSuccess: (m) => {
+      toast({
+        title: m.review === "APPROVED" ? "Mark approved" : "Mark rejected",
+        message: `${m.name} · ${m.kind === "IN" ? "check in" : "check out"} ${m.time}, ${formatDate(m.date)}${m.review === "APPROVED" ? " now counts" : " doesn't count"}.`,
+      });
+      setRejecting(null);
+      setNote("");
+      void queryClient.invalidateQueries({ queryKey: ["hr"] });
+    },
+  });
+  const setting = (day.data ?? pending.data)?.setting;
+  const canReview = canManage && !readOnly;
+  const columns: Array<Column<HrOnlineMark>> = [
+    {
+      key: "name",
+      header: "Staff",
+      render: (m) => (
+        <span className="grid">
+          <span className="font-medium">{m.name}</span>
+          <span className="text-small text-ink-muted">
+            {m.employeeNo}
+            {m.designation ? ` · ${m.designation}` : ""}
+          </span>
+        </span>
+      ),
+    },
+    ...(which === "pending" ? [{ key: "date", header: "Day", render: (m: HrOnlineMark) => <span className="mtb-num">{formatDate(m.date)}</span> }] : []),
+    { key: "kind", header: "Mark", render: (m) => (m.kind === "IN" ? "Check in" : "Check out") },
+    { key: "time", header: "Time", render: (m) => <span className="mtb-num">{m.time}</span> },
+    {
+      key: "where",
+      header: "Distance from campus",
+      render: (m) =>
+        m.distanceM !== null ? (
+          <span className="mtb-num">
+            {hrDistanceText(m.distanceM)}
+            {m.accuracyM !== null ? <span className="text-small text-ink-muted"> (±{hrDistanceText(m.accuracyM)})</span> : null}
+          </span>
+        ) : (
+          <span className="text-small text-ink-muted">No location</span>
+        ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (m) => (
+        <span className="grid gap-0.5">
+          <span className="flex flex-wrap items-center gap-1.5">
+            {reviewBadge(m)}
+            {m.flag && <span className="text-small text-ink-muted">{HR_ONLINE_FLAG_LABEL[m.flag]}</span>}
+          </span>
+          {m.reviewedBy && (
+            <span className="text-small text-ink-muted">
+              {m.reviewedBy}
+              {m.reviewNote ? ` · ${m.reviewNote}` : ""}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    { key: "device", header: "Device", render: (m) => <span className="text-small text-ink-muted">{m.device ?? "—"}</span> },
+  ];
+  if (canReview)
+    columns.push({
+      key: "act",
+      header: "",
+      align: "right",
+      render: (m) =>
+        m.review === "PENDING" ? (
+          <span className="flex justify-end gap-2">
+            <Button size="sm" variant="primary" icon="check" loading={review.isPending && review.variables?.m.id === m.id && review.variables.approve} onClick={() => review.mutate({ m, approve: true, note: "" })}>
+              Approve
+            </Button>
+            <Button
+              size="sm"
+              variant="danger-quiet"
+              onClick={() => {
+                review.reset();
+                setRejecting(m);
+                setNote("");
+              }}
+            >
+              Reject
+            </Button>
+          </span>
+        ) : null,
+    });
+  const settingText = setting
+    ? setting.enabled
+      ? `Online attendance is on · within ${hrDistanceText(setting.radiusM)} of the campus · location ${setting.locationRequired ? "required" : "optional (marks without it wait for review)"} · check in ${setting.checkInFrom ?? ""}–${setting.checkInTo ?? ""}`
+      : "Online attendance is off at this campus. Switch it on in Staff & payroll > Settings."
+    : "";
+  return (
+    <>
+      <div className="flex flex-wrap items-end gap-3">
+        <Segmented
+          aria-label="Which marks"
+          value={which}
+          onChange={(v) => setWhich(v as "day" | "pending")}
+          options={[
+            { value: "day", label: "One day" },
+            { value: "pending", label: `Waiting for review${pending.data ? ` · ${pending.data.pending}` : ""}` },
+          ]}
+        />
+        {which === "day" && (
+          <div className="w-full sm:w-48">
+            <DatePicker label="Day" value={date} onValueChange={(v) => v && setDate(v)} today={today()} maxDate={today()} />
+          </div>
+        )}
+        <span className="pb-2 text-small text-ink-muted">{settingText}</span>
+      </div>
+      {q.isError && <LoadError what="Online marks" error={q.error} onRetry={() => void q.refetch()} />}
+      <DataTable
+        caption={which === "pending" ? `Online marks waiting for review, ${campusLabel(ctx.campus)}` : `Online marks, ${campusLabel(ctx.campus)}, ${formatDate(date)}`}
+        columns={columns}
+        rows={q.data?.rows ?? []}
+        rowKey="id"
+        loading={q.isLoading}
+        empty={<EmptyState icon="mapPin" title={which === "pending" ? "Nothing waits for review" : "No online marks this day"} description="Staff check in and out from Teaching > Today, or My attendance in the account menu." />}
+      />
+      {review.error && !rejecting && <Banner tone="danger">{errorText(review.error)}</Banner>}
+      {rejecting && (
+        <Modal
+          open
+          onClose={() => !review.isPending && setRejecting(null)}
+          title="Reject this mark?"
+          description={`${rejecting.name} · ${rejecting.kind === "IN" ? "check in" : "check out"} at ${rejecting.time}, ${formatDate(rejecting.date)}. It won't count on the register or the salary sheet.`}
+          footer={
+            <>
+              <Button onClick={() => setRejecting(null)} disabled={review.isPending}>
+                Cancel
+              </Button>
+              <Button variant="danger" loading={review.isPending} onClick={() => review.mutate({ m: rejecting, approve: false, note })}>
+                Reject mark
+              </Button>
+            </>
+          }
+        >
+          <div className="grid gap-3">
+            <Input label="Why?" required value={note} onChange={(e) => setNote(e.target.value)} placeholder="Marked from home" error={errorField(review.error) === "note" ? errorText(review.error) : undefined} />
+            {review.error && errorField(review.error) !== "note" && <Banner tone="danger">{errorText(review.error)}</Banner>}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

@@ -6,7 +6,7 @@ import type { IsoDate, IsoDateTime, Rupees } from "@mtb/domain";
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch } from "./client";
 import { ctxKey, ctxQuery, type CampusCode, type CampusScope, type Ctx } from "./context";
-import type { PaymentMethod, Receipt } from "./fees";
+import type { FeeChannel, PaymentMethod, Receipt } from "./fees";
 
 /* ================================================================== Shared */
 
@@ -910,6 +910,8 @@ export interface FeeCollectionQuery {
   page?: number;
   /** 50 by default; up to 2,000 for a print-out. */
   pageSize?: number;
+  /** cash | bank | all (Requirements Revision #01, R2e). A user who holds only one channel sees only that one. */
+  channel?: FeeChannel;
 }
 
 export interface FeeCollectionReport {
@@ -946,6 +948,10 @@ export interface FeeCollectionReport {
   cashiers: string[];
   /** Cash closings recorded for the period. */
   closings: FeeCashClosing[];
+  /** The channel asked for (R2e). */
+  channel?: FeeChannel;
+  /** The total split into cash and bank & online (keys "cash", "bank"). */
+  byChannel?: FeeCollectionGroup[];
 }
 
 export interface FeeCashClosing {
@@ -975,13 +981,16 @@ export interface FeeMonthRow {
   receipts: number;
   /** The month in progress. */
   current: boolean;
+  /** Only when a channel was asked for (R2e): the month's cash and bank & online collection. */
+  cash?: Rupees;
+  bank?: Rupees;
 }
 
 export interface FeeMonthlyReport {
   campus: CampusScope;
   session: number;
   months: FeeMonthRow[];
-  total: { target: Rupees; collected: Rupees };
+  total: { target: Rupees; collected: Rupees; cash?: Rupees; bank?: Rupees };
   /** This month by campus (all-campus view). */
   byCampus: Array<{ campus: CampusCode; name: string; target: Rupees; collected: Rupees }>;
 }
@@ -1058,7 +1067,7 @@ export const feeSetupApi = {
 
   collection: (ctx: Ctx, q: FeeCollectionQuery) => apiFetch<FeeCollectionReport>(`${base}/reports/collection`, { query: { ...ctxQuery(ctx), ...q } }),
   closeCash: (body: FeeCashClosingInput, idempotencyKey: string) => apiFetch<FeeCashClosing>(`${base}/reports/closings`, { method: "POST", body, idempotencyKey }),
-  monthly: (ctx: Ctx) => apiFetch<FeeMonthlyReport>(`${base}/reports/monthly`, { query: ctxQuery(ctx) }),
+  monthly: (ctx: Ctx, channel?: FeeChannel) => apiFetch<FeeMonthlyReport>(`${base}/reports/monthly`, { query: { ...ctxQuery(ctx), ...(channel ? { channel } : {}) } }),
 };
 
 /** Every key starts with "fees", so posting a receipt (which invalidates ["fees"]) refreshes these pages too. */

@@ -51,7 +51,13 @@ export type Permission =
   /** Campus-level setup at the user's own campus: sections, seats, rooms, class and subject teachers, school-day times. */
   | "setup.campus"
   /** Read-only fee card: the Fee ledger tab on a student's profile, nothing else in Fees. */
-  | "fees.card";
+  | "fees.card"
+  /** Cash desk (Requirements Revision #01): take cash at the fee counter. With fees.collect and no channel, every method. */
+  | "fees.cash"
+  /** Bank desk (Requirements Revision #01): enter bank deposits, cheques and online transfers (Fees > Bank desk). */
+  | "fees.bank"
+  /** Data import (Requirements Revision #01, R3): Setup › Data import. Each kind also needs the module's own right to add those records. */
+  | "data.import";
 
 export type RoleCode = "PRINCIPAL" | "CASHIER" | "ACCOUNTANT" | "ADMIN" | "TEACHER" | "OFFICE";
 

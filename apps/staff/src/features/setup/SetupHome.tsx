@@ -29,6 +29,7 @@ const TILES: Tile[] = [
   { to: "/setup/roles", icon: "shield", title: "Roles and permissions", desc: "What each role can do, module by module. Make your own roles from a copy.", count: (o) => `${o.roles.total}`, any: ["setup.manage", "users.manage"] },
   { to: "/setup/campus-settings", icon: "settings", title: "Campus settings", desc: "SMS sender name, receipt footer and voucher bank details, per campus.", any: ["settings.manage"] },
   { to: "/setup/audit", icon: "listChecks", title: "Audit log", desc: "Who changed what and when, with before and after values. Sign-ins too.", any: ["setup.manage", "users.manage"] },
+  { to: "/setup/import", icon: "upload", title: "Data import", desc: "Fill an Excel template (warehouse items, library books, staff, admission applications), check every row, then import.", any: ["data.import"] },
 ];
 
 function SetupTile({ tile, o, i }: { tile: Tile; o: SetupOverview | undefined; i: number }) {

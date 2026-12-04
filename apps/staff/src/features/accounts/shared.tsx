@@ -73,6 +73,7 @@ const NAV: SubNavItem[] = [
   { to: "/accounts/chart", label: "Chart of accounts", icon: "layers" },
   { to: "/accounts/ledger", label: "Ledger", icon: "book" },
   { to: "/accounts/trial-balance", label: "Trial balance", icon: "listChecks" },
+  { to: "/accounts/money-summary", label: "Money summary", icon: "receipt" },
   { to: "/accounts/statements", label: "Statements", icon: "trendUp" },
   { to: "/accounts/fee-posting", label: "Fee posting", icon: "fees" },
   { to: "/accounts/bank", label: "Bank reconciliation", icon: "building" },

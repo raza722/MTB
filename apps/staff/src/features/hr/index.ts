@@ -9,3 +9,4 @@ export { PayrollPage, type PayrollSearch } from "./PayrollPage";
 export { LoansPage } from "./LoansPage";
 export { HrReportsPage, type HrReport } from "./ReportsPage";
 export { HrSettingsPage } from "./SettingsPage";
+export { MyAttendancePage } from "./MyAttendancePage";

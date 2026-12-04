@@ -88,9 +88,27 @@ button.acc-month:focus-visible { outline: 2px solid var(--focus-ring); outline-o
 .acc-check-ok { color: var(--success-ink); }
 .acc-check-no { color: var(--danger-ink); }
 
+/* Money summary (requirements revision #01, R1): figures down, months across, a sticky first column */
+.acc-ms-wrap { overflow-x: auto; }
+.acc-ms { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.acc-ms th, .acc-ms td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.acc-ms thead th { position: sticky; top: 0; background: var(--surface-raised); font-size: 12px; font-weight: 600; color: var(--ink-muted); white-space: nowrap; }
+.acc-ms .num { text-align: right; white-space: nowrap; }
+.acc-ms .acc-ms-line { position: sticky; left: 0; z-index: 1; background: var(--surface-raised); min-width: 260px; max-width: 360px; font-weight: 400; }
+.acc-ms-label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink); }
+.acc-ms-def { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.acc-ms tr.is-strong .acc-ms-label, .acc-ms tr.is-strong td { font-weight: 600; color: var(--ink); }
+.acc-ms tr.is-sub .acc-ms-line { padding-left: var(--space-6); }
+.acc-ms tr.is-sub td { color: var(--ink-muted); }
+.acc-ms td.is-neg { color: var(--danger-ink); }
+.acc-ms .acc-ms-total { background: var(--surface-sunken); }
+.acc-ms tr.acc-ms-sec th { padding-top: var(--space-4); background: var(--surface-sunken); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-muted); }
+.acc-ms-notes { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4) var(--space-8); display: grid; gap: 4px; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+
 /* Printable documents: vouchers, ledgers, statements on A4 */
 .acc-print-only { display: none; }
 @page acc-a4 { size: A4 portrait; margin: 12mm; }
+@page acc-a4l { size: A4 landscape; margin: 10mm; }
 .acc-doc { font-family: Arial, sans-serif; font-size: 12px; line-height: 16px; color: #000; background: var(--surface-raised); }
 .acc-doc h1 { margin: 0; font-size: 18px; line-height: 24px; }
 .acc-doc h2 { margin: 0; font-size: 14px; line-height: 20px; }
@@ -125,6 +143,8 @@ button.acc-month:focus-visible { outline: 2px solid var(--focus-ring); outline-o
 
 @media print {
   .acc-print-only { display: block !important; page: acc-a4; }
+  .acc-print-only.acc-print-landscape { page: acc-a4l; }
+  .acc-print-landscape .acc-doc { font-size: 10px; line-height: 13px; }
   .acc-doc { background: none; }
   .acc-doc tr { break-inside: avoid; }
   .acc-stagger tbody tr { animation: none !important; }

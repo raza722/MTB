@@ -8,6 +8,7 @@ import { DateL, firstName, Money, SessionL } from "../../app/format";
 import { Ltr, useLang } from "../../app/i18n";
 import { PageHeader, QueryState } from "../../app/shell/page";
 import { useChild } from "../../app/session";
+import { PayFromHome } from "./PayFromHome";
 
 function DueRow({ d, i }: { d: PortalDue; i: number }) {
   const { pick, rich, lang } = useLang();
@@ -211,6 +212,7 @@ export function FeesPage() {
           <div className="grid gap-4 lg:grid-cols-3 lg:gap-6">
             <ToPay f={f} />
             <SessionCard f={f} />
+            <PayFromHome grNo={child.grNo} dues={f.dues.length > 0} className="lg:col-span-3" />
             <Receipts f={f} />
           </div>
         )}

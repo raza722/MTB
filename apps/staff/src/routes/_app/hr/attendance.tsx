@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { StaffAttendancePage, type AttendanceSearch, type AttendanceView } from "../../../features/hr";
 
-const VIEWS: AttendanceView[] = ["day", "month", "range", "late", "imports"];
+const VIEWS: AttendanceView[] = ["day", "month", "range", "late", "imports", "online"];
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /**
  * /hr/attendance?view=&date=&month=&from=&to=&staff= — staff attendance: daily register, monthly sheet, any date range
- * (one staff member gives the time in/out report), late arrivals, machine imports.
+ * (one staff member gives the time in/out report), late arrivals, machine imports, online marks (view=online, Requirements Revision #01 R5).
  */
 export const Route = createFileRoute("/_app/hr/attendance")({
   validateSearch: (s: Record<string, unknown>): AttendanceSearch => ({

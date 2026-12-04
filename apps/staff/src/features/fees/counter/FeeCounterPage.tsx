@@ -258,7 +258,7 @@ export function FeeCounterPage({ grNo, setGr }: { grNo: string; setGr: (gr: stri
   return (
     <RequirePermission permission="fees.collect" page="the fee counter">
       <Page>
-        <PageHeader title="Fee counter" actions={grNo ? <Button icon="students" onClick={() => navigate({ to: "/students/$grNo", params: { grNo } })}>Student profile</Button> : undefined} />
+        <PageHeader title="Cash counter" actions={grNo ? <Button icon="students" onClick={() => navigate({ to: "/students/$grNo", params: { grNo } })}>Student profile</Button> : undefined} />
         <FeesNav />
         <RequireSingleCampus action="the fee counter">
           <CounterBody grNo={grNo} setGr={setGr} />

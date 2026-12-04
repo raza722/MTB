@@ -50,6 +50,20 @@ export function CashPage({ search = {} }: { search?: CollectionSearch }) {
             { id: "fee-monthly-target" },
           ]}
         />
+        {/* Requirements Revision #01 (R2e): the same reports by money channel — cash, bank & online, or both side by side */}
+        <ReportLinks
+          id="reports-channel"
+          title="Cash and bank, separate or combined"
+          description="Cash is the counter's cash (with salary deductions and old-system receipts); bank & online is deposit slips, cheques and transfers. Change the choice in the report's Cash or bank filter."
+          links={[
+            { id: "fee-daily-summary", f: { date: from, channel: "all" }, title: "Day summary: cash and bank side by side", description: "Each cashier's cash, bank, cheque and online, with the cash side, the bank side and the total." },
+            { id: "fee-collection-period", f: { range, channel: "all" }, title: "Between dates: both, with subtotals", description: "Day by day: cash, bank & online and the combined amount with a running total." },
+            { id: "fee-collection-period", f: { range, channel: "cash" }, title: "Between dates: cash only", description: "Only the cash side, day by day." },
+            { id: "fee-collection-period", f: { range, channel: "bank" }, title: "Between dates: bank & online only", description: "Only deposits, cheques and online transfers, day by day." },
+            { id: "fee-receipt-register", f: { range, channel: "bank" }, title: "Bank & online receipts, one by one", description: "Every bank, cheque and online receipt with its reference, for ticking off the bank statement." },
+            { id: "fee-monthly-target", f: { channel: "all" }, title: "Month by month: cash and bank", description: "Each month's collection split into cash and bank & online, against the target." },
+          ]}
+        />
         {q.isError && <LoadError what="Today's cash closings" error={q.error} onRetry={() => void q.refetch()} />}
         <Panel id="closings" title="Today's cash closings" description="Cash counted by each cashier at the end of the day, against the receipts they took.">
           {closings.length === 0 ? (

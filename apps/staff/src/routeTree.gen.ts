@@ -36,6 +36,7 @@ import { Route as AppAccountsBankRouteImport } from './routes/_app/accounts/bank
 import { Route as AppAccountsChartRouteImport } from './routes/_app/accounts/chart'
 import { Route as AppAccountsFeePostingRouteImport } from './routes/_app/accounts/fee-posting'
 import { Route as AppAccountsLedgerRouteImport } from './routes/_app/accounts/ledger'
+import { Route as AppAccountsMoneySummaryRouteImport } from './routes/_app/accounts/money-summary'
 import { Route as AppAccountsPeriodsRouteImport } from './routes/_app/accounts/periods'
 import { Route as AppAccountsStatementsRouteImport } from './routes/_app/accounts/statements'
 import { Route as AppAccountsTrialBalanceRouteImport } from './routes/_app/accounts/trial-balance'
@@ -70,17 +71,20 @@ import { Route as AppExamsTeachersRouteImport } from './routes/_app/exams/teache
 import { Route as AppExamsTypesRouteImport } from './routes/_app/exams/types'
 import { Route as AppExamsUniversityRouteImport } from './routes/_app/exams/university'
 import { Route as AppFeesIndexRouteImport } from './routes/_app/fees/index'
+import { Route as AppFeesBankDeskRouteImport } from './routes/_app/fees/bank-desk'
 import { Route as AppFeesCandidatesRouteImport } from './routes/_app/fees/candidates'
 import { Route as AppFeesConcessionsRouteImport } from './routes/_app/fees/concessions'
 import { Route as AppFeesCounterRouteImport } from './routes/_app/fees/counter'
 import { Route as AppFeesDefaultersRouteImport } from './routes/_app/fees/defaulters'
 import { Route as AppFeesFinesRouteImport } from './routes/_app/fees/fines'
+import { Route as AppFeesOnlineRouteImport } from './routes/_app/fees/online'
 import { Route as AppFeesStructureRouteImport } from './routes/_app/fees/structure'
 import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
 import { Route as AppHrAttendanceRouteImport } from './routes/_app/hr/attendance'
 import { Route as AppHrIncrementsRouteImport } from './routes/_app/hr/increments'
 import { Route as AppHrLeaveRouteImport } from './routes/_app/hr/leave'
 import { Route as AppHrLoansRouteImport } from './routes/_app/hr/loans'
+import { Route as AppHrMyAttendanceRouteImport } from './routes/_app/hr/my-attendance'
 import { Route as AppHrNewRouteImport } from './routes/_app/hr/new'
 import { Route as AppHrPayrollRouteImport } from './routes/_app/hr/payroll'
 import { Route as AppHrReportsRouteImport } from './routes/_app/hr/reports'
@@ -101,6 +105,7 @@ import { Route as AppSetupAuditRouteImport } from './routes/_app/setup/audit'
 import { Route as AppSetupCampusSettingsRouteImport } from './routes/_app/setup/campus-settings'
 import { Route as AppSetupCampusesRouteImport } from './routes/_app/setup/campuses'
 import { Route as AppSetupClassesRouteImport } from './routes/_app/setup/classes'
+import { Route as AppSetupImportRouteImport } from './routes/_app/setup/import'
 import { Route as AppSetupRolesRouteImport } from './routes/_app/setup/roles'
 import { Route as AppSetupSessionsRouteImport } from './routes/_app/setup/sessions'
 import { Route as AppSetupSubjectsRouteImport } from './routes/_app/setup/subjects'
@@ -309,6 +314,11 @@ const AppAccountsLedgerRoute = AppAccountsLedgerRouteImport.update({
   path: '/ledger',
   getParentRoute: () => AppAccountsRouteRoute,
 } as any)
+const AppAccountsMoneySummaryRoute = AppAccountsMoneySummaryRouteImport.update({
+  id: '/money-summary',
+  path: '/money-summary',
+  getParentRoute: () => AppAccountsRouteRoute,
+} as any)
 const AppAccountsPeriodsRoute = AppAccountsPeriodsRouteImport.update({
   id: '/periods',
   path: '/periods',
@@ -481,6 +491,11 @@ const AppFeesIndexRoute = AppFeesIndexRouteImport.update({
   path: '/fees/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppFeesBankDeskRoute = AppFeesBankDeskRouteImport.update({
+  id: '/fees/bank-desk',
+  path: '/fees/bank-desk',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppFeesCandidatesRoute = AppFeesCandidatesRouteImport.update({
   id: '/fees/candidates',
   path: '/fees/candidates',
@@ -504,6 +519,11 @@ const AppFeesDefaultersRoute = AppFeesDefaultersRouteImport.update({
 const AppFeesFinesRoute = AppFeesFinesRouteImport.update({
   id: '/fees/fines',
   path: '/fees/fines',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFeesOnlineRoute = AppFeesOnlineRouteImport.update({
+  id: '/fees/online',
+  path: '/fees/online',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFeesStructureRoute = AppFeesStructureRouteImport.update({
@@ -534,6 +554,11 @@ const AppHrLeaveRoute = AppHrLeaveRouteImport.update({
 const AppHrLoansRoute = AppHrLoansRouteImport.update({
   id: '/loans',
   path: '/loans',
+  getParentRoute: () => AppHrRoute,
+} as any)
+const AppHrMyAttendanceRoute = AppHrMyAttendanceRouteImport.update({
+  id: '/my-attendance',
+  path: '/my-attendance',
   getParentRoute: () => AppHrRoute,
 } as any)
 const AppHrNewRoute = AppHrNewRouteImport.update({
@@ -634,6 +659,11 @@ const AppSetupCampusesRoute = AppSetupCampusesRouteImport.update({
 const AppSetupClassesRoute = AppSetupClassesRouteImport.update({
   id: '/classes',
   path: '/classes',
+  getParentRoute: () => AppSetupRoute,
+} as any)
+const AppSetupImportRoute = AppSetupImportRouteImport.update({
+  id: '/import',
+  path: '/import',
   getParentRoute: () => AppSetupRoute,
 } as any)
 const AppSetupRolesRoute = AppSetupRolesRouteImport.update({
@@ -1045,6 +1075,7 @@ export interface FileRoutesByFullPath {
   '/accounts/chart': typeof AppAccountsChartRoute
   '/accounts/fee-posting': typeof AppAccountsFeePostingRoute
   '/accounts/ledger': typeof AppAccountsLedgerRoute
+  '/accounts/money-summary': typeof AppAccountsMoneySummaryRoute
   '/accounts/periods': typeof AppAccountsPeriodsRoute
   '/accounts/statements': typeof AppAccountsStatementsRoute
   '/accounts/trial-balance': typeof AppAccountsTrialBalanceRoute
@@ -1074,16 +1105,19 @@ export interface FileRoutesByFullPath {
   '/exams/teachers': typeof AppExamsTeachersRoute
   '/exams/types': typeof AppExamsTypesRoute
   '/exams/university': typeof AppExamsUniversityRoute
+  '/fees/bank-desk': typeof AppFeesBankDeskRoute
   '/fees/candidates': typeof AppFeesCandidatesRoute
   '/fees/concessions': typeof AppFeesConcessionsRoute
   '/fees/counter': typeof AppFeesCounterRoute
   '/fees/defaulters': typeof AppFeesDefaultersRoute
   '/fees/fines': typeof AppFeesFinesRoute
+  '/fees/online': typeof AppFeesOnlineRoute
   '/fees/structure': typeof AppFeesStructureRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
   '/hr/increments': typeof AppHrIncrementsRoute
   '/hr/leave': typeof AppHrLeaveRoute
   '/hr/loans': typeof AppHrLoansRoute
+  '/hr/my-attendance': typeof AppHrMyAttendanceRoute
   '/hr/new': typeof AppHrNewRoute
   '/hr/payroll': typeof AppHrPayrollRoute
   '/hr/reports': typeof AppHrReportsRoute
@@ -1101,6 +1135,7 @@ export interface FileRoutesByFullPath {
   '/setup/campus-settings': typeof AppSetupCampusSettingsRoute
   '/setup/campuses': typeof AppSetupCampusesRoute
   '/setup/classes': typeof AppSetupClassesRoute
+  '/setup/import': typeof AppSetupImportRoute
   '/setup/roles': typeof AppSetupRolesRoute
   '/setup/sessions': typeof AppSetupSessionsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
@@ -1197,6 +1232,7 @@ export interface FileRoutesByTo {
   '/accounts/chart': typeof AppAccountsChartRoute
   '/accounts/fee-posting': typeof AppAccountsFeePostingRoute
   '/accounts/ledger': typeof AppAccountsLedgerRoute
+  '/accounts/money-summary': typeof AppAccountsMoneySummaryRoute
   '/accounts/periods': typeof AppAccountsPeriodsRoute
   '/accounts/statements': typeof AppAccountsStatementsRoute
   '/accounts/trial-balance': typeof AppAccountsTrialBalanceRoute
@@ -1225,16 +1261,19 @@ export interface FileRoutesByTo {
   '/exams/teachers': typeof AppExamsTeachersRoute
   '/exams/types': typeof AppExamsTypesRoute
   '/exams/university': typeof AppExamsUniversityRoute
+  '/fees/bank-desk': typeof AppFeesBankDeskRoute
   '/fees/candidates': typeof AppFeesCandidatesRoute
   '/fees/concessions': typeof AppFeesConcessionsRoute
   '/fees/counter': typeof AppFeesCounterRoute
   '/fees/defaulters': typeof AppFeesDefaultersRoute
   '/fees/fines': typeof AppFeesFinesRoute
+  '/fees/online': typeof AppFeesOnlineRoute
   '/fees/structure': typeof AppFeesStructureRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
   '/hr/increments': typeof AppHrIncrementsRoute
   '/hr/leave': typeof AppHrLeaveRoute
   '/hr/loans': typeof AppHrLoansRoute
+  '/hr/my-attendance': typeof AppHrMyAttendanceRoute
   '/hr/new': typeof AppHrNewRoute
   '/hr/payroll': typeof AppHrPayrollRoute
   '/hr/reports': typeof AppHrReportsRoute
@@ -1252,6 +1291,7 @@ export interface FileRoutesByTo {
   '/setup/campus-settings': typeof AppSetupCampusSettingsRoute
   '/setup/campuses': typeof AppSetupCampusesRoute
   '/setup/classes': typeof AppSetupClassesRoute
+  '/setup/import': typeof AppSetupImportRoute
   '/setup/roles': typeof AppSetupRolesRoute
   '/setup/sessions': typeof AppSetupSessionsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
@@ -1364,6 +1404,7 @@ export interface FileRoutesById {
   '/_app/accounts/chart': typeof AppAccountsChartRoute
   '/_app/accounts/fee-posting': typeof AppAccountsFeePostingRoute
   '/_app/accounts/ledger': typeof AppAccountsLedgerRoute
+  '/_app/accounts/money-summary': typeof AppAccountsMoneySummaryRoute
   '/_app/accounts/periods': typeof AppAccountsPeriodsRoute
   '/_app/accounts/statements': typeof AppAccountsStatementsRoute
   '/_app/accounts/trial-balance': typeof AppAccountsTrialBalanceRoute
@@ -1393,16 +1434,19 @@ export interface FileRoutesById {
   '/_app/exams/teachers': typeof AppExamsTeachersRoute
   '/_app/exams/types': typeof AppExamsTypesRoute
   '/_app/exams/university': typeof AppExamsUniversityRoute
+  '/_app/fees/bank-desk': typeof AppFeesBankDeskRoute
   '/_app/fees/candidates': typeof AppFeesCandidatesRoute
   '/_app/fees/concessions': typeof AppFeesConcessionsRoute
   '/_app/fees/counter': typeof AppFeesCounterRoute
   '/_app/fees/defaulters': typeof AppFeesDefaultersRoute
   '/_app/fees/fines': typeof AppFeesFinesRoute
+  '/_app/fees/online': typeof AppFeesOnlineRoute
   '/_app/fees/structure': typeof AppFeesStructureRoute
   '/_app/hr/attendance': typeof AppHrAttendanceRoute
   '/_app/hr/increments': typeof AppHrIncrementsRoute
   '/_app/hr/leave': typeof AppHrLeaveRoute
   '/_app/hr/loans': typeof AppHrLoansRoute
+  '/_app/hr/my-attendance': typeof AppHrMyAttendanceRoute
   '/_app/hr/new': typeof AppHrNewRoute
   '/_app/hr/payroll': typeof AppHrPayrollRoute
   '/_app/hr/reports': typeof AppHrReportsRoute
@@ -1420,6 +1464,7 @@ export interface FileRoutesById {
   '/_app/setup/campus-settings': typeof AppSetupCampusSettingsRoute
   '/_app/setup/campuses': typeof AppSetupCampusesRoute
   '/_app/setup/classes': typeof AppSetupClassesRoute
+  '/_app/setup/import': typeof AppSetupImportRoute
   '/_app/setup/roles': typeof AppSetupRolesRoute
   '/_app/setup/sessions': typeof AppSetupSessionsRoute
   '/_app/setup/subjects': typeof AppSetupSubjectsRoute
@@ -1532,6 +1577,7 @@ export interface FileRouteTypes {
     | '/accounts/chart'
     | '/accounts/fee-posting'
     | '/accounts/ledger'
+    | '/accounts/money-summary'
     | '/accounts/periods'
     | '/accounts/statements'
     | '/accounts/trial-balance'
@@ -1561,16 +1607,19 @@ export interface FileRouteTypes {
     | '/exams/teachers'
     | '/exams/types'
     | '/exams/university'
+    | '/fees/bank-desk'
     | '/fees/candidates'
     | '/fees/concessions'
     | '/fees/counter'
     | '/fees/defaulters'
     | '/fees/fines'
+    | '/fees/online'
     | '/fees/structure'
     | '/hr/attendance'
     | '/hr/increments'
     | '/hr/leave'
     | '/hr/loans'
+    | '/hr/my-attendance'
     | '/hr/new'
     | '/hr/payroll'
     | '/hr/reports'
@@ -1588,6 +1637,7 @@ export interface FileRouteTypes {
     | '/setup/campus-settings'
     | '/setup/campuses'
     | '/setup/classes'
+    | '/setup/import'
     | '/setup/roles'
     | '/setup/sessions'
     | '/setup/subjects'
@@ -1684,6 +1734,7 @@ export interface FileRouteTypes {
     | '/accounts/chart'
     | '/accounts/fee-posting'
     | '/accounts/ledger'
+    | '/accounts/money-summary'
     | '/accounts/periods'
     | '/accounts/statements'
     | '/accounts/trial-balance'
@@ -1712,16 +1763,19 @@ export interface FileRouteTypes {
     | '/exams/teachers'
     | '/exams/types'
     | '/exams/university'
+    | '/fees/bank-desk'
     | '/fees/candidates'
     | '/fees/concessions'
     | '/fees/counter'
     | '/fees/defaulters'
     | '/fees/fines'
+    | '/fees/online'
     | '/fees/structure'
     | '/hr/attendance'
     | '/hr/increments'
     | '/hr/leave'
     | '/hr/loans'
+    | '/hr/my-attendance'
     | '/hr/new'
     | '/hr/payroll'
     | '/hr/reports'
@@ -1739,6 +1793,7 @@ export interface FileRouteTypes {
     | '/setup/campus-settings'
     | '/setup/campuses'
     | '/setup/classes'
+    | '/setup/import'
     | '/setup/roles'
     | '/setup/sessions'
     | '/setup/subjects'
@@ -1850,6 +1905,7 @@ export interface FileRouteTypes {
     | '/_app/accounts/chart'
     | '/_app/accounts/fee-posting'
     | '/_app/accounts/ledger'
+    | '/_app/accounts/money-summary'
     | '/_app/accounts/periods'
     | '/_app/accounts/statements'
     | '/_app/accounts/trial-balance'
@@ -1879,16 +1935,19 @@ export interface FileRouteTypes {
     | '/_app/exams/teachers'
     | '/_app/exams/types'
     | '/_app/exams/university'
+    | '/_app/fees/bank-desk'
     | '/_app/fees/candidates'
     | '/_app/fees/concessions'
     | '/_app/fees/counter'
     | '/_app/fees/defaulters'
     | '/_app/fees/fines'
+    | '/_app/fees/online'
     | '/_app/fees/structure'
     | '/_app/hr/attendance'
     | '/_app/hr/increments'
     | '/_app/hr/leave'
     | '/_app/hr/loans'
+    | '/_app/hr/my-attendance'
     | '/_app/hr/new'
     | '/_app/hr/payroll'
     | '/_app/hr/reports'
@@ -1906,6 +1965,7 @@ export interface FileRouteTypes {
     | '/_app/setup/campus-settings'
     | '/_app/setup/campuses'
     | '/_app/setup/classes'
+    | '/_app/setup/import'
     | '/_app/setup/roles'
     | '/_app/setup/sessions'
     | '/_app/setup/subjects'
@@ -2191,6 +2251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountsLedgerRouteImport
       parentRoute: typeof AppAccountsRouteRoute
     }
+    '/_app/accounts/money-summary': {
+      id: '/_app/accounts/money-summary'
+      path: '/money-summary'
+      fullPath: '/accounts/money-summary'
+      preLoaderRoute: typeof AppAccountsMoneySummaryRouteImport
+      parentRoute: typeof AppAccountsRouteRoute
+    }
     '/_app/accounts/periods': {
       id: '/_app/accounts/periods'
       path: '/periods'
@@ -2429,6 +2496,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFeesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/fees/bank-desk': {
+      id: '/_app/fees/bank-desk'
+      path: '/fees/bank-desk'
+      fullPath: '/fees/bank-desk'
+      preLoaderRoute: typeof AppFeesBankDeskRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/fees/candidates': {
       id: '/_app/fees/candidates'
       path: '/fees/candidates'
@@ -2462,6 +2536,13 @@ declare module '@tanstack/react-router' {
       path: '/fees/fines'
       fullPath: '/fees/fines'
       preLoaderRoute: typeof AppFeesFinesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/fees/online': {
+      id: '/_app/fees/online'
+      path: '/fees/online'
+      fullPath: '/fees/online'
+      preLoaderRoute: typeof AppFeesOnlineRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/fees/structure': {
@@ -2504,6 +2585,13 @@ declare module '@tanstack/react-router' {
       path: '/loans'
       fullPath: '/hr/loans'
       preLoaderRoute: typeof AppHrLoansRouteImport
+      parentRoute: typeof AppHrRoute
+    }
+    '/_app/hr/my-attendance': {
+      id: '/_app/hr/my-attendance'
+      path: '/my-attendance'
+      fullPath: '/hr/my-attendance'
+      preLoaderRoute: typeof AppHrMyAttendanceRouteImport
       parentRoute: typeof AppHrRoute
     }
     '/_app/hr/new': {
@@ -2644,6 +2732,13 @@ declare module '@tanstack/react-router' {
       path: '/classes'
       fullPath: '/setup/classes'
       preLoaderRoute: typeof AppSetupClassesRouteImport
+      parentRoute: typeof AppSetupRoute
+    }
+    '/_app/setup/import': {
+      id: '/_app/setup/import'
+      path: '/import'
+      fullPath: '/setup/import'
+      preLoaderRoute: typeof AppSetupImportRouteImport
       parentRoute: typeof AppSetupRoute
     }
     '/_app/setup/roles': {
@@ -3165,6 +3260,7 @@ interface AppAccountsRouteRouteChildren {
   AppAccountsChartRoute: typeof AppAccountsChartRoute
   AppAccountsFeePostingRoute: typeof AppAccountsFeePostingRoute
   AppAccountsLedgerRoute: typeof AppAccountsLedgerRoute
+  AppAccountsMoneySummaryRoute: typeof AppAccountsMoneySummaryRoute
   AppAccountsPeriodsRoute: typeof AppAccountsPeriodsRoute
   AppAccountsStatementsRoute: typeof AppAccountsStatementsRoute
   AppAccountsTrialBalanceRoute: typeof AppAccountsTrialBalanceRoute
@@ -3178,6 +3274,7 @@ const AppAccountsRouteRouteChildren: AppAccountsRouteRouteChildren = {
   AppAccountsChartRoute: AppAccountsChartRoute,
   AppAccountsFeePostingRoute: AppAccountsFeePostingRoute,
   AppAccountsLedgerRoute: AppAccountsLedgerRoute,
+  AppAccountsMoneySummaryRoute: AppAccountsMoneySummaryRoute,
   AppAccountsPeriodsRoute: AppAccountsPeriodsRoute,
   AppAccountsStatementsRoute: AppAccountsStatementsRoute,
   AppAccountsTrialBalanceRoute: AppAccountsTrialBalanceRoute,
@@ -3325,6 +3422,7 @@ interface AppHrRouteChildren {
   AppHrIncrementsRoute: typeof AppHrIncrementsRoute
   AppHrLeaveRoute: typeof AppHrLeaveRoute
   AppHrLoansRoute: typeof AppHrLoansRoute
+  AppHrMyAttendanceRoute: typeof AppHrMyAttendanceRoute
   AppHrNewRoute: typeof AppHrNewRoute
   AppHrPayrollRoute: typeof AppHrPayrollRoute
   AppHrReportsRoute: typeof AppHrReportsRoute
@@ -3338,6 +3436,7 @@ const AppHrRouteChildren: AppHrRouteChildren = {
   AppHrIncrementsRoute: AppHrIncrementsRoute,
   AppHrLeaveRoute: AppHrLeaveRoute,
   AppHrLoansRoute: AppHrLoansRoute,
+  AppHrMyAttendanceRoute: AppHrMyAttendanceRoute,
   AppHrNewRoute: AppHrNewRoute,
   AppHrPayrollRoute: AppHrPayrollRoute,
   AppHrReportsRoute: AppHrReportsRoute,
@@ -3399,6 +3498,7 @@ interface AppSetupRouteChildren {
   AppSetupCampusSettingsRoute: typeof AppSetupCampusSettingsRoute
   AppSetupCampusesRoute: typeof AppSetupCampusesRoute
   AppSetupClassesRoute: typeof AppSetupClassesRoute
+  AppSetupImportRoute: typeof AppSetupImportRoute
   AppSetupRolesRoute: typeof AppSetupRolesRoute
   AppSetupSessionsRoute: typeof AppSetupSessionsRoute
   AppSetupSubjectsRoute: typeof AppSetupSubjectsRoute
@@ -3412,6 +3512,7 @@ const AppSetupRouteChildren: AppSetupRouteChildren = {
   AppSetupCampusSettingsRoute: AppSetupCampusSettingsRoute,
   AppSetupCampusesRoute: AppSetupCampusesRoute,
   AppSetupClassesRoute: AppSetupClassesRoute,
+  AppSetupImportRoute: AppSetupImportRoute,
   AppSetupRolesRoute: AppSetupRolesRoute,
   AppSetupSessionsRoute: AppSetupSessionsRoute,
   AppSetupSubjectsRoute: AppSetupSubjectsRoute,
@@ -3565,11 +3666,13 @@ interface AppRouteChildren {
   AppTimetableRoute: typeof AppTimetableRouteWithChildren
   AppTransportRoute: typeof AppTransportRouteWithChildren
   AppWarehouseRoute: typeof AppWarehouseRouteWithChildren
+  AppFeesBankDeskRoute: typeof AppFeesBankDeskRoute
   AppFeesCandidatesRoute: typeof AppFeesCandidatesRoute
   AppFeesConcessionsRoute: typeof AppFeesConcessionsRoute
   AppFeesCounterRoute: typeof AppFeesCounterRoute
   AppFeesDefaultersRoute: typeof AppFeesDefaultersRoute
   AppFeesFinesRoute: typeof AppFeesFinesRoute
+  AppFeesOnlineRoute: typeof AppFeesOnlineRoute
   AppFeesStructureRoute: typeof AppFeesStructureRoute
   AppStudentsGrNoRoute: typeof AppStudentsGrNoRoute
   AppStudentsDocumentsRoute: typeof AppStudentsDocumentsRoute
@@ -3607,11 +3710,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppTimetableRoute: AppTimetableRouteWithChildren,
   AppTransportRoute: AppTransportRouteWithChildren,
   AppWarehouseRoute: AppWarehouseRouteWithChildren,
+  AppFeesBankDeskRoute: AppFeesBankDeskRoute,
   AppFeesCandidatesRoute: AppFeesCandidatesRoute,
   AppFeesConcessionsRoute: AppFeesConcessionsRoute,
   AppFeesCounterRoute: AppFeesCounterRoute,
   AppFeesDefaultersRoute: AppFeesDefaultersRoute,
   AppFeesFinesRoute: AppFeesFinesRoute,
+  AppFeesOnlineRoute: AppFeesOnlineRoute,
   AppFeesStructureRoute: AppFeesStructureRoute,
   AppStudentsGrNoRoute: AppStudentsGrNoRoute,
   AppStudentsDocumentsRoute: AppStudentsDocumentsRoute,

@@ -145,6 +145,8 @@ export const SETUP_PERMISSION_GROUPS: SetupPermissionGroup[] = [
       { code: "fees.cancel.request", label: "Ask to cancel a receipt" },
       { code: "fees.setup", label: "Set fee structure, fines and vouchers", sensitive: true },
       { code: "fees.reports", label: "Run fee reports" },
+      { code: "fees.cash", label: "Cash desk: take cash at the counter" },
+      { code: "fees.bank", label: "Bank desk: enter bank, cheque and online payments" },
     ],
   },
   { module: "Approvals", permissions: [{ code: "approvals.decide", label: "Approve corrections and cancellations", sensitive: true }] },
@@ -208,6 +210,7 @@ export const SETUP_PERMISSION_GROUPS: SetupPermissionGroup[] = [
       { code: "setup.campus", label: "Set up sections and teachers at their own campus" },
       { code: "users.manage", label: "Manage user accounts", sensitive: true },
       { code: "settings.manage", label: "Change campus settings" },
+      { code: "data.import", label: "Import records from Excel (Setup › Data import)", sensitive: true },
     ],
   },
 ];
