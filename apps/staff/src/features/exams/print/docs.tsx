@@ -608,8 +608,8 @@ export function PositionTable({
         <thead>
           <tr>
             <th className="c">G.R.No</th>
-            <th className="c">Student Name</th>
-            {showSection && <th className="c">{sectionLabel}</th>}
+            <th>Student Name</th>
+            {showSection && <th>{sectionLabel}</th>}
             {showSchool && <th className="c">Previous School Name</th>}
             {grouped && <th className="c">Group</th>}
             <th className="c">Marks</th>

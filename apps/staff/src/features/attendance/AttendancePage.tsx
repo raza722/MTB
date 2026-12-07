@@ -74,14 +74,14 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
       </span>
     ),
     actions: readOnly ? undefined : (
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="att-inline flex flex-wrap items-start gap-2">
         {!isToday && (
           <Button size="sm" variant="quiet" icon="refresh" onClick={() => onDate(undefined)}>
             Back to today
           </Button>
         )}
-        <div className="w-full sm:w-44">
-          <DatePicker aria-label="Day" value={day} today={today} minDate={span.starts} maxDate={today} onValueChange={(d) => onDate(d && d !== today ? d : undefined)} />
+        <div className="w-full sm:w-auto">
+          <DatePicker label="Day" value={day} today={today} minDate={span.starts} maxDate={today} onValueChange={(d) => onDate(d && d !== today ? d : undefined)} />
         </div>
       </div>
     ),
@@ -169,7 +169,7 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
         </div>
       ) : (
         <>
-          <div className="att-kpis">
+          <div className="att-kpis att-kpis-5">
             {!t ? (
               [0, 1, 2, 3, 4].map((i) => <StatCard key={i} label="" loading />)
             ) : (

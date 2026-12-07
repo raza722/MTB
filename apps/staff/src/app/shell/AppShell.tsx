@@ -1,11 +1,11 @@
-import { authApi, can, CURRENT_SESSION, dashboardQueries, metaQueries, newIdempotencyKey, smsStatusApi, smsStatusQueries, teacherQueries, type CampusScope, type Permission, type SessionInfo } from "@mtb/api";
+import { authApi, can, CURRENT_SESSION, dashboardQueries, metaQueries, newIdempotencyKey, notificationsQueries, smsStatusApi, smsStatusQueries, teacherQueries, type CampusScope, type Permission, type SessionInfo } from "@mtb/api";
 import { formatDateTime, formatSession } from "@mtb/domain";
 import { Avatar, Banner, Button, buttonClassName, cx, Icon, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, NavDrawer, PHONE_QUERY, Tooltip, useMediaQuery, useToast, WIDE_QUERY, type IconName, Crest } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Fragment, lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { ReportNotificationItems, useReportNotificationCount } from "../../features/reports/bell";
-import { CalendarNoticeItems, useCalendarNoticeCount } from "../../features/attendance/bell";
+import { CalendarNoticeItems, useCalendarNoticeCount, useCalendarNoticesListed } from "../../features/attendance/bell";
 import { useAppearance } from "../appearance";
 import { campusesFor, canTeach, useCan, useCanGroupWide, useCtx, useReadOnly, useRoleLabel, useSessionStatus, useSessionUser, useSetCtx, type SessionStatus } from "../session";
 import { campusLabel } from "./campus";
@@ -372,6 +372,11 @@ function Notifications() {
   const canCalendarNotices = canDashboard || canAttendance;
   const calendarUnread = useCalendarNoticeCount(canCalendarNotices);
   const count = (approvals.data?.length ?? 0) + (canDashboard && summary.data?.sms?.failed ? 1 : 0) + reportUnread + teachingUnread + calendarUnread;
+  // "You're all caught up" only when the menu lists nothing at all: calendar and report items stay listed once read.
+  const calendarListed = useCalendarNoticesListed(canCalendarNotices);
+  const reports = useQuery({ ...notificationsQueries.list(), enabled: canReports });
+  const nothingListed =
+    !(canApprove && approvals.data && approvals.data.length > 0) && !(canDashboard && summary.data?.sms && summary.data.sms.failed > 0) && !canTeachHere && !calendarListed && !(canReports && (reports.data?.length ?? 0) > 0);
   return (
     <Menu
       label="Notifications"
@@ -380,7 +385,7 @@ function Notifications() {
         <span className="relative inline-flex">
           <IconButton icon="bell" label={`Notifications${count ? `, ${count} new` : ""}`} />
           {count > 0 && (
-            <span className="pointer-events-none absolute right-1 top-1 grid h-4 min-w-4 place-content-center rounded-full bg-danger px-1 text-[11px] font-semibold leading-none text-on-danger" aria-hidden="true">
+            <span className="pointer-events-none absolute right-0.5 top-0.5 grid h-4 min-w-4 place-content-center rounded-full bg-danger px-1 text-[11px] font-semibold leading-none text-on-danger" aria-hidden="true">
               {count}
             </span>
           )}
@@ -399,8 +404,10 @@ function Notifications() {
           {teachingUnread ? `${teachingUnread} unread teaching ${teachingUnread === 1 ? "notification" : "notifications"}` : "Teaching notifications"}
         </MenuItem>
       )}
-      {count === 0 && <MenuItem icon="checkCircle">You're all caught up</MenuItem>}
+      {nothingListed && <MenuItem icon="checkCircle">You're all caught up</MenuItem>}
       <CalendarNoticeItems enabled={canCalendarNotices} canOpen={canAttendance} />
+      {/* each section of the menu is ruled off from the one above, as the School calendar section is */}
+      {canReports && (reports.data?.length ?? 0) > 0 && <MenuSeparator />}
       <ReportNotificationItems enabled={canReports} />
     </Menu>
   );

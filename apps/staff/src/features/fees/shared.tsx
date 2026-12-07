@@ -253,10 +253,13 @@ export function LowAttendanceAlert({ attendance, name }: { attendance: FeeAttend
   if (!attendance?.below) return null;
   const running = attendance.concessions;
   const list = running.map((c) => `${c.type} ${c.pct}%`).join(", ");
+  // The title on a line of its own in the tone's ink, the explanation under it in body ink, "Open concessions" at the
+  // right beside both lines; a thin edge in the tone's colour.
   return (
     <Banner
       tone={running.length ? "danger" : "warning"}
       icon="alertCircle"
+      className={`rounded-[8px] border px-4 py-3.5 ${running.length ? "border-danger/25" : "border-warning/25"} [&>.mtb-banner-actions]:self-center [&>div>b:first-child]:block [&>div>b:first-child]:text-[14px] [&>div>b:first-child]:leading-5 [&>svg]:mt-px`}
       title={`Attendance ${attendance.percent.toFixed(1)}%: below the ${attendance.line}% a concession needs`}
       actions={
         running.length ? (
@@ -266,10 +269,12 @@ export function LowAttendanceAlert({ attendance, name }: { attendance: FeeAttend
         ) : undefined
       }
     >
-      {name} attended {attendance.attended} of {attendance.marked} marked days this session.{" "}
-      {running.length
-        ? `Running now: ${list}. Review ${running.length === 1 ? "it" : "them"}: stopping a concession puts the next vouchers back to the full fee.`
-        : "No scholarship or concession is running for this student."}
+      <span className="mt-1 block max-w-[92ch] text-ink">
+        {name} attended {attendance.attended} of {attendance.marked} marked days this session.{" "}
+        {running.length
+          ? `Running now: ${list}. Review ${running.length === 1 ? "it" : "them"}: stopping a concession puts the next vouchers back to the full fee.`
+          : "No scholarship or concession is running for this student."}
+      </span>
     </Banner>
   );
 }

@@ -1,6 +1,6 @@
-import { attendanceQueries, type RegisterCode } from "@mtb/api";
+import { attendanceQueries, metaQueries, type RegisterCode } from "@mtb/api";
 import { formatCount, formatLongDate, type IsoDate } from "@mtb/domain";
-import { Banner, buttonClassName, DatePicker, EmptyState, Panel, Select, Skeleton, StatCard, Button } from "@mtb/ui";
+import { Banner, buttonClassName, DatePicker, EmptyState, Icon, Panel, Select, Skeleton, StatCard, Button } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { RequireSingleCampus } from "../../app/shell/page";
@@ -30,6 +30,9 @@ export function ClassSummaryPage({ search, setSearch }: { search: ClassSummarySe
   const readOnly = useReadOnly();
   const span = useSessionSpan();
   const sections = useSections();
+  // The classes' names from Setup ("Class 7", "First Year"), as the other class pickers show them; the short code until they load.
+  const classInfo = useQuery({ ...metaQueries.classes(ctx.campus), enabled: ctx.campus !== "ALL" });
+  const classLabel = (short: string) => classInfo.data?.find((c) => c.short === short)?.name ?? short;
   const list = sections.data ?? [];
   const classes = [...new Set(list.map((s) => splitClass(s.classSection).cls))];
   const chosen = list.find((s) => s.classSection === search.cls);
@@ -58,8 +61,8 @@ export function ClassSummaryPage({ search, setSearch }: { search: ClassSummarySe
       }
     >
       <RequireSingleCampus action="a class summary">
-        <div className="att-filters">
-          <div className="att-f">
+        <div className="mtb-card att-pick-card">
+          <div className="min-w-0">
             <Select
               label="Class"
               value={cls}
@@ -67,19 +70,19 @@ export function ClassSummaryPage({ search, setSearch }: { search: ClassSummarySe
                 const first = list.find((s) => splitClass(s.classSection).cls === e.target.value);
                 setSearch({ ...search, cls: first?.classSection });
               }}
-              options={[...(cls ? [] : [{ value: "", label: "Choose a class" }]), ...classes.map((c) => ({ value: c, label: c }))]}
+              options={[{ value: "", label: "Choose a class" }, ...classes.map((c) => ({ value: c, label: classLabel(c) }))]}
             />
           </div>
-          <div className="att-f">
+          <div className="min-w-0">
             <Select
               label="Section"
               disabled={!cls}
               value={chosen?.classSection ?? ""}
               onChange={(e) => setSearch({ ...search, cls: e.target.value })}
-              options={cls ? inClass.map((s) => ({ value: s.classSection, label: splitClass(s.classSection).section || s.classSection })) : [{ value: "", label: "Choose a class first" }]}
+              options={cls ? inClass.map((s) => ({ value: s.classSection, label: s.classSection })) : [{ value: "", label: "Choose a class first" }]}
             />
           </div>
-          <div className="att-f">
+          <div className="min-w-0">
             <DatePicker label="Day" value={day} today={span.today} minDate={span.starts} maxDate={span.last} onValueChange={(d) => setSearch({ ...search, date: d && d !== defaultDay ? d : undefined })} />
           </div>
         </div>
@@ -113,18 +116,21 @@ export function ClassSummaryPage({ search, setSearch }: { search: ClassSummarySe
 
         {reg && marked && (
           <>
-            <div className="att-kpis">
+            <div className="att-kpis att-kpis-5">
               <div style={stagger(0)}>
-                <StatCard label="Present" icon="checkCircle" value={formatCount(n.P)} foot={`of ${formatCount(reg.students.length)} students`} />
+                <StatCard label={<span className="text-status-present-ink">Present</span>} value={formatCount(n.P)} foot={`of ${formatCount(reg.students.length)} students`} />
               </div>
               <div style={stagger(1)}>
-                <StatCard label="Absent" icon="alertCircle" tone="danger" value={formatCount(n.A)} foot={n.A ? "Listed below" : "Nobody is absent"} />
+                <StatCard label={<span className="text-status-absent-ink">Absent</span>} value={formatCount(n.A)} foot={n.A ? "Listed below" : "Nobody is absent"} />
               </div>
               <div style={stagger(2)}>
-                <StatCard label="On leave" icon="calendar" tone="info" value={formatCount(n.L)} foot={n.LT ? `Late: ${formatCount(n.LT)} (counted as attended)` : "Nobody was late"} />
+                <StatCard label={<span className="text-status-leave-ink">On leave</span>} value={formatCount(n.L)} foot={n.L ? "Listed below" : "Nobody is on leave"} />
               </div>
               <div style={stagger(3)}>
-                <StatCard label="Attended" icon="trendUp" value={pctText(percent)} foot="Present and late, of those marked" />
+                <StatCard label={<span className="text-status-late-ink">Late</span>} value={formatCount(n.LT)} foot="Counted as attended" />
+              </div>
+              <div style={stagger(4)}>
+                <StatCard label="Attended" value={pctText(percent)} foot="Present and late, of those marked" />
               </div>
             </div>
             <Panel
@@ -133,12 +139,13 @@ export function ClassSummaryPage({ search, setSearch }: { search: ClassSummarySe
               title={`${reg.classSection} · ${formatLongDate(day)}`}
               description={`Class teacher ${teacherText(reg.classTeacher)}. From the register of the day.`}
               actions={
-                <Link to="/attendance/register/$classSection" params={{ classSection: reg.classSection }} search={{ date: day === defaultDay ? undefined : day } as never} className={buttonClassName({ size: "sm", variant: "quiet" })}>
+                <Link to="/attendance/register/$classSection" params={{ classSection: reg.classSection }} search={{ date: day === defaultDay ? undefined : day } as never} className="att-open">
                   Open the register
+                  <Icon name="chevronRight" size={14} />
                 </Link>
               }
             >
-              <DaySummary students={reg.students} codeOf={(s) => s.code} />
+              <DaySummary students={reg.students} codeOf={(s) => s.code} wide />
             </Panel>
 
             <PrintSheet title="Class attendance summary" scope={`${reg.classSection} · ${formatLongDate(day)} · Class teacher ${teacherText(reg.classTeacher)}`}>

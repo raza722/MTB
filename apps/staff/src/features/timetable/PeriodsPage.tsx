@@ -1,14 +1,14 @@
 import { ApiError, bellDay, clockTime, fromMinutes, periodsInWeek, ruleBreaks, SEASON_LABEL, timetableApi, timetableQueries, toMinutes, type BellDay, type BellDayRule, type BellSchedule, type BellScheduleBody, type CampusCode, type PeriodsInUseDetails, type TimetableSeason } from "@mtb/api";
 import { formatDateTime } from "@mtb/domain";
-import { Banner, Button, buttonClassName, Checkbox, ConfirmDialog, Input, Modal, Panel, Segmented, Select, Skeleton, StatusBadge, useToast } from "@mtb/ui";
+import { Banner, Button, buttonClassName, Checkbox, ConfirmDialog, cx, Icon, IconButton, Input, Modal, Panel, Segmented, Select, Skeleton, StatusBadge, useToast } from "@mtb/ui";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
 import { RequireSingleCampus } from "../../app/shell/page";
 import { useCtx } from "../../app/session";
-import { errorText, QueryError, TimetableShell, useBoard, useCanEdit } from "./shared";
+import { BreaksTable, errorText, QueryError, TimetableShell, useBoard, useCanEdit, type BreakRow } from "./shared";
 
 // Change request 03-Dec-2026 (Module 05): 2 to 16 periods of 15 to 90 minutes (the old timetables had 12-14 periods of
 // 20-30 minutes) and up to 4 more breaks a day, each after any period. The server checks the same.
@@ -76,7 +76,11 @@ const draftOf = (s: BellSchedule): Draft => ({
   friday: { ...s.friday, extraBreaks: s.friday.extraBreaks ?? [] },
 });
 
-export function Preview({ normal, friday }: { normal: BellDay; friday: BellDay }) {
+/**
+ * The day's times, Monday to Saturday beside Friday. With a caption (the boards' "How the day runs" / "The generated
+ * day") the caption shows as the table's shaded heading strip; without one it is read out only (the printed sheet).
+ */
+export function Preview({ normal, friday, caption }: { normal: BellDay; friday: BellDay; caption?: string }) {
   const rows: Array<{ key: string; label: string; a: string; b: string; kind?: "break" | "off" }> = [];
   rows.push({ key: "as", label: "Assembly", a: clockTime(normal.assemblyStart), b: clockTime(friday.assemblyStart) });
   const n = Math.max(normal.periods.length, friday.periods.length);
@@ -87,15 +91,17 @@ export function Preview({ normal, friday }: { normal: BellDay; friday: BellDay }
     // every break after this period (a day can have several)
     const nb = normal.breaks?.find((x) => x.after === i);
     const fb = friday.breaks?.find((x) => x.after === i);
-    if (nb || fb) rows.push({ key: `b${i}`, label: "Break", a: nb ? `${clockTime(nb.start)} – ${clockTime(nb.end)}` : "", b: fb ? `${clockTime(fb.start)} – ${clockTime(fb.end)}` : "", kind: "break" });
+    if (nb || fb) rows.push({ key: `b${i}`, label: "Break", a: nb ? `${clockTime(nb.start)} – ${clockTime(nb.end)}` : "—", b: fb ? `${clockTime(fb.start)} – ${clockTime(fb.end)}` : "—", kind: "break" });
   }
   rows.push({ key: "off", label: "School closes", a: clockTime(normal.offTime), b: clockTime(friday.offTime), kind: "off" });
   return (
     <table className="tt-preview">
-      <caption className="mtb-sr-only">Period times for Monday to Saturday and Friday</caption>
+      <caption className={caption ? undefined : "mtb-sr-only"}>{caption ?? "Period times for Monday to Saturday and Friday"}</caption>
       <thead>
         <tr>
-          <th scope="col" />
+          <th scope="col">
+            <span className="mtb-sr-only">Period</span>
+          </th>
           <th scope="col">Mon–Thu and Sat</th>
           <th scope="col">Friday</th>
         </tr>
@@ -110,6 +116,15 @@ export function Preview({ normal, friday }: { normal: BellDay; friday: BellDay }
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** The preview in its ruled box; beside the form on a wide page it stays in view while the form scrolls. */
+export function PreviewCard({ caption, sticky, normal, friday }: { caption: string; sticky?: boolean; normal: BellDay; friday: BellDay }) {
+  return (
+    <div className={cx("tt-day-card", sticky && "is-sticky")}>
+      <Preview caption={caption} normal={normal} friday={friday} />
+    </div>
   );
 }
 
@@ -136,6 +151,7 @@ function RuleFields({
   prefix,
   disabled,
   start,
+  note,
 }: {
   title: string;
   value: BellDayRule;
@@ -145,58 +161,98 @@ function RuleFields({
   disabled: boolean;
   /** Assembly and period 1, for fitting the periods to a closing time. */
   start: { assemblyStart: string; assemblyMins: number; firstLectureStart: string | null };
+  /** A line beside Add a break (the board shows it on the first day only). */
+  note?: string;
 }) {
   const set = (k: keyof BellDayRule, v: string) => onChange({ ...value, [k]: num(v) });
   const extra = value.extraBreaks ?? [];
   const setExtra = (list: BellDayRule["extraBreaks"]) => onChange({ ...value, extraBreaks: list ?? [] });
   const [close, setClose] = useState("");
   const fit = close ? fitPeriodMins(start, value, close) : null;
+  const id = useId();
+  // Break 1 is the day's first break (its period and minutes, 0 minutes for none); breaks 2 to 5 are the more breaks.
+  const afterError = errors[`${prefix}.breakAfter`];
+  const minsError = errors[`${prefix}.breakMins`];
+  const extraError = errors[`${prefix}.extraBreaks`];
+  const breakErrors = [...new Set([afterError, minsError, extraError].filter((e): e is string => !!e))];
+  const errId = `${id}-breaks`;
+  const box = (n: number, what: string, v: number, onValue: (text: string) => void, invalid = false) => (
+    <Input
+      aria-label={`Break ${n}: ${what}`}
+      aria-describedby={breakErrors.length ? errId : undefined}
+      amount
+      inputMode="numeric"
+      disabled={disabled}
+      value={Number.isNaN(v) ? "" : String(v)}
+      onChange={(e) => onValue(e.target.value)}
+      {...(invalid ? { inputClassName: "is-invalid", "aria-invalid": true } : {})}
+    />
+  );
+  const removeButton = (label: string, onClick: () => void) => <IconButton icon="trash" variant="danger-quiet" className="tt-btn-flat" label={label} onClick={onClick} />;
+  const rows: BreakRow[] = [
+    {
+      key: "first",
+      name: "Break 1",
+      cells: [box(1, "after period", value.breakAfter, (t) => set("breakAfter", t), !!afterError), box(1, "minutes", value.breakMins, (t) => set("breakMins", t), !!minsError)],
+      // the first break goes by moving the next one up; on its own it stays, at 0 minutes for no break
+      ...(!disabled && extra.length > 0
+        ? {
+            remove: removeButton(Number.isNaN(value.breakAfter) ? "Remove break 1" : `Remove the break after period ${value.breakAfter}`, () => {
+              const [next, ...rest] = extra;
+              if (next) onChange({ ...value, breakAfter: next.after, breakMins: next.mins, extraBreaks: rest });
+            }),
+          }
+        : {}),
+    },
+    ...extra.map((b, i) => ({
+      key: i,
+      name: `Break ${i + 2}`,
+      cells: [
+        box(i + 2, "after period", b.after, (t) => setExtra(extra.map((x, k) => (k === i ? { ...x, after: num(t) } : x))), !!extraError),
+        box(i + 2, "minutes", b.mins, (t) => setExtra(extra.map((x, k) => (k === i ? { ...x, mins: num(t) } : x))), !!extraError),
+      ] as [ReactNode, ReactNode],
+      ...(!disabled ? { remove: removeButton(Number.isNaN(b.after) ? `Remove break ${i + 2}` : `Remove the break after period ${b.after}`, () => setExtra(extra.filter((_, k) => k !== i))) } : {}),
+    })),
+  ];
   return (
-    <>
+    <div className="tt-grp">
       <h3>{title}</h3>
       <Input label="Minutes a period" amount inputMode="numeric" disabled={disabled} value={Number.isNaN(value.periodMins) ? "" : String(value.periodMins)} onChange={(e) => set("periodMins", e.target.value)} error={errors[`${prefix}.periodMins`]} />
       <Input label="Periods" amount inputMode="numeric" disabled={disabled} value={Number.isNaN(value.periods) ? "" : String(value.periods)} onChange={(e) => set("periods", e.target.value)} error={errors[`${prefix}.periods`]} />
-      <Input label="Break after period" amount inputMode="numeric" disabled={disabled} value={Number.isNaN(value.breakAfter) ? "" : String(value.breakAfter)} onChange={(e) => set("breakAfter", e.target.value)} error={errors[`${prefix}.breakAfter`]} />
-      <Input label="Break minutes" amount inputMode="numeric" disabled={disabled} value={Number.isNaN(value.breakMins) ? "" : String(value.breakMins)} onChange={(e) => set("breakMins", e.target.value)} help="0 for no break here." error={errors[`${prefix}.breakMins`]} />
-      <div className="tt-form-wide grid gap-2">
-        <span className="mtb-label">More breaks</span>
-        {extra.length === 0 && <span className="text-small text-ink-muted">One break a day. Add another after any period, for example a short break after period 2.</span>}
-        {extra.map((b, i) => (
-          <div key={i} className="flex flex-wrap items-end gap-2">
-            <Input
-              label="After period"
-              amount
-              inputMode="numeric"
-              disabled={disabled}
-              value={Number.isNaN(b.after) ? "" : String(b.after)}
-              onChange={(e) => setExtra(extra.map((x, k) => (k === i ? { ...x, after: num(e.target.value) } : x)))}
-            />
-            <Input label="Minutes" amount inputMode="numeric" disabled={disabled} value={Number.isNaN(b.mins) ? "" : String(b.mins)} onChange={(e) => setExtra(extra.map((x, k) => (k === i ? { ...x, mins: num(e.target.value) } : x)))} />
-            {!disabled && (
-              <Button size="sm" variant="quiet" icon="trash" aria-label={`Remove the break after period ${b.after}`} onClick={() => setExtra(extra.filter((_, k) => k !== i))}>
-                Remove
-              </Button>
-            )}
-          </div>
-        ))}
-        {errors[`${prefix}.extraBreaks`] && <span className="mtb-error">{errors[`${prefix}.extraBreaks`]}</span>}
-        {!disabled && extra.length < 4 && (
-          <div>
-            <Button size="sm" icon="plus" onClick={() => setExtra([...extra, { after: Math.min(Math.max(1, value.periods - 1), (extra[extra.length - 1]?.after ?? value.breakAfter) + 2), mins: 10 }])}>
-              Add a break
-            </Button>
+      <fieldset className="tt-grp-wide tt-breaks">
+        <legend className="mtb-label">
+          Breaks<span className="mtb-sr-only">, {title}</span>
+        </legend>
+        <BreaksTable label={`Breaks, ${title}`} columns={["After period", "Minutes"]} rows={rows} />
+        {breakErrors.length > 0 && (
+          <div className="mtb-error" id={errId} role="alert">
+            <Icon name="alertCircle" />
+            <span>{breakErrors.join(" ")}</span>
           </div>
         )}
-      </div>
+        {!disabled && (extra.length < 4 || note) && (
+          <div className="tt-brk-foot">
+            {extra.length < 4 && (
+              <Button size="sm" icon="plus" onClick={() => setExtra([...extra, { after: Math.min(Math.max(1, value.periods - 1), (extra[extra.length - 1]?.after ?? value.breakAfter) + 2), mins: 10 }])}>
+                Add a break
+              </Button>
+            )}
+            {note && <span className="text-small text-ink-muted">{note}</span>}
+          </div>
+        )}
+      </fieldset>
       {!disabled && (
-        <div className="tt-form-wide flex flex-wrap items-end gap-2">
-          <Input label="Fit the periods to a closing time" type="time" value={close} onChange={(e) => setClose(e.target.value)} help={close ? (fit ? `Periods of ${fit} minutes end at ${clockTime(fromMinutes(toMinutes(bellDay(start, { ...value, periodMins: fit }).offTime)))}.` : "That is too early for these periods and breaks.") : "Give the time school closes: the minutes a period are worked out."} />
-          <Button size="sm" icon="check" disabled={!fit} onClick={() => fit && onChange({ ...value, periodMins: fit })}>
+        <div className="tt-grp-wide tt-fit">
+          <Input label="Fit the periods to a closing time" type="time" value={close} onChange={(e) => setClose(e.target.value)} aria-describedby={`${id}-close-help`} />
+          <Button disabled={!fit} onClick={() => fit && onChange({ ...value, periodMins: fit })}>
             Use {fit ?? "—"} minutes
           </Button>
+          <p className={cx("mtb-help", fit && "is-ok")} id={`${id}-close-help`}>
+            {close ? (fit ? `Periods of ${fit} minutes end at ${clockTime(fromMinutes(toMinutes(bellDay(start, { ...value, periodMins: fit }).offTime)))}.` : "That is too early for these periods and breaks.") : "Give the time school closes: the minutes a period are worked out."}
+          </p>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -243,9 +299,9 @@ function ScheduleEditor({ schedule, onSaved }: { schedule: BellSchedule; onSaved
   };
   const disabled = !canEdit;
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div className="grid gap-4">
-        <div className="tt-form">
+    <div className="tt-bell-body">
+      <div className="tt-bell-form">
+        <div className="tt-grp">
           <h3>Name and assembly</h3>
           <Input label="Name" disabled={disabled} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} error={errors.name} />
           <Input label="Assembly starts" type="time" disabled={disabled} value={draft.assemblyStart} onChange={(e) => setDraft({ ...draft, assemblyStart: e.target.value })} error={errors.assemblyStart} />
@@ -258,9 +314,18 @@ function ScheduleEditor({ schedule, onSaved }: { schedule: BellSchedule; onSaved
             onChange={(e) => setDraft({ ...draft, firstLectureStart: e.target.value || null })}
             {...(errors.firstLectureStart ? { error: errors.firstLectureStart } : { help: "Leave empty to start straight after assembly." })}
           />
-          <RuleFields title="Monday to Thursday and Saturday" prefix="normal" value={draft.normal} onChange={(normalRule) => setDraft({ ...draft, normal: normalRule })} errors={errors} disabled={disabled} start={draft} />
-          <RuleFields title={isEvening(draft) ? "Friday" : "Friday (short day)"} prefix="friday" value={draft.friday} onChange={(fridayRule) => setDraft({ ...draft, friday: fridayRule })} errors={errors} disabled={disabled} start={draft} />
         </div>
+        <RuleFields
+          title="Monday to Thursday and Saturday"
+          prefix="normal"
+          value={draft.normal}
+          onChange={(normalRule) => setDraft({ ...draft, normal: normalRule })}
+          errors={errors}
+          disabled={disabled}
+          start={draft}
+          note="Up to 5 a day. 0 minutes on break 1 for no break."
+        />
+        <RuleFields title={isEvening(draft) ? "Friday" : "Friday (short day)"} prefix="friday" value={draft.friday} onChange={(fridayRule) => setDraft({ ...draft, friday: fridayRule })} errors={errors} disabled={disabled} start={draft} />
         {!ok && changed && (
           <Banner tone="warning" title="These timings don't work yet.">
             {valid.error.issues[0]?.message}
@@ -287,25 +352,20 @@ function ScheduleEditor({ schedule, onSaved }: { schedule: BellSchedule; onSaved
           )
         )}
         {canEdit && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" icon="check" disabled={!changed} loading={save.isPending} loadingLabel="Saving…" onClick={submit}>
+          <div className="tt-save-row">
+            <Button variant="primary" disabled={!changed} loading={save.isPending} loadingLabel="Saving…" onClick={submit}>
               Save timings
             </Button>
-            {changed && (
-              <Button variant="quiet" onClick={() => setDraft(draftOf(schedule))}>
-                Undo changes
-              </Button>
-            )}
-            <span className="text-small text-ink-muted">
+            <Button disabled={!changed || save.isPending} onClick={() => setDraft(draftOf(schedule))}>
+              Undo changes
+            </Button>
+            <span className="mtb-num text-small text-ink-muted">
               {periodsInWeek(draft)} periods a week · last saved by {schedule.updatedBy}, {formatDateTime(schedule.updatedAt)}
             </span>
           </div>
         )}
       </div>
-      <div className="grid content-start gap-2">
-        <span className="text-small font-medium text-ink">{ok ? "How the day runs" : "Saved times (fix the fields to preview)"}</span>
-        <Preview normal={normal} friday={friday} />
-      </div>
+      <PreviewCard sticky caption={ok ? "How the day runs" : "Saved times (fix the fields to preview)"} normal={normal} friday={friday} />
     </div>
   );
 }
@@ -346,8 +406,9 @@ function SectionPicker({ schedule, all, onSaved }: { schedule: BellSchedule; all
         <p className="m-0 text-small text-ink-muted">Tick the classes that follow these timings. A class can follow one set of timings a season; ticking it here moves it off its other timings.</p>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        <Select label="Class level" value={level} onChange={(e) => setLevel(e.target.value)} options={[{ value: "", label: "All levels" }, ...levels.map(([value, label]) => ({ value, label }))]} />
-        <Checkbox label="Check all" disabled={readOnly || shown.length === 0} checked={allShown} indeterminate={someShown && !allShown} onChange={(e) => setPicked((p) => (e.target.checked ? new Set([...p, ...shown]) : new Set([...p].filter((x) => !shown.includes(x)))))} />
+        <Select label="Wing" value={level} onChange={(e) => setLevel(e.target.value)} options={[{ value: "", label: "All wings" }, ...levels.map(([value, label]) => ({ value, label }))]} />
+        {/* as tall as the box beside it, so the tick sits level with the box, not with its bottom edge */}
+        <Checkbox className="min-h-10" label="Check all" disabled={readOnly || shown.length === 0} checked={allShown} indeterminate={someShown && !allShown} onChange={(e) => setPicked((p) => (e.target.checked ? new Set([...p, ...shown]) : new Set([...p].filter((x) => !shown.includes(x)))))} />
       </div>
       <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}>
         {shown.map((l) => {
@@ -471,6 +532,9 @@ export function PeriodsPage() {
   const current = list.find((s) => s.id === selected) ?? list.find((s) => s.active && s.main) ?? list[0];
   const season = current?.season ?? activeSeason;
   const inSeason = list.filter((s) => s.season === season);
+  // the season not in use, to switch to (the board shows "Use winter timings" beside the season switch)
+  const otherSeason: TimetableSeason = activeSeason === "GENERAL" ? "WINTER" : "GENERAL";
+  const otherMain = list.find((s) => s.season === otherSeason && s.main) ?? list.find((s) => s.season === otherSeason);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["timetable"] });
   };
@@ -510,11 +574,7 @@ export function PeriodsPage() {
                 options={(["GENERAL", "WINTER"] as TimetableSeason[]).map((s) => ({ value: s, label: `${SEASON_LABEL[s]}${s === activeSeason ? " · in use" : ""}` }))}
               />
               <div className="flex flex-wrap gap-2">
-                {canEdit && season !== activeSeason && (
-                  <Button icon="play" onClick={() => setActivate(inSeason.find((s) => s.main) ?? inSeason[0]!)}>
-                    Use {SEASON_LABEL[season].toLowerCase()}
-                  </Button>
-                )}
+                {canEdit && otherMain && <Button onClick={() => setActivate(otherMain)}>Use {SEASON_LABEL[otherSeason].toLowerCase()}</Button>}
                 {canEdit && (
                   <Button icon="plus" onClick={() => setCreating(true)}>
                     New timings
@@ -529,44 +589,55 @@ export function PeriodsPage() {
               {inSeason.map((s, i) => {
                 const n = bellDay(s, s.normal);
                 const f = bellDay(s, s.friday);
+                const on = current.id === s.id;
                 return (
-                  <div key={s.id} className={`tt-schedule mtb-rise ${current.id === s.id ? "is-on" : ""}`} style={{ "--i": i } as CSSProperties}>
-                    <div className="flex items-center justify-between gap-2">
-                      <b className="text-body-strong">{s.name}</b>
-                      <span className="flex gap-1">
-                        {s.main && <StatusBadge status="info">Main</StatusBadge>}
-                        {s.active ? <StatusBadge status="success">In use</StatusBadge> : <StatusBadge status="neutral">Ready</StatusBadge>}
-                      </span>
+                  <section key={s.id} className={cx("tt-schedule mtb-rise", on && "is-on")} style={{ "--i": i } as CSSProperties} aria-labelledby={`tt-sched-${s.id}`}>
+                    <div className="tt-schedule-head">
+                      <h2 id={`tt-sched-${s.id}`}>{s.name}</h2>
+                      {/* the board's slate "Main" tag: the design system's quiet slate badge */}
+                      {s.main && (
+                        <StatusBadge status="holiday" dot={false}>
+                          Main
+                        </StatusBadge>
+                      )}
+                      {s.active ? (
+                        <StatusBadge status="success" dot={false}>
+                          In use
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge status="neutral">Ready</StatusBadge>
+                      )}
                     </div>
-                    <span className="text-small text-ink-muted">
+                    <p className="is-lead mtb-num">
                       Assembly {clockTime(s.assemblyStart)}
                       {s.firstLectureStart ? ` · period 1 at ${clockTime(s.firstLectureStart)}` : ""} · {s.normal.periods} periods of {s.normal.periodMins} min ·{" "}
                       {ruleBreaks(s.normal).length > 1 ? `${ruleBreaks(s.normal).length} breaks (after ${ruleBreaks(s.normal).map((b) => b.after).join(", ")})` : `break ${s.normal.breakMins} min after period ${s.normal.breakAfter}`} · closes {clockTime(n.offTime)}
-                    </span>
-                    <span className="text-small text-ink-muted">
+                    </p>
+                    <p className="mtb-num">
                       Friday: {s.friday.periods} periods of {s.friday.periodMins} min · closes {clockTime(f.offTime)}
-                    </span>
-                    <span className="text-small text-ink">
-                      {s.sections.length} {s.sections.length === 1 ? "class" : "classes"}: {s.sections.slice(0, 8).join(", ")}
-                      {s.sections.length > 8 ? ` and ${s.sections.length - 8} more` : ""}
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant={current.id === s.id ? "secondary" : "quiet"} icon="edit" onClick={() => setSelected(s.id)} aria-pressed={current.id === s.id}>
+                    </p>
+                    <p>
+                      {s.sections.length} {s.sections.length === 1 ? "class" : "classes"}: {s.sections.slice(0, 6).join(", ")}
+                      {s.sections.length > 6 ? ` and ${s.sections.length - 6} more` : ""}
+                    </p>
+                    <div className="tt-schedule-actions">
+                      <Button size="sm" onClick={() => setSelected(s.id)} aria-pressed={on} aria-label={`${canEdit ? "Edit" : "View"} ${s.name}`}>
                         {canEdit ? "Edit" : "View"}
                       </Button>
                       {canEdit && !s.main && (
-                        <Button size="sm" variant="danger-quiet" icon="trash" onClick={() => setRemove(s)}>
+                        <Button size="sm" variant="danger-quiet" className="tt-btn-flat" onClick={() => setRemove(s)} aria-label={`Remove ${s.name}`}>
                           Remove
                         </Button>
                       )}
                     </div>
-                  </div>
+                  </section>
                 );
               })}
             </div>
             <Panel
               id="tt-bell"
               rise={2}
+              className="tt-ruled"
               title={`${current.name} · ${SEASON_LABEL[current.season]} · ${campusLabel(ctx.campus)}`}
               description="Times are worked out from these few numbers, so every class, teacher and printed slip shows the same bell. Classes with other hours (seniors, an evening shift) get their own timings."
               actions={<Segmented aria-label="Show" value={tab} onChange={(v) => setTab(v as "times" | "classes")} options={[{ value: "times", label: "Times" }, { value: "classes", label: `Classes (${current.sections.length})` }]} />}

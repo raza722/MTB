@@ -5,10 +5,10 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useDeferredValue, useState, type CSSProperties } from "react";
 import { campusLabel } from "../../app/shell/campus";
-import { Page, PageHeader } from "../../app/shell/page";
+import { PageHeader } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { cycleDays } from "./CalendarPage";
-import { ExamsNav, ExamStatus, examTitle, LoadError } from "./shared";
+import { ExamsNav, ExamsScreen, ExamStatus, examTitle, LoadError } from "./shared";
 
 type CategoryFilter = NonNullable<ExamsListQuery["category"]>;
 
@@ -78,7 +78,7 @@ export function ExamsPage() {
       header: "Exam",
       render: (e) => (
         <span className="grid">
-          <span className="mtb-cell-primary">{examTitle(e)}</span>
+          <span className="font-semibold">{examTitle(e)}</span>
           <span className="mtb-cell-secondary">
             {e.typeName ?? EXAMS_CATEGORY_LABEL[e.category]} · <span className="mtb-num">{formatDate(e.startDate)}</span>
             {e.endDate && e.endDate !== e.startDate ? (
@@ -92,7 +92,17 @@ export function ExamsPage() {
         </span>
       ),
     },
-    { key: "classes", header: "Sections", width: 150, render: (e) => e.classes.join(", ") },
+    {
+      key: "classes",
+      header: "Sections",
+      width: 150,
+      // up to three sections by name; more than that, the first two and how many others (all of them on hover)
+      render: (e) => (
+        <span className="exm-clip" title={e.classes.join(", ")}>
+          {e.classes.length > 3 ? `${e.classes.slice(0, 2).join(", ")} and ${e.classes.length - 2} more` : e.classes.join(", ")}
+        </span>
+      ),
+    },
     {
       key: "subjects",
       header: "Papers",
@@ -102,7 +112,9 @@ export function ExamsPage() {
           <span>
             {e.subjects.length} {e.subjects.length === 1 ? "subject" : "subjects"} · <span className="mtb-num">{e.totalMax}</span> marks
           </span>
-          <span className="mtb-cell-secondary truncate">{e.subjects.map((s) => s.name).join(", ")}</span>
+          <span className="mtb-cell-secondary exm-clip" title={e.subjects.map((s) => s.name).join(", ")}>
+            {e.subjects.map((s) => s.name).join(", ")}
+          </span>
         </span>
       ),
     },
@@ -125,11 +137,11 @@ export function ExamsPage() {
       },
     },
     { key: "students", header: "Candidates", align: "right", width: 104, render: (e) => <span className="mtb-num">{formatCount(e.students)}</span> },
-    { key: "status", header: "Status", width: 230, render: (e) => <ExamStatus exam={e} /> },
+    { key: "status", header: "Status", width: 224, render: (e) => <ExamStatus exam={e} /> },
   ];
 
   return (
-    <Page>
+    <ExamsScreen>
       <PageHeader
         title="Exams"
         actions={
@@ -160,7 +172,9 @@ export function ExamsPage() {
         </Banner>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      {/* five figures: two, three, then all five to a row, so the fifth never sits alone (07-Dec-2026); icons brand,
+          brand, green, then amber where something waits, as on the Exams list board */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Exams this session" icon="exams" loading={exams.isLoading} value={<AnimatedNumber value={counts?.termExams ?? 0} format={formatCount} />} foot="Term and board exams" onClick={() => {
             setCategory("EXAMS");
             setPage(1);
@@ -169,10 +183,12 @@ export function ExamsPage() {
             setCategory("TEST");
             setPage(1);
           }} />
-        <StatCard label="Ready to declare" icon="lock" loading={exams.isLoading} value={<AnimatedNumber value={counts?.ready ?? 0} format={formatCount} />} foot={counts?.ready ? "Every mark is in" : "None waiting"} onClick={() => {
-            setStatus("READY");
-            setPage(1);
-          }} />
+        <div className="exm-tone-success contents">
+          <StatCard label="Ready to declare" icon="lock" loading={exams.isLoading} value={<AnimatedNumber value={counts?.ready ?? 0} format={formatCount} />} foot={counts?.ready ? "Every mark is in" : "None waiting"} onClick={() => {
+              setStatus("READY");
+              setPage(1);
+            }} />
+        </div>
         <StatCard label="Marks missing" icon="alertCircle" tone={(counts?.missingMarks ?? 0) > 0 ? "warning" : "neutral"} loading={exams.isLoading} value={<AnimatedNumber value={counts?.missingMarks ?? 0} format={formatCount} />} foot="Across draft exams" onClick={() => {
             setStatus("MISSING");
             setPage(1);
@@ -205,20 +221,33 @@ export function ExamsPage() {
         </Panel>
       )}
 
-      <DataTable
-        caption={`Exams, ${campusLabel(ctx.campus)}, Session ${formatSession(ctx.session)}`}
-        columns={columns}
-        rows={pageRows}
-        loading={exams.isLoading}
-        skeletonRows={5}
-        pagination={total > PAGE ? <Pagination page={shownPage} pageSize={PAGE} total={total} onPageChange={setPage} /> : undefined}
-        onRowClick={(e) => open(e.id)}
-        toolbar={
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="w-full sm:w-44">
+      <div className="exm-list">
+        <DataTable
+          caption={`Exams, ${campusLabel(ctx.campus)}, Session ${formatSession(ctx.session)}`}
+          columns={columns}
+          rows={pageRows}
+          loading={exams.isLoading}
+          skeletonRows={5}
+          pagination={total > PAGE ? <Pagination page={shownPage} pageSize={PAGE} total={total} onPageChange={setPage} /> : undefined}
+          onRowClick={(e) => open(e.id)}
+          toolbar={
+            // Labelled filters on one even row (search, class, section, status), the kind of exam on its own row under
+            // them with how many exams match on the right (07-Dec-2026, Exams list board).
+            <div className="grid w-full">
+              <div className="exm-list-filters sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
+                <Input
+                  label="Search"
+                  aria-label="Search exams"
+                  placeholder="Search exam, type or section"
+                  icon="search"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
+                />
                 <Select
-                  aria-label="Class"
+                  label="Class"
                   value={classShort}
                   onChange={(e) => {
                     setClassShort(e.target.value);
@@ -227,10 +256,8 @@ export function ExamsPage() {
                   }}
                   options={[{ value: "", label: "Every class" }, ...(classes.data ?? []).map((c) => ({ value: c.short, label: c.name }))]}
                 />
-              </div>
-              <div className="w-full sm:w-40">
                 <Select
-                  aria-label="Section"
+                  label="Section"
                   value={section}
                   disabled={!classShort}
                   onChange={(e) => {
@@ -239,60 +266,61 @@ export function ExamsPage() {
                   }}
                   options={[{ value: "", label: classShort ? "Every section" : "Choose a class first" }, ...sections.map((s) => ({ value: s, label: `${classShort}-${s}` }))]}
                 />
+                <Select
+                  label="Status"
+                  value={status}
+                  onChange={(e) => {
+                    setStatus(e.target.value as StatusFilter);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: "ALL", label: "Every status" },
+                    { value: "MISSING", label: "Marks missing" },
+                    { value: "READY", label: "Ready to declare" },
+                    { value: "DECLARED", label: "Declared" },
+                  ]}
+                />
               </div>
-              <div className="w-full sm:w-56">
-                <Input aria-label="Search exams" placeholder="Search exam, type or section" icon="search" value={query} onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(1);
-                }} />
+              <div className="exm-list-kinds">
+                <div className="max-w-full overflow-x-auto">
+                  <Segmented
+                    aria-label="Exam type"
+                    value={category}
+                    onChange={(v) => {
+                      setCategory(v as typeof category);
+                      setPage(1);
+                    }}
+                    options={CATEGORY_OPTIONS}
+                  />
+                </div>
+                {data && (
+                  <span className="mtb-num text-small text-ink-muted" aria-live="polite">
+                    {formatCount(total)} {total === 1 ? "exam" : "exams"}
+                  </span>
+                )}
               </div>
-              <Segmented
-                aria-label="Exam type"
-                value={category}
-                onChange={(v) => {
-                  setCategory(v as typeof category);
-                  setPage(1);
-                }}
-                options={CATEGORY_OPTIONS}
-              />
             </div>
-            <div className="w-full sm:w-52">
-              <Select
-                aria-label="Status"
-                value={status}
-                onChange={(e) => {
-                  setStatus(e.target.value as StatusFilter);
-                  setPage(1);
-                }}
-                options={[
-                  { value: "ALL", label: "Every status" },
-                  { value: "MISSING", label: "Marks missing" },
-                  { value: "READY", label: "Ready to declare" },
-                  { value: "DECLARED", label: "Declared" },
-                ]}
+          }
+          empty={
+            exams.isError ? (
+              <EmptyState icon="alertCircle" title="Exams couldn't be loaded" description="Check the connection and try again." action={<Button onClick={() => void exams.refetch()}>Try again</Button>} />
+            ) : (
+              <EmptyState
+                icon="exams"
+                title={filtered ? "No exams match" : `No exams for ${campusLabel(ctx.campus)} in ${formatSession(ctx.session)}`}
+                description={filtered ? "Clear the search, or choose another class, section, type or status." : "Set up an exam with its subjects and date sheet, and it appears here."}
+                action={
+                  canManage && !readOnly && !filtered ? (
+                    <Link to="/exams/new" className={buttonClassName({ variant: "primary" })}>
+                      New exam
+                    </Link>
+                  ) : undefined
+                }
               />
-            </div>
-          </>
-        }
-        empty={
-          exams.isError ? (
-            <EmptyState icon="alertCircle" title="Exams couldn't be loaded" description="Check the connection and try again." action={<Button onClick={() => void exams.refetch()}>Try again</Button>} />
-          ) : (
-            <EmptyState
-              icon="exams"
-              title={filtered ? "No exams match" : `No exams for ${campusLabel(ctx.campus)} in ${formatSession(ctx.session)}`}
-              description={filtered ? "Clear the search, or choose another class, section, type or status." : "Set up an exam with its subjects and date sheet, and it appears here."}
-              action={
-                canManage && !readOnly && !filtered ? (
-                  <Link to="/exams/new" className={buttonClassName({ variant: "primary" })}>
-                    New exam
-                  </Link>
-                ) : undefined
-              }
-            />
-          )
-        }
-      />
-    </Page>
+            )
+          }
+        />
+      </div>
+    </ExamsScreen>
   );
 }

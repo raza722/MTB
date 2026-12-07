@@ -196,8 +196,9 @@ function MatrixSheet({ caption, rows, columns }: { caption: string; rows: Array<
         <thead>
           <tr>
             <th className="tt-sticky">Teacher</th>
+            {/* the cells are lines of text, left-aligned: their period heading sits over the start of the text */}
             {columns.map((c) => (
-              <th key={c.no}>
+              <th key={c.no} className="tt-l">
                 {c.no}
                 {c.time && (
                   <>
@@ -215,7 +216,7 @@ function MatrixSheet({ caption, rows, columns }: { caption: string; rows: Array<
             <tr key={r.t.id} style={{ "--i": i } as CSSProperties}>
               <th className="tt-sticky">{r.t.name}</th>
               {r.cells.map((c, k) => (
-                <td key={k} className={r.clash?.(k) ? "over tt-wrap" : c ? "tt-wrap" : "none"}>
+                <td key={k} className={r.clash?.(k) ? "over tt-wrap" : c ? "tt-wrap" : "none tt-l"}>
                   {c ? c.split("\n").map((line, j) => <span key={j}>{line}</span>) : "·"}
                 </td>
               ))}

@@ -33,11 +33,17 @@ function ClassDetail({ cs, detail, onDone }: { cs: string; detail: StudentPromot
   const toast = useToast();
   const queryClient = useQueryClient();
   const canEdit = useCan("students.edit");
+  const canSetupAll = useCan("setup.manage");
+  const canSetupCampus = useCan("setup.campus");
+  const canSetup = canSetupAll || canSetupCampus;
   const readOnly = useReadOnly();
   const curShort = classShortOf(cs);
   const curSec = sectionOf(cs);
   const next = detail.nextClass;
   const destSections = detail.destination.map((d) => d.section);
+  // The next class has no sections in the next session yet (user report, 07-Dec-2026): the section box had nothing to
+  // offer and the run would fail at the end with "<class> has no section <x>". Say so up front instead.
+  const noDestination = Boolean(next) && destSections.length === 0;
   // Groups of the class each student lands in: next class when promoted, this class when repeating.
   const groupsFor = (o: StudentPromotionOutcome) => (o === "PROMOTE" ? detail.nextGroups : o === "DETAIN" ? detail.groups : []);
   const hasGroups = detail.nextGroups.length > 0 || detail.groups.length > 0;
@@ -243,6 +249,7 @@ function ClassDetail({ cs, detail, onDone }: { cs: string; detail: StudentPromot
       render: (c) => {
         const d = decisionOf(c);
         if (d.outcome !== "PROMOTE") return <span className="text-small text-ink-muted">{d.outcome === "DETAIN" ? `Stays in ${curShort}-${d.toSection}` : d.outcome === "LEFT" ? "Leaves MTB" : "Passes out"}</span>;
+        if (noDestination) return <span className="text-small text-warning-ink">No {next ? classLabel(next) : ""} sections yet</span>;
         return <Select aria-label={`Section for ${c.name}`} value={d.toSection} disabled={readOnly || !canEdit} onChange={(e) => set(c.grNo, { toSection: e.target.value })} options={destSections.map((s) => ({ value: s, label: `${next}-${s}` }))} />;
       },
     },
@@ -295,6 +302,21 @@ function ClassDetail({ cs, detail, onDone }: { cs: string; detail: StudentPromot
       <Banner tone="info" icon="info">
         Change only the students who should repeat or leave. The First Term result and attendance are advice; the annual result has not been declared yet. Nothing changes until you confirm, and the move takes effect on 01-Apr-{detail.toSession}.
       </Banner>
+      {noDestination && next && (
+        <Banner
+          tone="warning"
+          title={`${classLabel(next)} has no sections in ${formatSession(detail.toSession)} yet.`}
+          actions={
+            canSetup ? (
+              <Link to={"/setup/classes" as never} className={buttonClassName({ size: "sm" })}>
+                Open Classes and sections
+              </Link>
+            ) : undefined
+          }
+        >
+          Promoted students need a section to go to. Add {classLabel(next)}&apos;s sections for {formatSession(detail.toSession)} under Setup › Classes and sections, then come back to promote {cs}.{canSetup ? "" : " Ask someone who manages Setup to add them."}
+        </Banner>
+      )}
       {next && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {detail.destination.map((d) => (
@@ -379,7 +401,7 @@ function ClassDetail({ cs, detail, onDone }: { cs: string; detail: StudentPromot
           {groupLine && ` · ${groupLine}`}
         </span>
         {canEdit && !readOnly ? (
-          <Button variant="primary" icon="arrowUp" disabled={overfull.length > 0} onClick={() => setPreviewing(true)}>
+          <Button variant="primary" icon="arrowUp" disabled={overfull.length > 0 || (noDestination && count("PROMOTE") > 0)} onClick={() => setPreviewing(true)}>
             Review promotion
           </Button>
         ) : (

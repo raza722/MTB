@@ -1,7 +1,9 @@
 import type { StudentPersonalExtras } from "@mtb/api";
 import { normalizeMobile } from "@mtb/domain";
 import { Input, Select, Textarea } from "@mtb/ui";
+import { useId } from "react";
 import { z } from "zod";
+import "./new-application.css";
 
 /**
  * The rest of the legacy admission form (Student Admission, Candidates Registration): identity, contact, parents'
@@ -121,12 +123,47 @@ export function ChildExtrasFields({ value, onChange, errors = {}, disabled, with
 }
 
 /** Email, home phone, city, temporary address, parents' education and work, emergency contact. */
-export function FamilyExtrasFields({ value, onChange, errors = {}, disabled, withParents = true }: { value: ExtrasForm; onChange: (patch: Partial<ExtrasForm>) => void; errors?: Errs; disabled?: boolean; withParents?: boolean }) {
-  return (
+export function FamilyExtrasFields({
+  value,
+  onChange,
+  errors = {},
+  disabled,
+  withParents = true,
+  contactRow,
+  emergencyGroup,
+}: {
+  value: ExtrasForm;
+  onChange: (patch: Partial<ExtrasForm>) => void;
+  errors?: Errs;
+  disabled?: boolean;
+  withParents?: boolean;
+  /** Email, home phone and city on one row of three, where they follow a full-width field in a two-column form (New application's Family step) and City would otherwise sit alone on its row. */
+  contactRow?: boolean;
+  /**
+   * The emergency contact as a titled sub-section under a divider ("Emergency contact", "Someone other than the
+   * parents.", then the three boxes), as on the New application board. Without it (the student's record) it stays a
+   * row of three under a one-line label.
+   */
+  emergencyGroup?: boolean;
+}) {
+  const uid = useId();
+  const contact = (
     <>
       <Input label="Email" type="email" disabled={disabled} value={value.email} onChange={(e) => onChange({ email: e.target.value })} error={errors.email} />
-      <Input label="Home phone" inputMode="tel" disabled={disabled} value={value.homePhone} onChange={(e) => onChange({ homePhone: e.target.value })} error={errors.homePhone} placeholder="068-5551234" />
+      <Input label="Home phone" inputMode="tel" disabled={disabled} value={value.homePhone} onChange={(e) => onChange({ homePhone: e.target.value })} error={errors.homePhone} placeholder="068-5551234" inputClassName="tabular-nums" />
       <Input label="City" disabled={disabled} value={value.city} onChange={(e) => onChange({ city: e.target.value })} />
+    </>
+  );
+  const emergency = (
+    <>
+      <Input label="Name" disabled={disabled} value={value.emergencyName} onChange={(e) => onChange({ emergencyName: e.target.value })} error={errors.emergencyName} placeholder="e.g. Uncle, Rafiq Ahmed" />
+      <Input label="Mobile 1" inputMode="tel" disabled={disabled} value={value.emergencyMobile1} onChange={(e) => onChange({ emergencyMobile1: e.target.value })} error={errors.emergencyMobile1} inputClassName="tabular-nums" />
+      <Input label="Mobile 2" inputMode="tel" disabled={disabled} value={value.emergencyMobile2} onChange={(e) => onChange({ emergencyMobile2: e.target.value })} error={errors.emergencyMobile2} inputClassName="tabular-nums" />
+    </>
+  );
+  return (
+    <>
+      {contactRow ? <div className="grid items-start gap-x-4 gap-y-4.5 sm:col-span-2 sm:grid-cols-3">{contact}</div> : contact}
       <div className="sm:col-span-2">
         <Textarea label="Temporary address" rows={2} disabled={disabled} value={value.tempAddress} onChange={(e) => onChange({ tempAddress: e.target.value })} help="Only if the family lives somewhere else for now." />
       </div>
@@ -138,12 +175,23 @@ export function FamilyExtrasFields({ value, onChange, errors = {}, disabled, wit
           <Input label="Mother's occupation" disabled={disabled} value={value.motherOccupation} onChange={(e) => onChange({ motherOccupation: e.target.value })} />
         </>
       )}
-      <fieldset className="m-0 grid gap-4 border-0 p-0 sm:col-span-2 sm:grid-cols-3">
-        <legend className="mtb-label mb-1">Emergency contact (someone other than the parents)</legend>
-        <Input label="Name" disabled={disabled} value={value.emergencyName} onChange={(e) => onChange({ emergencyName: e.target.value })} error={errors.emergencyName} placeholder="e.g. Uncle, Rafiq Ahmed" />
-        <Input label="Mobile 1" inputMode="tel" disabled={disabled} value={value.emergencyMobile1} onChange={(e) => onChange({ emergencyMobile1: e.target.value })} error={errors.emergencyMobile1} />
-        <Input label="Mobile 2" inputMode="tel" disabled={disabled} value={value.emergencyMobile2} onChange={(e) => onChange({ emergencyMobile2: e.target.value })} error={errors.emergencyMobile2} />
-      </fieldset>
+      {emergencyGroup ? (
+        // Floated legend: a heading row inside the section, under its divider (new-application.css, .adm-na-section).
+        <fieldset className="adm-na-section grid gap-3.5 sm:col-span-2" aria-labelledby={`${uid}-emergency`} aria-describedby={`${uid}-emergency-note`}>
+          <legend className="float-left w-full p-0">
+            <h3 id={`${uid}-emergency`}>Emergency contact</h3>
+            <p id={`${uid}-emergency-note`} className="m-0 mt-0.5 text-small text-ink-muted">
+              Someone other than the parents.
+            </p>
+          </legend>
+          <div className="grid items-start gap-x-4 gap-y-4.5 sm:grid-cols-3">{emergency}</div>
+        </fieldset>
+      ) : (
+        <fieldset className="m-0 grid gap-4 border-0 p-0 sm:col-span-2 sm:grid-cols-3">
+          <legend className="mtb-label mb-1">Emergency contact (someone other than the parents)</legend>
+          {emergency}
+        </fieldset>
+      )}
     </>
   );
 }

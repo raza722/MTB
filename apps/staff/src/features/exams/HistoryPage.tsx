@@ -1,15 +1,15 @@
 import { EXAMS_CATEGORY_LABEL, EXAMS_RESULT_LABEL, examsQueries, type ExamsHistoryEntry, type ExamsMark, type ExamsPreviousResult, type ExamsStudentHistory, photoUrl } from "@mtb/api";
 import { formatDate, formatMobile, formatPercent, formatSession, type IsoDate } from "@mtb/domain";
-import { AreaChart, Avatar, Banner, Button, buttonClassName, Checkbox, DataTable, DatePicker, EmptyState, Input, Panel, Segmented, Select, Skeleton } from "@mtb/ui";
+import { AreaChart, Avatar, Banner, Button, buttonClassName, Checkbox, DataTable, DatePicker, EmptyState, Icon, Input, Panel, Segmented, Select, Skeleton } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useDeferredValue, useState, type CSSProperties } from "react";
 import { campusLabel } from "../../app/shell/campus";
-import { Page, PageHeader } from "../../app/shell/page";
+import { PageHeader } from "../../app/shell/page";
 import { useCtx } from "../../app/session";
 import { DocHead, printedOn, sessionLong, splitSection } from "./print/docs";
 import { PrintSheet, printNow } from "./print/PrintSheet";
-import { ExamsNav, examsToday, LoadError, markText, ordinal, ResultBadge } from "./shared";
+import { ExamsNav, ExamsScreen, examsToday, LoadError, markText, ordinal, PrintBar, ResultBadge } from "./shared";
 
 /** Why an entry has no %: withheld, or declared in the old system with marks missing ("—"). Null when it has one. */
 const noPercent = (e: Pick<ExamsHistoryEntry, "percent" | "result">) => (e.percent !== null ? null : e.result === "WITHHELD" ? "Withheld" : "—");
@@ -33,6 +33,8 @@ const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1] ?? ""} ${
 const monthEnd = (m: string): IsoDate => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
 /** The exam type's name, or the kind for exams without a type. */
 const typeKey = (e: ExamsHistoryEntry) => e.typeName ?? EXAMS_CATEGORY_LABEL[e.category];
+/** The type after the exam's date, unless the exam's name already says it ("Monthly Test 2"). */
+const typeAfter = (e: ExamsHistoryEntry) => (e.exam.toLowerCase().includes(typeKey(e).toLowerCase()) ? "" : `${typeKey(e)} · `);
 /** A paper's date, or the exam's start date when the paper has none. */
 const paperDate = (e: ExamsHistoryEntry, s: ExamsHistoryEntry["subjects"][number]) => s.date ?? e.startDate;
 /** A mark as printed on history sheets: number, A, L or a dash. */
@@ -94,8 +96,15 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
   const monthPicked = from && to && from.endsWith("-01") && months.find((m) => from === `${m}-01` && to === monthEnd(m));
 
   return (
-    <Page>
-      <PageHeader title="Student history" />
+    <ExamsScreen>
+      {/* the way back to the exams over the title, as on the Student history board (07-Dec-2026) */}
+      <div className="grid gap-1">
+        <Link to="/exams" className={buttonClassName({ size: "sm", variant: "ghost", className: "-ms-2.5 justify-self-start px-2.5 text-body text-brand-ink" })}>
+          <Icon name="chevronLeft" size={16} />
+          Back to Exams
+        </Link>
+        <PageHeader title="Student history" />
+      </div>
       <ExamsNav />
       <Panel id="history-search" title="Find a student" description="Search by name or G.R. number. Results from every session are shown, declared results only." rise={0}>
         <div className="grid gap-3">
@@ -110,17 +119,14 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
             ) : (hits.data ?? []).length === 0 ? (
               <p className="m-0 text-small text-ink-muted">No student in any exam matches “{deferred}”.</p>
             ) : (
-              <ul className="m-0 grid list-none gap-1.5 p-0 sm:grid-cols-2 xl:grid-cols-3">
+              // cards of one size, as many to a row as fit; the one shown is framed in brand (board, 07-Dec-2026)
+              <ul className="exm-picks">
                 {hits.data!.map((p, i) => (
                   <li key={p.id} className="mtb-slide-in" style={{ "--i": i } as CSSProperties}>
                     {p.university ? (
                       // A university student: their transcript and assessment history are under University.
-                      <Link
-                        to="/exams/university"
-                        search={{ semester: p.university.semesterId, tab: "transcript", student: p.id, view: "history" } as never}
-                        className="flex w-full items-center gap-3 rounded-md border border-border px-3 py-2 text-left hover:bg-surface-hover"
-                      >
-                        <Avatar src={photoUrl.student(p.id)} name={p.name} size="sm" />
+                      <Link to="/exams/university" search={{ semester: p.university.semesterId, tab: "transcript", student: p.id, view: "history" } as never} className="exm-pick">
+                        <Avatar src={photoUrl.student(p.id)} name={p.name} />
                         <span className="grid min-w-0">
                           <span className="truncate font-medium">{p.name}</span>
                           <span className="text-small text-ink-muted">
@@ -131,6 +137,7 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
                     ) : (
                       <button
                         type="button"
+                        aria-pressed={p.id === id}
                         onClick={() => {
                           onPick(p.id);
                           setTypes(null);
@@ -138,9 +145,9 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
                           setFrom(null);
                           setTo(null);
                         }}
-                        className={`flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left ${p.id === id ? "border-brand bg-brand-tint" : "border-border hover:bg-surface-hover"}`}
+                        className="exm-pick"
                       >
-                        <Avatar src={photoUrl.student(p.id)} name={p.name} size="sm" />
+                        <Avatar src={photoUrl.student(p.id)} name={p.name} />
                         <span className="grid min-w-0">
                           <span className="truncate font-medium">{p.name}</span>
                           <span className="text-small text-ink-muted">
@@ -170,12 +177,18 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
           <Panel
             id="history-person"
             title={history.data.person.name}
-            description={`${history.data.person.father ? `Father: ${history.data.person.father} · ` : ""}${history.data.person.classSection}${history.data.person.group ? ` · ${history.data.person.group}` : ""} · ${history.data.person.id} · ${campusLabel(history.data.person.campus)}`}
+            description={
+              <>
+                {history.data.person.father ? `Father: ${history.data.person.father} · ` : ""}
+                {history.data.person.classSection}
+                {history.data.person.group ? ` · ${history.data.person.group}` : ""} · <span className="mtb-mono">{history.data.person.id}</span> · {campusLabel(history.data.person.campus)}
+              </>
+            }
             rise={1}
             actions={
               <>
                 {history.data.person.hasProfile && (
-                  <Link to="/students/$grNo" params={{ grNo: history.data.person.id }} className={buttonClassName({ size: "sm", variant: "ghost" })}>
+                  <Link to="/students/$grNo" params={{ grNo: history.data.person.id }} className={buttonClassName({ size: "sm" })}>
                     Student profile
                   </Link>
                 )}
@@ -199,20 +212,23 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
               <EmptyState icon="exams" title="No declared results yet" description="Drafts never show here. Results appear once they are declared." />
             ) : (
               <div className="grid gap-4">
-                <div className="grid gap-3 rounded-md border border-border p-3">
-                  <div className="flex flex-wrap items-end gap-3">
-                    <div className="w-full sm:w-44">
-                      <Select label="Session" value={session} onChange={(e) => setSession(e.target.value)} options={[{ value: "", label: "Every session" }, ...sessions.map((s) => ({ value: String(s), label: formatSession(s) }))]} />
-                    </div>
-                    <div className="w-full sm:w-48">
-                      <Select label="Month" value={monthPicked || ""} onChange={(e) => pickMonth(e.target.value)} options={[{ value: "", label: from || to ? "Dates below" : "Any month" }, ...months.map((m) => ({ value: m, label: monthLabel(m) }))]} />
-                    </div>
-                    <div className="w-full sm:w-44">
-                      <DatePicker label="From" value={from} onValueChange={setFrom} today={examsToday()} />
-                    </div>
-                    <div className="w-full sm:w-44">
-                      <DatePicker label="To" value={to} onValueChange={setTo} today={examsToday()} error={badRange ? "Choose a date on or after the first one." : undefined} />
-                    </div>
+                {/* the filters on a soft panel: session, month and dates in one row, the exam types on one line, then
+                    the counts as small tiles (Student history board, 07-Dec-2026) */}
+                <div className="exm-filters">
+                  <div className="exm-filter-row">
+                    <Select label="Session" value={session} onChange={(e) => setSession(e.target.value)} options={[{ value: "", label: "Every session" }, ...sessions.map((s) => ({ value: String(s), label: formatSession(s) }))]} />
+                    <Select label="Month" value={monthPicked || ""} onChange={(e) => pickMonth(e.target.value)} options={[{ value: "", label: from || to ? "Dates below" : "Any month" }, ...months.map((m) => ({ value: m, label: monthLabel(m) }))]} />
+                    <DatePicker label="From" value={from} onValueChange={setFrom} today={examsToday()} />
+                    <DatePicker label="To" value={to} onValueChange={setTo} today={examsToday()} error={badRange ? "Choose a date on or after the first one." : undefined} />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                    <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 border-0 p-0">
+                      <legend className="mtb-label float-left me-1">Exam types</legend>
+                      <Checkbox label="Check all" checked={ticked.length === allTypes.length} indeterminate={ticked.length > 0 && ticked.length < allTypes.length} onChange={(e) => setTypes(e.target.checked ? null : [])} />
+                      {allTypes.map((t) => (
+                        <Checkbox key={t} label={t} checked={ticked.includes(t)} onChange={(e) => setTypes(e.target.checked ? [...ticked, t] : ticked.filter((x) => x !== t))} />
+                      ))}
+                    </fieldset>
                     {filtered && (
                       <Button
                         size="sm"
@@ -229,14 +245,7 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
                       </Button>
                     )}
                   </div>
-                  <fieldset className="m-0 flex flex-wrap items-center gap-x-4 gap-y-2 border-0 p-0">
-                    <legend className="mb-1 text-small font-medium">Exam types</legend>
-                    <Checkbox label="Check all" checked={ticked.length === allTypes.length} indeterminate={ticked.length > 0 && ticked.length < allTypes.length} onChange={(e) => setTypes(e.target.checked ? null : [])} />
-                    {allTypes.map((t) => (
-                      <Checkbox key={t} label={t} checked={ticked.includes(t)} onChange={(e) => setTypes(e.target.checked ? [...ticked, t] : ticked.filter((x) => x !== t))} />
-                    ))}
-                  </fieldset>
-                  <dl className="m-0 flex flex-wrap gap-x-6 gap-y-1 text-small" aria-label="Counts in these filters">
+                  <dl className="exm-counts" aria-label="Counts in these filters">
                     {(
                       [
                         ["Exams", entries.length],
@@ -245,9 +254,9 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
                         ["No. of leaves", counts.leave],
                       ] as const
                     ).map(([k, v]) => (
-                      <div key={k} className="flex gap-1.5">
-                        <dt className="text-ink-muted">{k}</dt>
-                        <dd className="m-0 mtb-num font-semibold">{v}</dd>
+                      <div key={k}>
+                        <dt>{k}</dt>
+                        <dd>{v}</dd>
                       </div>
                     ))}
                   </dl>
@@ -286,8 +295,14 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
               </div>
             )}
           </Panel>
+          {view === "chart" && entries.length > 0 && (
+            <Panel id="history-table" title="Every result" description="Newest first. Open a subject breakdown in the exam's results." rise={2} flush>
+              <HistoryTable entries={entries} />
+            </Panel>
+          )}
+          {/* after "Every result", so the chart and its own table stay together (07-Dec-2026) */}
           {previous.length > 0 && (
-            <Panel id="history-previous" title="Previous academic details" description="Before MTB: board exams and class results on the student's record, oldest first. They are corrected on the student's profile." rise={2} flush>
+            <Panel id="history-previous" title="Previous academic details" description="Before MTB: board exams and class results on the student's record, oldest first. They are corrected on the student's profile." rise={3} flush>
               <DataTable
                 caption="Previous academic details"
                 rows={previous.map((r) => ({ ...r, id: `${r.exam}-${r.year ?? ""}` }))}
@@ -296,36 +311,35 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
                 columns={[
                   { key: "exam", header: "Examination passed", render: (r) => <span className="mtb-cell-primary">{r.exam}</span> },
                   { key: "board", header: "Board, university or school", render: (r) => r.board || "—" },
-                  { key: "year", header: "Year", width: 80, render: (r) => <span className="tabular-nums">{r.year ?? "—"}</span> },
-                  { key: "rollNo", header: "Roll no.", width: 130, render: (r) => (r.rollNo ? <span className="mtb-mono">{r.rollNo}</span> : "—") },
+                  { key: "year", header: "Year", width: 80, align: "right", render: (r) => <span className="tabular-nums">{r.year ?? "—"}</span> },
+                  { key: "rollNo", header: "Roll no.", width: 130, render: (r) => (r.rollNo ? <span className="mtb-mono">{r.rollNo}</span> : <span className="text-ink-muted">—</span>) },
                   { key: "marks", header: "Marks", width: 130, align: "right", render: (r) => <span className="tabular-nums">{previousMarks(r)}</span> },
-                  { key: "pct", header: "%", width: 90, align: "right", render: (r) => <span className="tabular-nums">{previousPercent(r)}</span> },
+                  { key: "pct", header: "%", width: 90, align: "right", render: (r) => <span className="font-semibold tabular-nums">{previousPercent(r)}</span> },
                 ]}
               />
             </Panel>
           )}
-          {view === "chart" && entries.length > 0 && (
-            <Panel id="history-table" title="Every result" description="Newest first. Open a subject breakdown in the exam's results." rise={2} flush>
-              <HistoryTable entries={entries} />
-            </Panel>
-          )}
           {printing && (
-            <div className="grid gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <Segmented
-                  aria-label="What to print"
-                  value={printing}
-                  onChange={(v) => setPrinting(v === "papers" ? "papers" : v === "monthly" ? "monthly" : "history")}
-                  options={[
-                    { value: "history", label: "Academic history" },
-                    { value: "papers", label: "Paper by paper" },
-                    { value: "monthly", label: "Test summary" },
-                  ]}
-                />
-                <Button variant="primary" icon="printer" onClick={printNow} disabled={entries.length === 0}>
-                  Print
-                </Button>
-              </div>
+            // the preview bar of the boards: what is shown, what to print, Close preview and Print (07-Dec-2026)
+            <div className="grid gap-4">
+              <PrintBar
+                description={`${history.data.person.name} · ${printing === "monthly" && entries.length > 3 ? "A4 landscape" : "A4 portrait"} · ${printing === "papers" ? `${papers.length} ${papers.length === 1 ? "paper" : "papers"}` : `${entries.length} ${entries.length === 1 ? "exam" : "exams"}`}`}
+                onPrint={printNow}
+                printDisabled={entries.length === 0}
+                onClose={() => setPrinting(null)}
+                controls={
+                  <Segmented
+                    aria-label="What to print"
+                    value={printing}
+                    onChange={(v) => setPrinting(v === "papers" ? "papers" : v === "monthly" ? "monthly" : "history")}
+                    options={[
+                      { value: "history", label: "Academic history" },
+                      { value: "papers", label: "Paper by paper" },
+                      { value: "monthly", label: "Test summary" },
+                    ]}
+                  />
+                }
+              />
               {entries.length === 0 ? (
                 <Banner tone="info">Nothing to print in these filters.</Banner>
               ) : (
@@ -339,7 +353,7 @@ export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (i
           )}
         </>
       ) : null}
-    </Page>
+    </ExamsScreen>
   );
 }
 
@@ -359,16 +373,17 @@ function HistoryTable({ entries }: { entries: ExamsHistoryEntry[] }) {
                 {e.exam}
               </Link>
               <span className="mtb-cell-secondary">
-                {typeKey(e)} · Session {formatSession(e.session)}
+                {typeAfter(e)}
+                <span className="mtb-num">{formatDate(e.startDate)}</span> · {formatSession(e.session)}
               </span>
             </span>
           ),
         },
         { key: "cs", header: "Class", width: 80, render: (e) => <span className="whitespace-nowrap">{e.classSection}</span> },
-        { key: "total", header: "Total", align: "right", width: 110, render: (e) => `${e.obtained} / ${e.max}` },
-        { key: "pct", header: "%", align: "right", width: 80, render: (e) => (e.percent === null ? "—" : formatPercent(e.percent)) },
+        { key: "total", header: "Total", align: "right", width: 110, render: (e) => <span className="mtb-num">{`${e.obtained} / ${e.max}`}</span> },
+        { key: "pct", header: "%", align: "right", width: 80, render: (e) => (e.percent === null ? "—" : <span className="mtb-num font-semibold">{formatPercent(e.percent)}</span>) },
         { key: "grade", header: "Grade", width: 70, render: (e) => e.grade ?? "—" },
-        { key: "pos", header: "Position", width: 150, render: (e) => (e.position ? `${ordinal(e.position)} in section${e.classPosition ? ` · ${ordinal(e.classPosition)} in class` : ""}` : "—") },
+        { key: "pos", header: "Position", align: "right", width: 200, render: (e) => (e.position ? `${ordinal(e.position)} in section${e.classPosition ? ` · ${ordinal(e.classPosition)} in class` : ""}` : "—") },
         { key: "result", header: "Result", width: 100, render: (e) => <ResultBadge result={e.result} /> },
       ]}
     />
@@ -435,18 +450,21 @@ function AcademicHistoryDoc({ data, entries }: { data: ExamsStudentHistory; entr
           <table>
             <tbody>
               <tr>
-                {["Examination passed", "Board, university or school", "Year", "Roll no.", "Marks", "%"].map((h) => (
-                  <th key={h}>{h}</th>
+                {/* figures (year, marks, %) right-aligned under right-aligned headings */}
+                {(["Examination passed", "Board, university or school", "Year", "Roll no.", "Marks", "%"] as const).map((h) => (
+                  <th key={h} className={h === "Year" || h === "Marks" || h === "%" ? "n" : undefined}>
+                    {h}
+                  </th>
                 ))}
               </tr>
               {data.previous.map((r) => (
                 <tr key={`${r.exam}-${r.year ?? ""}`}>
                   <td>{r.exam}</td>
                   <td>{r.board || "—"}</td>
-                  <td>{r.year ?? "—"}</td>
+                  <td className="n">{r.year ?? "—"}</td>
                   <td>{r.rollNo || "—"}</td>
-                  <td>{previousMarks(r)}</td>
-                  <td>{previousPercent(r)}</td>
+                  <td className="n">{previousMarks(r)}</td>
+                  <td className="n">{previousPercent(r)}</td>
                 </tr>
               ))}
             </tbody>
@@ -462,12 +480,14 @@ function AcademicHistoryDoc({ data, entries }: { data: ExamsStudentHistory; entr
             <tbody>
               <tr>
                 {e.subjects.map((s) => (
-                  <th key={s.subjectId}>{s.name}</th>
+                  <th key={s.subjectId} className="c">
+                    {s.name}
+                  </th>
                 ))}
               </tr>
               <tr>
                 {e.subjects.map((s) => (
-                  <td key={s.subjectId}>
+                  <td key={s.subjectId} className="c">
                     {markText(s.mark)} / {s.max}
                   </td>
                 ))}

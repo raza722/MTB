@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCtx, useReadOnly } from "../../app/session";
+import { DashCard } from "./DashCard";
+import { stagger } from "./format";
 
 const CODE_STATUS = { P: "present", A: "absent", L: "leave", LT: "late", H: "holiday" } as const;
 
@@ -94,18 +96,23 @@ export function ApprovalsCard() {
   };
   const busyId = decide.isPending ? decide.variables?.a.id : undefined;
 
+  // The same card as "Recent activity" beside it (DashCard): title and count line on the left, the filter on the right,
+  // no divider, the same padding round the body.
   return (
-    <section id="approvals" className="mtb-card" aria-labelledby="approvals-title">
-      <header className="mtb-card-header flex-wrap">
-        <div className="grid">
-          <h2 id="approvals-title">Pending approvals</h2>
-          {/* Counts only once the list has loaded: a failed or pending load is not "0 waiting". */}
-          {approvals.data && (
-            <span className="text-small text-ink-muted">
-              {counts.att} attendance {counts.att === 1 ? "correction" : "corrections"} · {counts.cn} fee {counts.cn === 1 ? "cancellation" : "cancellations"}
-            </span>
-          )}
-        </div>
+    <DashCard
+      id="approvals"
+      anchor="approvals"
+      title="Pending approvals"
+      style={stagger(7)}
+      description={
+        // Counts only once the list has loaded: a failed or pending load is not "0 waiting".
+        approvals.data ? (
+          <>
+            {counts.att} attendance {counts.att === 1 ? "correction" : "corrections"} · {counts.cn} fee {counts.cn === 1 ? "cancellation" : "cancellations"}
+          </>
+        ) : undefined
+      }
+      actions={
         <Segmented
           aria-label="Show"
           value={filter}
@@ -116,61 +123,63 @@ export function ApprovalsCard() {
             { value: "RECEIPT_CANCELLATION", label: approvals.data ? `Fees (${counts.cn})` : "Fees" },
           ]}
         />
-      </header>
+      }
+    >
       {approvals.isLoading && (
-        <div className="grid gap-3 p-5" aria-busy="true">
+        <div className="grid gap-3" aria-busy="true">
           {Array.from({ length: 4 }, (_, i) => (
             <Skeleton key={i} height={44} />
           ))}
         </div>
       )}
       {approvals.isError && !approvals.data && (
-        <div className="p-5">
-          <Banner
-            tone="danger"
-            title="The approvals could not be loaded."
-            actions={
-              <Button size="sm" variant="secondary" loading={approvals.isFetching} loadingLabel="Trying…" onClick={() => void approvals.refetch()}>
-                Try again
-              </Button>
-            }
-          >
-            Requests may be waiting. Try again in a moment.
-          </Banner>
-        </div>
+        <Banner
+          tone="danger"
+          title="The approvals could not be loaded."
+          actions={
+            <Button size="sm" variant="secondary" loading={approvals.isFetching} loadingLabel="Trying…" onClick={() => void approvals.refetch()}>
+              Try again
+            </Button>
+          }
+        >
+          Requests may be waiting. Try again in a moment.
+        </Banner>
       )}
       {approvals.data && list.length === 0 && <EmptyState icon="checkCircle" title="Nothing waiting for you" description="New corrections and cancellations will appear here." />}
-      <ul className="m-0 list-none p-0 max-h-[360px] overflow-y-auto pr-1">
-        {list.map((a) => (
-          <li key={a.id} className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3 last:border-b-0">
-            <span className={`grid h-9 w-9 place-content-center rounded-full ${isFee(a) ? "bg-warning-tint text-warning-ink" : "bg-info-tint text-info-ink"}`} aria-hidden="true">
-              <Icon name={isFee(a) ? "receipt" : "attendance"} size={18} />
-            </span>
-            <button type="button" onClick={() => setDetail(a)} className="grid min-w-0 flex-1 text-left">
-              <span className="font-medium text-ink">
-                {title(a)} · {a.student.name} <span className="font-normal text-ink-muted">(<span className="whitespace-nowrap">{a.student.classSection}</span>)</span>
+      {/* Rows run edge to edge under a divider, as on the board; the list scrolls past about five requests. */}
+      {list.length > 0 && (
+        <ul className="mtb-dash-approvals-list">
+          {list.map((a) => (
+            <li key={a.id}>
+              <span className={`grid h-9 w-9 flex-none place-content-center rounded-full ${isFee(a) ? "bg-warning-tint text-warning-ink" : "bg-info-tint text-info-ink"}`} aria-hidden="true">
+                <Icon name={isFee(a) ? "receipt" : "attendance"} size={18} />
               </span>
-              <span className="text-small text-ink-muted">
-                <Summary a={a} />
-              </span>
-              <span className="text-small text-ink-muted">
-                {a.requestedBy} · {formatDate(a.requestedAt)}, {formatTime(a.requestedAt)}
-                {ctx.campus === "ALL" ? ` · ${a.campusName}` : ""}
-              </span>
-            </button>
-            {!readOnly && (
-              <span className="flex gap-2">
-                <Button size="sm" variant="secondary" disabled={busyId === a.id} onClick={() => decide.mutate({ a, decision: "REJECT" })}>
-                  Reject
-                </Button>
-                <Button size="sm" variant="primary" loading={busyId === a.id && decide.variables?.decision === "APPROVE"} onClick={() => approve(a)}>
-                  Approve
-                </Button>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+              <button type="button" onClick={() => setDetail(a)} className="mtb-dash-approvals-what">
+                <span className="font-medium text-ink">
+                  {title(a)} · {a.student.name} <span className="font-normal text-ink-muted">(<span className="whitespace-nowrap">{a.student.classSection}</span>)</span>
+                </span>
+                <span className="text-small text-ink-muted">
+                  <Summary a={a} />
+                </span>
+                <span className="text-small text-ink-muted">
+                  {a.requestedBy} · {formatDate(a.requestedAt)}, {formatTime(a.requestedAt)}
+                  {ctx.campus === "ALL" ? ` · ${a.campusName}` : ""}
+                </span>
+              </button>
+              {!readOnly && (
+                <span className="flex gap-2">
+                  <Button size="sm" variant="secondary" disabled={busyId === a.id} onClick={() => decide.mutate({ a, decision: "REJECT" })}>
+                    Reject
+                  </Button>
+                  <Button size="sm" variant="primary" loading={busyId === a.id && decide.variables?.decision === "APPROVE"} onClick={() => approve(a)}>
+                    Approve
+                  </Button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <SidePanel
         open={detail !== null}
@@ -257,6 +266,6 @@ export function ApprovalsCard() {
         loading={decide.isPending}
         loadingLabel="Approving…"
       />
-    </section>
+    </DashCard>
   );
 }

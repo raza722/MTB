@@ -64,7 +64,8 @@ export function ExamResults() {
     {
       key: "name",
       header: candidate,
-      width: 210,
+      // The name takes the spare width, so the marks stay under their headings (07-Dec-2026).
+      minWidth: 210,
       render: (r) => (
         <span className="grid">
           <span className="mtb-cell-primary">{r.name}</span>

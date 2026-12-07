@@ -42,6 +42,11 @@
 .exams-board-meter { height: 4px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
 .exams-board-meter span { display: block; height: 100%; background: var(--ink-muted); border-radius: inherit; }
 
+/* ---------- Numbered steps of a form (Combined results › Exams to combine) ----------
+   One heading style for every step: the number in a brand circle, then the step's name (07-Dec-2026). */
+.exams-step { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--ink); }
+.exams-step-n { display: inline-grid; place-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: 12px; line-height: 1; font-weight: 600; }
+
 /* ---------- Bars (grade spread, subject pass rates) ---------- */
 .exams-bars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .exams-bars li { display: grid; grid-template-columns: 56px 1fr 72px; gap: 12px; align-items: center; font-size: 14px; }
@@ -246,3 +251,107 @@
   .exm-cs-list ul { max-height: 232px; }
   .exm-cs-table { overflow-x: auto; }
 }
+
+/* ---------- Exams screens (07-Dec-2026) ----------
+   ExamsScreen (shared.tsx) puts .exm-page on the Exams list, Calendar, Combined results, Merit lists, Student history and
+   New exam. Panels, tiles, badges, tabs and tables keep the app-wide look from @mtb/ui; only what is new to these
+   screens is styled here. Tokens only, so both themes work. */
+.exm-page {
+  --exm-rule: color-mix(in srgb, var(--border) 60%, var(--surface-raised));
+  --exm-soft: color-mix(in srgb, var(--surface) 55%, var(--surface-raised));
+  --exm-line: color-mix(in srgb, var(--border-strong) 25%, var(--border));
+}
+
+/* New exam: the head ruled off from the form, 24px sides */
+.exm-page .exm-panel-ruled > .mtb-block-head { padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--exm-rule); }
+.exm-page .exm-panel-ruled > .mtb-block-body { padding: var(--space-5) var(--space-6) var(--space-6); }
+
+/* A tile whose icon is green (StatCard has no success tone): wrap it in <div className="exm-tone-success contents"> */
+.exm-tone-success .mtb-stat-icon { background: var(--success-tint); color: var(--success-ink); }
+
+/* "Exam" in slate, as the calendar board shows it */
+.mtb-badge.exm-badge-slate { background: var(--slate-tint); color: var(--slate-ink); }
+
+/* a row that is on now (Calendar: under way) */
+.exm-page .mtb-table tbody tr.exm-row-now:not(:hover) > td { background: color-mix(in srgb, var(--success-tint) 40%, var(--surface-raised)); }
+/* rows tied at the cut-off (Merit lists) */
+.exm-page .mtb-table tbody tr.exm-row-tie:not(:hover) > td { background: color-mix(in srgb, var(--brand-tint) 45%, var(--surface-raised)); }
+/* One line that ends in "…" with the whole text in its title. The text wraps and only its first line shows, so in a
+   table it fits the column: a nowrap line would size the column to the whole text, and an exam held in many sections
+   stretched Sections across the page (user report, 07-Dec-2026). */
+.exm-clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; min-width: 0; overflow: hidden; }
+
+/* Exams list: the labelled filters, then the kind of exam with the count, then the table */
+.exm-list .mtb-table-wrap { box-shadow: var(--shadow-sm); }
+.exm-list .mtb-table-toolbar { padding: 0; border-bottom: 0; }
+.exm-list-filters { display: grid; align-items: start; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--exm-rule); }
+.exm-list-kinds { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); }
+.exm-list .mtb-table-scroll { border-top: 1px solid var(--border); }
+
+/* Steps of a form, each ruled off edge to edge (Combined results › Exams to combine), and the panel's footer */
+.exm-sec { display: grid; gap: 14px; padding: 18px var(--space-5); border-top: 1px solid var(--exm-rule); }
+.exm-panel-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: 14px var(--space-5); border-top: 1px solid var(--exm-rule); background: var(--exm-soft);
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+}
+/* An exam or test to tick */
+.exm-pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: 9px var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); }
+/* A month of tests that opens and closes */
+.exm-month { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); }
+.exm-month > summary { display: flex; align-items: center; gap: 10px; padding: 10px var(--space-3); cursor: pointer; list-style: none; user-select: none; border-radius: var(--radius-md); }
+.exm-month > summary::-webkit-details-marker { display: none; }
+.exm-month > summary:hover { background: var(--surface-hover); }
+.exm-month > summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.exm-month > summary > svg { flex: none; color: var(--ink-muted); transition: transform var(--motion-fast, 120ms) ease; }
+.exm-month[open] > summary { border-bottom: 1px solid var(--exm-rule); border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.exm-month[open] > summary > svg { transform: rotate(90deg); }
+[dir="rtl"] .exm-month > summary > svg { transform: scaleX(-1); }
+[dir="rtl"] .exm-month[open] > summary > svg { transform: rotate(90deg); }
+.exm-month-body { display: grid; gap: var(--space-2); padding: 10px var(--space-3) var(--space-3); }
+@media (prefers-reduced-motion: reduce) { .exm-month > summary > svg { transition: none; } }
+
+/* A framed group of ticks with its count in the legend (Merit lists › classes) */
+.exm-fieldset { margin: 0; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4) 14px; }
+.exm-fieldset > legend { padding: 0 6px; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.exm-fieldset > legend b { color: var(--ink); font-weight: 500; }
+/* A heading over a preview table with its count on the right */
+.exm-preview-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.exm-preview-head h3 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
+.exm-page .exm-preview .mtb-table-wrap { border-radius: var(--radius-md); }
+
+/* New exam: where the exam comes from (the exam calendar), set apart on a soft panel across the form */
+.exm-source { padding: 14px var(--space-4) var(--space-4); border: 1px solid var(--exm-rule); border-radius: 8px; background: var(--exm-soft); }
+/* the select ends on the form's column line, like Exam type under it; its help runs across the panel */
+@media (min-width: 40rem) { .exm-source .mtb-select { max-width: calc(50% - var(--space-2)); } }
+/* New exam steps: white circles, the current one filled
+   (exams.css is unlayered and so outranks @mtb/ui's components layer: the current and done circles are restated here) */
+.exm-page .mtb-step-n { width: 22px; height: 22px; border: 1.5px solid var(--exm-line); background: var(--surface-raised); color: var(--ink-muted); font-weight: 600; }
+.exm-page .mtb-step.is-active { font-weight: 600; }
+.exm-page .mtb-step.is-active .mtb-step-n { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.exm-page .mtb-step.is-done .mtb-step-n { background: var(--brand-tint); border-color: transparent; color: var(--brand-ink); }
+.exm-page .mtb-step-sep { background: var(--exm-line); }
+
+/* Student history: people found, the filters on a soft panel, the counts as small tiles */
+.exm-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.exm-pick {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px var(--space-3); border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-raised); color: var(--ink); font: inherit; text-align: start; text-decoration: none; cursor: pointer;
+}
+.exm-pick:hover { background: var(--surface-hover); }
+.exm-pick[aria-pressed="true"] { border-color: var(--brand); box-shadow: inset 0 0 0 0.5px var(--brand); background: var(--surface-selected); }
+.exm-filters { display: grid; gap: var(--space-3); padding: 14px var(--space-4); border-radius: 8px; background: var(--surface); }
+.exm-filter-row { display: grid; align-items: start; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.exm-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); margin: 0; }
+.exm-counts > div { padding: var(--space-2) var(--space-3); border: 1px solid var(--exm-rule); border-radius: var(--radius-md); background: var(--surface-raised); }
+.exm-counts dt { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.exm-counts dd { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Print preview: the bar, then the paper on a sunken desk */
+.exm-printbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); }
+.exm-printbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+@media screen { .exm-page .exams-desk { padding: var(--space-6); } }
+@media screen and (max-width: 639.98px) { .exm-page .exams-desk { padding: var(--space-2); } }
+/* Two signatures at the two ends of the page (the exam calendar print) */
+.exams-doc-signs.exams-doc-signs-ends { display: flex; justify-content: space-between; }
+.exams-doc-signs.exams-doc-signs-ends div { width: 53mm; }

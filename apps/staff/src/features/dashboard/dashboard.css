@@ -1,158 +1,214 @@
 /*
- * Dashboard layout and motion. MTB additions built only from design-system tokens (colour, space, radius,
- * shadow, type); the stat cards, meters, badges and buttons inside are the design system's own classes.
+ * Dashboard layout and motion, built to the approved board (.design-canvas/project/Main.dc.html, 07-Dec-2026). MTB
+ * additions built only from design-system tokens (colour, space, radius, shadow, type) so the light and dark themes
+ * both hold; the buttons, segmented control, tables and empty states inside are the design system's own.
  * All motion is cut by the reduced-motion rule in @mtb/ui base.css.
  */
-.mtb-dash { padding-bottom: var(--space-8); }
+.mtb-dash {
+  padding-bottom: var(--space-8);
+  /* The board's two quiet rules: the divider under a card head and between list rows (#e3e8e5), and the lighter rule
+     between feed rows (#eef1ef). Mixed from the border and card colours so they follow the theme. */
+  --dash-divider: color-mix(in srgb, var(--border) 65%, var(--surface-raised));
+  --dash-rule: color-mix(in srgb, var(--border) 40%, var(--surface-raised));
+}
 
 /* ---------- Hero ---------- */
+/* One card: the crest in its halo and the greeting on the left, "At a glance" on the right behind a rule. The two
+   wrap like the board's flex row; the hero is a container so its parts know when they have wrapped. */
 .mtb-dash-hero {
-  position: relative; isolation: isolate; overflow: hidden;
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: center;
+  container: dash-hero / inline-size;
+  display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-6);
   padding: var(--space-6);
   border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
-  background: radial-gradient(120% 160% at 0% 0%, var(--brand-tint) 0%, transparent 58%), var(--surface-raised);
+  background: linear-gradient(120deg, var(--surface-raised) 55%, color-mix(in srgb, var(--brand-tint) 60%, var(--surface-raised)) 100%);
 }
-@media (min-width: 1100px) {
-  .mtb-dash-hero { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); padding: var(--space-8); }
+.mtb-dash-intro { flex: 999 1 460px; min-width: 0; display: flex; align-items: center; gap: var(--space-6); }
+/* The crest in a round halo: a white disc (the crest's black lines must read in the dark theme too, so it stays white
+   in both), a ring of the brand tint, and a soft edge. */
+.mtb-dash-crest {
+  flex: none; width: 136px; height: 136px; border-radius: var(--radius-full);
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle, #fff 52%, var(--brand-tint) 53%, var(--brand-tint) 64%, transparent 72%);
 }
-.mtb-dash-hero-art {
-  position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background-image: radial-gradient(var(--border) 1px, transparent 1.5px); background-size: 20px 20px;
-  -webkit-mask-image: linear-gradient(to left, #000 0%, transparent 55%); mask-image: linear-gradient(to left, #000 0%, transparent 55%);
-}
-.mtb-dash-orb { position: absolute; border-radius: 50%; filter: blur(56px); animation: mtb-dash-float 16s var(--ease-in-out) infinite alternate; }
-.mtb-dash-orb-a { width: 320px; height: 320px; right: -80px; top: -160px; background: var(--chart-1); opacity: 0.16; }
-.mtb-dash-orb-b { width: 240px; height: 240px; right: 22%; bottom: -170px; background: var(--chart-2); opacity: 0.12; animation-duration: 20s; animation-direction: alternate-reverse; }
-@keyframes mtb-dash-float {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(-48px, 28px) scale(1.12); }
-}
-/* The school crest beside the greeting (design option A, 19-Nov-2026): on a white plate so its black lines read in
-   dark mode, lit from behind by the sign-in page's torch glow. On a phone it sits above the greeting, smaller. */
-.mtb-dash-intro { display: flex; align-items: center; gap: var(--space-8); }
-.mtb-dash-crest { position: relative; flex: none; display: grid; place-items: center; }
-.mtb-dash-crest-glow {
-  position: absolute; width: 280px; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(closest-side, rgb(246 198 91 / 0.42), rgb(255 138 60 / 0.16) 50%, transparent 74%);
-}
-.mtb-dash-crest-plate {
-  position: relative; display: grid; place-items: center; padding: 14px 18px; border-radius: 18px; background: #fff;
-  box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
-}
-.mtb-dash-crest-plate .mtb-crest { padding: 0 !important; border-radius: 0 !important; }
-@media (max-width: 639.98px) {
-  .mtb-dash-intro { flex-direction: column; align-items: flex-start; gap: var(--space-5); }
-  .mtb-dash-crest-plate { padding: 10px 12px; border-radius: 14px; }
-  .mtb-dash-crest-plate .mtb-crest { height: 72px !important; }
-  .mtb-dash-crest-glow { width: 160px; }
-}
-.mtb-dash-hello {
-  background: linear-gradient(92deg, var(--ink) 30%, var(--brand-ink));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.mtb-dash-live { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; }
+.mtb-dash-crest .mtb-crest { padding: 0 !important; border-radius: 0 !important; }
+.mtb-dash-greet { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.mtb-dash-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.mtb-dash-live { position: relative; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--success); box-shadow: 0 0 0 3px var(--success-tint); flex: none; }
 .mtb-dash-live::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--success); animation: mtb-pulse-ring 2.2s var(--ease-out) infinite; }
+.mtb-dash-hello { margin: 0; font-size: 30px; line-height: 38px; font-weight: 600; letter-spacing: -0.015em; color: var(--ink); }
+.mtb-dash-lede { margin: 0; max-width: 62ch; font-size: 16px; line-height: 24px; color: var(--ink); }
+.mtb-dash-lede strong { font-weight: 600; }
+.mtb-dash-cta { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
-.mtb-dash-glances { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); position: relative; }
-@media (min-width: 640px) and (max-width: 1099px) {
-  .mtb-dash-glances { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.mtb-dash-glances {
+  flex: 1 1 280px; max-width: 340px; min-width: 0;
+  display: flex; flex-direction: column; justify-content: center; gap: var(--space-1);
+  padding-left: var(--space-6); border-left: 1px solid var(--dash-divider);
 }
+.mtb-dash-glances-title { margin: 0 0 var(--space-1); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-muted); }
+.mtb-dash-glances > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .mtb-dash-glance {
-  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3);
-  border: 1px solid var(--border); border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  display: flex; align-items: center; gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-2)); padding: var(--space-2); border-radius: var(--radius-md);
   color: inherit; text-decoration: none;
-  transition: transform var(--motion-base) var(--ease-out), border-color var(--motion-fast) ease, box-shadow var(--motion-base) ease;
+  transition: background-color var(--motion-fast) ease;
 }
-a.mtb-dash-glance:hover { transform: translateX(3px); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-.mtb-dash-glance-icon { width: 36px; height: 36px; flex: none; display: grid; place-content: center; border-radius: var(--radius-md); background: var(--brand-tint); color: var(--brand-ink); }
-.mtb-dash-glance-value { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.mtb-dash-glance:hover { background: var(--surface-hover); }
+.mtb-dash-glance-icon { width: 34px; height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+.mtb-dash-glance-icon.tone-brand { background: var(--brand-tint); color: var(--brand-ink); }
+.mtb-dash-glance-icon.tone-info { background: var(--info-tint); color: var(--info-ink); }
+.mtb-dash-glance-icon.tone-warning { background: var(--warning-tint); color: var(--warning-ink); }
+.mtb-dash-glance-title { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mtb-dash-glance-sub { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+
+/* Once the glances have wrapped under the greeting they take the full width, behind a rule on top. */
+@container dash-hero (max-width: 763.98px) {
+  .mtb-dash-glances { max-width: none; padding-left: 0; border-left: 0; padding-top: var(--space-5); border-top: 1px solid var(--dash-divider); }
+}
+@container dash-hero (min-width: 520px) and (max-width: 763.98px) {
+  .mtb-dash-glances > ul { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); column-gap: var(--space-4); }
+}
+/* On a phone the crest stands above the greeting, smaller. */
+@container dash-hero (max-width: 519.98px) {
+  .mtb-dash-intro { flex-direction: column; align-items: flex-start; gap: var(--space-4); }
+  .mtb-dash-crest { width: 104px; height: 104px; margin: -8px 0 -4px -8px; }
+  .mtb-dash-crest .mtb-crest { height: 68px !important; }
+  .mtb-dash-hello { font-size: 24px; line-height: 32px; }
+}
 
 /* The meter's fill grows in (used by other screens too). */
 .mtb-meter-animate > span { transform-origin: left center; animation: mtb-grow-x 1000ms var(--ease-out) 450ms both; }
 
-/* ---------- Panels ---------- */
+/* ---------- Layout ---------- */
 /* Change request, 03-Dec-2026: the main column and the "Upcoming events" side panel. On a narrow screen the panel comes
-   right after the two attendance cards; from 1280px it stands beside the whole main column. */
-.mtb-dash-layout { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); grid-template-areas: "att" "side" "rest"; align-items: start; }
+   right after the two attendance cards; from 1280px it stands beside the whole main column, 320px wide as on the board. */
+.mtb-dash-layout { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); grid-template-areas: "att" "side" "rest"; align-items: start; }
 .mtb-dash-area-att { grid-area: att; min-width: 0; }
 .mtb-dash-area-side { grid-area: side; min-width: 0; }
-.mtb-dash-area-rest { grid-area: rest; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+.mtb-dash-area-rest { grid-area: rest; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 @media (min-width: 1280px) {
-  .mtb-dash-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 360px); grid-template-areas: "att side" "rest side"; }
+  .mtb-dash-layout { grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "att side" "rest side"; }
   .mtb-dash-area-side { position: sticky; top: var(--space-4); }
 }
-.mtb-dash-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: stretch; }
+/* Pending approvals and Recent activity side by side, 3 : 2, on a wide screen; one above the other on a narrow one. */
+.mtb-dash-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 @media (min-width: 1024px) {
   .mtb-dash-pair { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 
-/* Today's attendance: two cards, students and staff, each with total, present and absent over one bar of the roll. */
-.mtb-dash-att { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 768px) {
-  .mtb-dash-att { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* ---------- Cards ---------- */
+.mtb-dash-card { display: flex; flex-direction: column; min-width: 0; transition: box-shadow var(--motion-base) ease, border-color var(--motion-fast) ease; }
+.mtb-dash-card:hover { border-color: var(--border-strong); }
+.mtb-dash-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px var(--space-4); padding: var(--space-4) var(--space-5) var(--space-3); }
+.mtb-dash-card-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--ink); }
+.mtb-dash-card-head p { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.mtb-dash-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.mtb-dash-card-body { flex: 1; min-width: 0; padding: 0 var(--space-5) var(--space-5); }
+.mtb-dash-link {
+  display: inline-flex; align-items: center; gap: var(--space-1); height: 28px;
+  font-size: 13px; font-weight: 500; color: var(--brand-ink); text-decoration: none; white-space: nowrap;
+  text-underline-offset: 2px;
 }
+.mtb-dash-link:hover { text-decoration: underline; }
+.mtb-dash-link > svg { transition: translate var(--motion-fast) ease; }
+.mtb-dash-link:hover > svg { translate: 2px 0; }
+
+/* ---------- Today's attendance: students and staff ---------- */
+/* Two cards side by side while each has 300px (the board says 330px; 300px keeps them side by side beside the events
+   panel on a 1280px screen, where the tiles still fit); one above the other below that. */
+.mtb-dash-att { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 /* The link stays at the top right and the line under the title wraps, whatever the card's width. */
 :is(.mtb-dash-att, .mtb-dash-area-side) .mtb-dash-card-head { flex-wrap: nowrap; }
 :is(.mtb-dash-att, .mtb-dash-area-side) .mtb-dash-card-head > :first-child { flex: 1 1 0; }
 :is(.mtb-dash-att, .mtb-dash-area-side) .mtb-dash-card-head > :last-child:not(:first-child) { flex: none; white-space: nowrap; }
-/* Three figures side by side. Labels are never cut ("Total students" takes two lines in a narrow card) and the figure
-   shrinks with the card, so a five-digit roll still fits. */
-.mtb-dash-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; container-type: inline-size; }
-.mtb-dash-count { min-width: 0; display: grid; align-content: space-between; gap: 6px; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sunken); }
-.mtb-dash-count dt { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); overflow-wrap: anywhere; }
-.mtb-dash-count dd { margin: 0; font-size: clamp(20px, 7.4cqw, 30px); line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Three figure tiles: total on the page grey, present on a pale green, absent on a pale red. Labels are never cut
+   (a long one takes two lines in a narrow card) and the figure shrinks with the card, so a five-digit roll still fits. */
+.mtb-dash-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; container-type: inline-size; }
+.mtb-dash-count { min-width: 0; display: grid; align-content: space-between; gap: 2px; padding: 10px var(--space-3); border-radius: 8px; background: var(--surface); }
+.mtb-dash-count dt { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-muted); overflow-wrap: anywhere; }
+.mtb-dash-count dd { margin: 0; font-size: clamp(18px, 7cqw, 24px); line-height: 30px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* In a narrow card every label keeps room for two lines, so the three figures stand on one line. */
 @container (max-width: 379.98px) {
   .mtb-dash-count dt { min-height: 32px; }
 }
-.mtb-dash-count.tone-success { border-color: transparent; background: var(--success-tint); }
+.mtb-dash-count.tone-success { background: color-mix(in srgb, var(--success-tint) 50%, var(--surface-raised)); }
 .mtb-dash-count.tone-success :is(dt, dd) { color: var(--success-ink); }
-.mtb-dash-count.tone-danger { border-color: transparent; background: var(--danger-tint); }
+.mtb-dash-count.tone-danger { background: color-mix(in srgb, var(--danger-tint) 50%, var(--surface-raised)); }
 .mtb-dash-count.tone-danger :is(dt, dd) { color: var(--danger-ink); }
-.mtb-dash-split { display: flex; gap: 2px; height: 10px; margin-top: var(--space-4); overflow: hidden; border-radius: var(--radius-full); background: var(--chart-track); }
+/* The whole roll as one bar, coloured by present, absent, on leave and not marked yet, with its key underneath. */
+.mtb-dash-split { display: flex; gap: 2px; height: 10px; margin-top: 14px; overflow: hidden; border-radius: var(--radius-full); background: var(--chart-track); }
 .mtb-dash-split > span { flex: 1 1 0; min-width: 3px; transform-origin: left center; animation: mtb-grow-x 900ms var(--ease-out) 300ms both; }
-.mtb-dash-split > .tone-success { background: var(--success); }
-.mtb-dash-split > .tone-danger { background: var(--danger); }
-.mtb-dash-split > .tone-warning { background: var(--warning); }
-.mtb-dash-split > .tone-neutral { background: var(--border-strong); }
-.mtb-dash-split-foot { margin: var(--space-2) 0 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.mtb-dash-split > .tone-success, .mtb-dash-dot.tone-success { background: var(--success); }
+.mtb-dash-split > .tone-danger, .mtb-dash-dot.tone-danger { background: var(--danger); }
+.mtb-dash-split > .tone-warning, .mtb-dash-dot.tone-warning { background: var(--warning); }
+/* "Not marked yet": a light grey, paler than the reference lines, so the marked shares lead. */
+.mtb-dash-split > .tone-neutral, .mtb-dash-dot.tone-neutral { background: color-mix(in srgb, var(--border-strong) 35%, var(--border)); }
+.mtb-dash-key { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) 14px; font-size: 12px; line-height: 16px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.mtb-dash-key > li { display: inline-flex; align-items: center; }
+.mtb-dash-dot { width: 8px; height: 8px; margin-right: 6px; flex: none; border-radius: var(--radius-full); }
+.mtb-dash-split-foot { margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--dash-divider); font-size: 13px; line-height: 18px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 
-.mtb-dash-card { display: flex; flex-direction: column; min-width: 0; transition: box-shadow var(--motion-base) ease, border-color var(--motion-fast) ease; }
-.mtb-dash-card:hover { border-color: var(--border-strong); }
-.mtb-dash-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-5) var(--space-5) 0; }
-.mtb-dash-card-head h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--ink); }
-.mtb-dash-card-head p { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
-.mtb-dash-card-body { flex: 1; min-width: 0; padding: var(--space-5); }
+/* ---------- Attendance by class: one bar per class, left or right of the campus figure ---------- */
+.mtb-dash-bars { container: dash-bars / inline-size; --bars-cols: min(var(--bars-label, 84px), 40%) minmax(0, 1fr) minmax(56px, max-content); }
+.mtb-dash-bars-rows { display: grid; max-height: 432px; overflow-y: auto; overscroll-behavior: contain; }
+.mtb-dash-bars-row, .mtb-dash-bars-axis { display: grid; grid-template-columns: var(--bars-cols); column-gap: var(--space-3); align-items: center; font-size: 13px; }
+.mtb-dash-bars-row { border-radius: var(--radius-sm); transition: background-color var(--motion-fast) ease; }
+.mtb-dash-bars-row.is-active { background: var(--surface-hover); }
+.mtb-dash-bars-name { padding: 5px 0 5px var(--space-1); line-height: 18px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The track carries the reference as a 1px line down its middle. */
+.mtb-dash-bars-track { position: relative; height: 22px; background: linear-gradient(var(--border-strong), var(--border-strong)) 50% 0 / 1px 100% no-repeat; }
+.mtb-dash-bars-bar { position: absolute; top: 4px; height: 14px; min-width: 2px; border-radius: 3px; animation: mtb-grow-x 700ms var(--ease-out) both; }
+.mtb-dash-bars-bar.is-above { transform-origin: left center; background: color-mix(in srgb, var(--success) 82%, var(--surface-raised)); }
+.mtb-dash-bars-bar.is-below { transform-origin: right center; background: color-mix(in srgb, var(--danger) 82%, var(--surface-raised)); }
+.mtb-dash-bars-pct { padding-right: var(--space-1); text-align: right; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mtb-dash-bars-pct.is-below { color: var(--danger-ink); }
+/* The axis keeps the rows' font size so its columns line up with theirs (the label column is measured in ch). */
+.mtb-dash-bars-axis { margin-top: 6px; }
+.mtb-dash-bars-ticks { display: flex; justify-content: space-between; gap: var(--space-2); font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
+.mtb-dash-bars-ref { font-weight: 500; color: var(--ink); }
+/* On a phone the track is too short for the scale either side: only the reference stays, under the middle line. */
+@container dash-bars (max-width: 479.98px) {
+  .mtb-dash-bars-side { display: none; }
+  .mtb-dash-bars-ticks { justify-content: center; }
+}
+.mtb-dash-bars-tip { right: 0; }
+
+/* ---------- Pending approvals ---------- */
+/* Rows run edge to edge with a rule between them, under a rule at the top of the list. */
 .mtb-dash-approvals > .mtb-card { height: 100%; }
+.mtb-dash-approvals-list {
+  list-style: none; padding: 0; margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+  max-height: 360px; overflow-y: auto; border-top: 1px solid var(--dash-divider);
+}
+.mtb-dash-approvals-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--dash-divider); }
+.mtb-dash-approvals-list > li:last-child { border-bottom: 0; }
+.mtb-dash-approvals-what { flex: 1 1 220px; min-width: 0; display: grid; text-align: left; }
 
-/* Activity feed: a timeline with a tinted icon per kind of event. */
-.mtb-dash-feed { list-style: none; margin: 0; padding: 0; display: grid; }
-.mtb-dash-feed > li { position: relative; }
-.mtb-dash-feed:not(.mtb-dash-feed-wide) > li:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 46px; bottom: -6px; width: 2px; border-radius: 1px; background: var(--border); }
+/* ---------- Recent activity ---------- */
+/* A plain feed: a grey disc with the icon for the kind, what happened, its detail, and when. */
+.mtb-dash-feed { list-style: none; margin: 0 0 calc(-1 * var(--space-1)); padding: 0; display: grid; }
+.mtb-dash-feed > li { border-top: 1px solid var(--dash-rule); }
 @media (min-width: 1024px) {
   .mtb-dash-feed-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); }
 }
-.mtb-dash-feed-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); margin: 0 -10px; padding: 10px; border-radius: var(--radius-md); color: inherit; text-decoration: none; transition: background var(--motion-fast) ease; }
+.mtb-dash-feed-row { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: start; gap: 10px; margin: 0 calc(-1 * var(--space-2)); padding: 9px var(--space-2); border-radius: var(--radius-md); color: inherit; text-decoration: none; transition: background-color var(--motion-fast) ease; }
 .mtb-dash-feed-link:hover { background: var(--surface-hover); }
-.mtb-dash-feed-icon { position: relative; z-index: 1; width: 32px; height: 32px; display: grid; place-content: center; border-radius: var(--radius-full); box-shadow: 0 0 0 3px var(--surface-raised); }
-.mtb-dash-feed-icon.tone-brand { background: var(--brand-tint); color: var(--brand-ink); }
-.mtb-dash-feed-icon.tone-info { background: var(--info-tint); color: var(--info-ink); }
-.mtb-dash-feed-icon.tone-warning { background: var(--warning-tint); color: var(--warning-ink); }
-.mtb-dash-feed-icon.tone-danger { background: var(--danger-tint); color: var(--danger-ink); }
-.mtb-dash-feed-icon.tone-neutral { background: var(--neutral-tint); color: var(--neutral-ink); }
+.mtb-dash-feed-icon { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-full); background: var(--surface-sunken); color: var(--neutral-ink); }
+.mtb-dash-feed-text { font-size: 13px; line-height: 18px; color: var(--ink); }
+.mtb-dash-feed-sub { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 
-/* Upcoming events: a date tile in the calendar's colour for the kind, what happens, and how far away it is. */
-.mtb-dash-upcoming { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-.mtb-dash-upcoming-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
-.mtb-dash-date { width: 48px; height: 52px; display: grid; place-content: center; justify-items: center; border-radius: var(--radius-md); background: var(--neutral-tint); color: var(--neutral-ink); line-height: 1; }
-.mtb-dash-date-d { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.mtb-dash-date-m { margin-top: 3px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+/* ---------- Upcoming events ---------- */
+/* A date chip in the calendar's colour for the kind, what happens on one line, and how far away it is. */
+.mtb-dash-upcoming { list-style: none; margin: 0 0 calc(-1 * var(--space-2)); padding: 0; display: grid; }
+.mtb-dash-upcoming-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 10px 0; border-top: 1px solid var(--dash-rule); }
+.mtb-dash-date { width: 44px; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 8px; background: var(--neutral-tint); color: var(--neutral-ink); line-height: 1; }
+.mtb-dash-date-d { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mtb-dash-date-m { margin-top: 3px; font-size: 11px; font-weight: 500; text-transform: uppercase; }
 .mtb-dash-date.tone-warning { background: var(--warning-tint); color: var(--warning-ink); }
 .mtb-dash-date.tone-danger { background: var(--danger-tint); color: var(--danger-ink); }
 .mtb-dash-date.tone-info { background: var(--info-tint); color: var(--info-ink); }
 .mtb-dash-date.tone-brand { background: var(--brand-tint); color: var(--brand-ink); }
-.mtb-dash-when { padding: 2px 8px; border-radius: var(--radius-full); background: var(--surface-sunken); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; }
-.mtb-dash-when.is-now { background: var(--success-tint); color: var(--success-ink); }
+.mtb-dash-upcoming-title { font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtb-dash-upcoming-line { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.mtb-dash-when { font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; color: var(--ink-muted); }
+.mtb-dash-when.is-now { color: var(--success-ink); }

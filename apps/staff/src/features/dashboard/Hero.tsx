@@ -1,28 +1,41 @@
 import { admissionsQueries, type DashboardSummary } from "@mtb/api";
 import { formatCount, formatLongDate, formatSession } from "@mtb/domain";
-import { buttonClassName, Crest, Icon, Skeleton, type IconName } from "@mtb/ui";
+import { buttonClassName, Crest, cx, Icon, Skeleton, type IconName } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { campusLabel } from "../../app/shell/campus";
 import { useCan, useCtx, useSessionUser } from "../../app/session";
 import { firstName, greeting, percentOrDash, stagger } from "./format";
 
-function Glance({ icon, value, label, i, to }: { icon: IconName; value: string; label: string; i: number; to?: string }) {
+type GlanceTone = "brand" | "info" | "warning";
+
+interface GlanceItem {
+  key: string;
+  icon: IconName;
+  tone: GlanceTone;
+  title: string;
+  sub: string;
+  /** Where the row leads; a plain row when the user cannot open that screen. */
+  link?: { to: string; hash?: string };
+}
+
+/** One row of "At a glance": a tinted icon, the figure in bold and a line under it. */
+function Glance({ g, i }: { g: GlanceItem; i: number }) {
   const body = (
     <>
-      <span className="mtb-dash-glance-icon">
-        <Icon name={icon} size={18} />
+      <span className={cx("mtb-dash-glance-icon", `tone-${g.tone}`)} aria-hidden="true">
+        <Icon name={g.icon} size={18} />
       </span>
       <span className="grid min-w-0">
-        <span className="mtb-dash-glance-value">{value}</span>
-        <span className="truncate text-small text-ink-muted">{label}</span>
+        <span className="mtb-dash-glance-title">{g.title}</span>
+        <span className="mtb-dash-glance-sub">{g.sub}</span>
       </span>
     </>
   );
   return (
     <li className="mtb-rise" style={stagger(i + 2)}>
-      {to ? (
-        <Link to={to} className="mtb-dash-glance">
+      {g.link ? (
+        <Link to={g.link.to} {...(g.link.hash ? { hash: g.link.hash } : {})} className="mtb-dash-glance">
           {body}
         </Link>
       ) : (
@@ -33,10 +46,10 @@ function Glance({ icon, value, label, i, to }: { icon: IconName; value: string; 
 }
 
 /**
- * The school crest beside the greeting, today's attendance in one sentence, Collect fee, and the small figures.
- * No fee figures and no staff line since the change request of 03-Dec-2026: staff attendance is a card of its own.
- * The crest took the place of the "Find a student" button (user's choice, 19-Nov-2026: design option A); search stays
- * in the top bar and on Ctrl+K.
+ * The school crest in its round halo beside the greeting, today's attendance in one sentence, Collect fee, and the
+ * "At a glance" column (admissions, SMS, approvals: each only where the user holds the right). No fee figures and no
+ * staff line since the change request of 03-Dec-2026: staff attendance is a card of its own. The crest took the place
+ * of the "Find a student" button (user's choice, 19-Nov-2026: design option A); search stays in the top bar and on Ctrl+K.
  */
 export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approvals: number | undefined }) {
   const user = useSessionUser();
@@ -50,85 +63,106 @@ export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approv
   const percent = s?.attendance.percent ?? null;
   const delta = s?.attendance.deltaPts ?? null;
 
+  const glances: GlanceItem[] = [];
+  if (s) {
+    if (canAdmissions && admissions.data) {
+      glances.push({
+        key: "admissions",
+        icon: "admissions",
+        tone: "brand",
+        title: `${formatCount(admissions.data.counts.ADMITTED)} admitted through Admissions`,
+        sub: `+${formatCount(admissions.data.admittedThisWeek)} this week`,
+        link: { to: "/admissions" },
+      });
+    }
+    if (s.sms) {
+      glances.push({
+        key: "sms",
+        icon: "sms",
+        tone: "info",
+        title: `${formatCount(s.sms.delivered)} SMS delivered`,
+        sub: `${formatCount(s.sms.failed)} failed · ${formatCount(s.sms.queued)} queued`,
+        ...(canSms ? { link: { to: "/sms" } } : {}),
+      });
+    }
+    if (canApprove && approvals !== undefined) {
+      // The queue is on this page ("Pending approvals"): the row scrolls to it.
+      glances.push({ key: "approvals", icon: "checkCircle", tone: "warning", title: `${formatCount(approvals)} approvals waiting`, sub: "Attendance and receipts", link: { to: "/dashboard", hash: "approvals" } });
+    }
+  }
+  // The column only stands when it has something to say (or while the figures load).
+  const showGlances = !s || glances.length > 0;
+
   return (
     <section className="mtb-dash-hero mtb-rise" aria-labelledby="dash-greeting">
-      <div className="mtb-dash-hero-art" aria-hidden="true">
-        <span className="mtb-dash-orb mtb-dash-orb-a" />
-        <span className="mtb-dash-orb mtb-dash-orb-b" />
-      </div>
-      <div className="mtb-dash-intro relative min-w-0">
-      <div className="mtb-dash-crest" aria-hidden="true">
-        <span className="mtb-dash-crest-glow" />
-        <span className="mtb-dash-crest-plate">
-          <Crest size={112} />
-        </span>
-      </div>
-      <div className="grid min-w-0 content-start gap-3">
-        <p className="m-0 flex flex-wrap items-center gap-x-2 text-small font-medium text-ink-muted">
-          <span className="mtb-dash-live" aria-hidden="true" />
-          <span>Dashboard</span>
-          <span aria-hidden="true">·</span>
-          {s && (
-            <>
-              <span>{formatLongDate(s.today)}</span>
-              <span aria-hidden="true">·</span>
-            </>
-          )}
-          <span>
-            {campusLabel(ctx.campus)} · Session {formatSession(ctx.session)}
-          </span>
-        </p>
-        <h1 id="dash-greeting" className="m-0 text-display mtb-dash-hello">
-          {greeting()}, {user ? firstName(user.name) : ""}
-        </h1>
-        <p className="m-0 max-w-[62ch] text-body text-ink-muted">
-          {s ? (
-            <>
-              {s.attendance.dayOff ? (
+      <div className="mtb-dash-intro">
+        <div className="mtb-dash-crest" aria-hidden="true">
+          <Crest size={88} />
+        </div>
+        <div className="mtb-dash-greet">
+          <p className="mtb-dash-meta">
+            <span className="mtb-dash-live" aria-hidden="true" />
+            <span>Dashboard</span>
+            <span aria-hidden="true">·</span>
+            {s && (
+              <>
+                <span>{formatLongDate(s.today)}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <span>{campusLabel(ctx.campus)}</span>
+            <span aria-hidden="true">·</span>
+            <span>Session {formatSession(ctx.session)}</span>
+          </p>
+          <h1 id="dash-greeting" className="mtb-dash-hello">
+            {greeting()}, {user ? firstName(user.name) : ""}
+          </h1>
+          <p className="mtb-dash-lede">
+            {s ? (
+              s.attendance.dayOff ? (
                 `No school today: ${s.attendance.dayOff}.`
               ) : percent === null ? (
                 "No attendance marked yet today."
               ) : (
                 <>
-                  Attendance is <strong className="font-semibold text-ink">{percentOrDash(percent)}</strong>
+                  Attendance is <strong>{percentOrDash(percent)}</strong>
                   {delta === null ? "." : delta === 0 ? ", the same as yesterday." : `, ${delta > 0 ? "up" : "down"} ${Math.abs(delta)} points on yesterday.`}
                 </>
-              )}
-            </>
-          ) : (
-            <Skeleton width="80%" />
+              )
+            ) : (
+              <Skeleton width="80%" />
+            )}
+          </p>
+          {canCollect && ctx.campus !== "ALL" && (
+            <div className="mtb-dash-cta">
+              <Link to="/fees/counter" className={buttonClassName({ variant: "primary" })}>
+                <Icon name="fees" size={16} />
+                Collect fee
+              </Link>
+            </div>
           )}
-        </p>
-        {canCollect && ctx.campus !== "ALL" && (
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <Link to="/fees/counter" className={buttonClassName({ variant: "primary" })}>
-              <Icon name="fees" size={18} />
-              Collect fee
-            </Link>
-          </div>
-        )}
+        </div>
       </div>
-      </div>
-      <ul className="mtb-dash-glances" aria-label="At a glance">
-        {s ? (
-          <>
-            {canAdmissions && admissions.data && (
-              <Glance i={0} icon="admissions" value={`${formatCount(admissions.data.counts.ADMITTED)} admitted through Admissions`} label={`+${formatCount(admissions.data.admittedThisWeek)} this week`} to="/admissions" />
-            )}
-            {s.sms && (
-              <Glance i={2} icon="sms" value={`${formatCount(s.sms.delivered)} SMS delivered`} label={`${formatCount(s.sms.failed)} failed · ${formatCount(s.sms.queued)} queued`} {...(canSms ? { to: "/sms" } : {})} />
-            )}
-            {canApprove && approvals !== undefined && <Glance i={3} icon="inbox" value={`${formatCount(approvals)} approvals waiting`} label="Attendance and receipts" />}
-          </>
-        ) : (
-          [0, 1, 2].map((i) => (
-            <li key={i} className="mtb-dash-glance">
-              <Skeleton width={36} height={36} />
-              <Skeleton width={140} />
-            </li>
-          ))
-        )}
-      </ul>
+      {showGlances && (
+        <div className="mtb-dash-glances">
+          <h2 id="dash-glance-title" className="mtb-dash-glances-title">
+            At a glance
+          </h2>
+          <ul aria-labelledby="dash-glance-title" aria-busy={!s || undefined}>
+            {s
+              ? glances.map((g, i) => <Glance key={g.key} g={g} i={i} />)
+              : [0, 1, 2].map((i) => (
+                  <li key={i} className="mtb-dash-glance">
+                    <Skeleton width={34} height={34} />
+                    <span className="grid flex-1 gap-1">
+                      <Skeleton width="70%" />
+                      <Skeleton width="45%" />
+                    </span>
+                  </li>
+                ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

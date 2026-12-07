@@ -50,7 +50,16 @@ function ClashList({ idx, onOpen }: { idx: BoardIndex; onOpen: (c: TimetableClas
   const block = idx.clashes.filter((c) => c.severity === "BLOCK");
   const warn = idx.clashes.filter((c) => c.severity === "WARN" && c.kind !== "NO_TEACHER");
   if (block.length === 0 && warn.length === 0) {
-    return <EmptyState icon="checkCircle" title="No clashes" description="No teacher or room is booked twice, and nobody is over their maximum." />;
+    // board: a green tick in a tinted circle, the heading and one line, centred
+    return (
+      <div className="tt-allclear">
+        <span className="tt-allclear-icon" aria-hidden="true">
+          <Icon name="check" size={22} />
+        </span>
+        <b>No clashes</b>
+        <p className="text-small text-ink-muted">No teacher or room is booked twice, and nobody is over their maximum.</p>
+      </div>
+    );
   }
   const groups = [...new Set(warn.map((c) => c.kind))];
   return (
@@ -192,8 +201,9 @@ function WeekSheet({ board, idx, sections, periods }: { board: TimetableBoard; i
             <th className="tt-sticky" scope="col">
               Section
             </th>
+            {/* the cells are lines of text, left-aligned: their period heading sits over the start of the text */}
             {Array.from({ length: periods }, (_, k) => (
-              <th key={k} scope="col">
+              <th key={k} scope="col" className="tt-l">
                 {k + 1}
               </th>
             ))}
@@ -209,7 +219,7 @@ function WeekSheet({ board, idx, sections, periods }: { board: TimetableBoard; i
                   <span className="block text-small font-normal text-ink-muted">{teacherShort(idx.teacher(s.classTeacherId)?.name ?? "No class teacher")}</span>
                 </th>
                 {cells.map((c, k) => (
-                  <td key={k} className={c ? "tt-wrap" : "none"}>
+                  <td key={k} className={c ? "tt-wrap" : "none tt-l"}>
                     {c ? c.split("\n").map((line, j) => <span key={j}>{line}</span>) : "·"}
                   </td>
                 ))}
@@ -290,41 +300,48 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
       meta={board ? <span className="text-small text-ink-muted">Last changed by {board.updatedBy}, {formatDateTime(board.updatedAt)}</span> : undefined}
       actions={
         board && (
-          <div className="flex flex-wrap gap-2">
-            <Segmented
-              aria-label="View"
-              value={view}
-              onChange={(v) => setSearch({ ...search, view: v as "class" | "day" | "week" })}
-              options={[
-                { value: "class", label: "One class" },
-                { value: "day", label: "All classes, one day" },
-                { value: "week", label: "One class, whole week" },
-              ]}
-            />
+          <div className="flex flex-wrap items-center gap-2">
             <Button icon="printer" onClick={() => print(false)}>
               Print
             </Button>
+            <Button onClick={() => print(true)}>Print all classes</Button>
             {canEdit && view === "class" && section && (
-              <Button
-                icon="trash"
-                variant="danger-quiet"
-                onClick={() => {
-                  clear.reset();
-                  setClearDay("");
-                  setClearing(true);
-                }}
-              >
-                Clear lessons…
-              </Button>
+              <>
+                {/* the destructive action last, set apart from printing */}
+                <span className="tt-actions-sep" aria-hidden="true" />
+                <Button
+                  icon="trash"
+                  variant="danger-quiet"
+                  className="tt-btn-flat"
+                  onClick={() => {
+                    clear.reset();
+                    setClearDay("");
+                    setClearing(true);
+                  }}
+                >
+                  Clear lessons…
+                </Button>
+              </>
             )}
-            <Button icon="printer" variant="quiet" onClick={() => print(true)}>
-              Print all classes
-            </Button>
           </div>
         )
       }
     >
       <RequireSingleCampus action="class timetables">
+        {/* the view switch on its own row under the sub-navigation, so the header's buttons stay on one line */}
+        {board && (
+          <Segmented
+            className="justify-self-start"
+            aria-label="View"
+            value={view}
+            onChange={(v) => setSearch({ ...search, view: v as "class" | "day" | "week" })}
+            options={[
+              { value: "class", label: "One class" },
+              { value: "day", label: "All classes, one day" },
+              { value: "week", label: "One class, whole week" },
+            ]}
+          />
+        )}
         {q.isError && <QueryError what="The timetable" error={q.error} onRetry={() => void q.refetch()} />}
         {!board || !idx ? (
           <div className="tt-split">

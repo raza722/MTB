@@ -1,9 +1,9 @@
 import { admissionsApi, admissionsMatchLabel, admissionsQueries, ApiError, newIdempotencyKey, type AdmissionsApplicant, type AdmissionsApplicationInput, photoUrl } from "@mtb/api";
 import { formatCnic, formatDate, formatRs, isValidCnic, normalizeMobile } from "@mtb/domain";
-import { Avatar, Banner, Button, buttonClassName, CnicInput, DatePicker, EmptyState, Icon, Input, KeyValue, Modal, Panel, Radio, Select, Skeleton, StatusBadge, Stepper, Switch, Textarea, useToast } from "@mtb/ui";
+import { Avatar, Banner, Button, buttonClassName, CnicInput, cx, DatePicker, EmptyState, Icon, Input, KeyValue, Modal, Panel, Radio, Select, Skeleton, StatusBadge, Stepper, Switch, Textarea, Urdu, useToast } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
 import { Page, PageHeader, RequireSingleCampus } from "../../app/shell/page";
@@ -15,6 +15,7 @@ import { ChildExtrasFields, childExtrasSchema, EMPTY_EXTRAS, extrasBody, FamilyE
 import { EMPTY_PREV, prevBody, prevErrors, prevLine, PreviousResultsFields, type PrevRow } from "./PreviousResults";
 import { AdmissionsSubNav, feeOrDash, sittingWhen, sittingWhenWhere, today } from "./shared";
 import { ApplicationForm, BlankApplicationForm, TestSlip, TestSlipSheet } from "./slips";
+import "./new-application.css";
 
 const CHILD_FIELDS = ["name", "dob", "classApplied", "bForm", "birthCertificateNo", "religion", "disability", "identificationMark"];
 const FAMILY_FIELDS = ["father", "fatherCnic", "mobile", "address", "email", "homePhone", "city", "tempAddress", "emergencyName", "emergencyMobile1", "emergencyMobile2"];
@@ -53,6 +54,30 @@ function ageOn(dob: string, session: number): string {
   let years = session - y;
   if (m > 4 || (m === 4 && d > 1)) years -= 1;
   return `${years} ${years === 1 ? "year" : "years"} on 01-Apr-${session}`;
+}
+
+/** Figures that line up digit under digit (dates, CNIC, mobiles, amounts) in the review list. */
+const num = (text: string) => <span className="tabular-nums">{text}</span>;
+
+/**
+ * A panel as on the New application boards (new-application.css): title and one line on the left and the controls
+ * (the steps) on the right of a head with a divider under it, the body, and an optional footer bar with a line above
+ * it for Back / Continue. The card itself is the design system's (.mtb-card), with the same entrance as a Panel.
+ */
+function BoardPanel({ id, title, description, actions, footer, side, list, rise, children }: { id: string; title: ReactNode; description?: ReactNode; actions?: ReactNode; footer?: ReactNode; /** The narrower side panel ("Checks as you type"). */ side?: boolean; /** A key/value list edge to edge, less padding above and below. */ list?: boolean; rise: number; children: ReactNode }) {
+  return (
+    <section className={cx("mtb-card mtb-rise adm-na-panel", side && "adm-na-side")} style={{ "--i": rise } as CSSProperties} aria-labelledby={`${id}-title`}>
+      <header className="adm-na-head">
+        <div className="min-w-0">
+          <h2 id={`${id}-title`}>{title}</h2>
+          {description && <p>{description}</p>}
+        </div>
+        {actions}
+      </header>
+      <div className={cx("adm-na-body", list && "is-list")}>{children}</div>
+      {footer && <div className="adm-na-foot">{footer}</div>}
+    </section>
+  );
 }
 
 /**
@@ -202,6 +227,56 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
   const family = check.data?.family;
   const matches = (check.data?.matches ?? []).filter((m) => m.strength >= 60);
 
+  /** The Review step, a row each as on the Review board: figures in tabular digits, the Urdu name in Nastaliq. */
+  const reviewItems = (): Array<[string, ReactNode]> => {
+    const items: Array<[string, ReactNode]> = [
+      [
+        "Child",
+        <>
+          {form.name}
+          {form.nameUr ? (
+            <>
+              {" · "}
+              <Urdu size="small">{form.nameUr}</Urdu>
+            </>
+          ) : null}
+          {` (${form.gender === "F" ? "girl" : "boy"})`}
+        </>,
+      ],
+      ["Date of birth", form.dob ? num(`${formatDate(form.dob)} · ${ageOn(form.dob, ctx.session)}`) : "—"],
+      ["Class", `${form.classApplied}${form.stream ? ` · ${form.stream}` : streams.length ? " · group to be chosen" : ""}`],
+    ];
+    if (form.previousSchool || previous.length)
+      // One line each for the school and every result, so a long history reads down rather than run on (07-Dec-2026).
+      items.push([
+        "Previous academic details",
+        <>
+          {form.previousSchool ? <div>From {form.previousSchool}</div> : null}
+          {previous.length > 0 && (
+            <ul className={cx("m-0 grid list-none gap-0.5 p-0", form.previousSchool && "mt-1")}>
+              {previous.map((r, i) => (
+                <li key={i} className="tabular-nums">
+                  {prevLine(r)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>,
+      ]);
+    if (extras.religion || extras.disability || extras.identificationMark || extras.birthCertificateNo)
+      items.push(["More about the child", [extras.religion, extras.birthCertificateNo && `birth certificate ${extras.birthCertificateNo}`, extras.disability && `disability: ${extras.disability}`, extras.identificationMark && `mark: ${extras.identificationMark}`].filter(Boolean).join(" · ")]);
+    items.push(["Father", num(`${form.father} · ${formatCnic(form.fatherCnic)}${extras.fatherOccupation ? ` · ${extras.fatherOccupation}` : ""}${extras.fatherQualification ? ` · ${extras.fatherQualification}` : ""}`)]);
+    if (form.mother || extras.motherOccupation || extras.motherQualification) items.push(["Mother", [form.mother, extras.motherOccupation, extras.motherQualification].filter(Boolean).join(" · ")]);
+    items.push(["Mobile", num(`${form.mobile}${extras.homePhone ? ` · home ${extras.homePhone}` : ""}${extras.email ? ` · ${extras.email}` : ""}`)]);
+    items.push(["Address", `${form.address}${extras.city ? `, ${extras.city}` : ""}${extras.tempAddress ? ` · for now: ${extras.tempAddress}` : ""}`]);
+    if (extras.emergencyName) items.push(["Emergency contact", num(`${extras.emergencyName} · ${extras.emergencyMobile1}${extras.emergencyMobile2 ? ` / ${extras.emergencyMobile2}` : ""}`)]);
+    if (extras.admissionReference) items.push(["Admission reference", extras.admissionReference]);
+    items.push(["Entrance test", num(rule?.testRequired ? (chosenTest ? sittingWhen(chosenTest) : "Book later") : "None (interview)")]);
+    if (rule?.testRequired && rule.candidateFee > 0) items.push(["Candidate fee", num(form.feePaidNow ? `${formatRs(rule.candidateFee)} paid now` : `${formatRs(rule.candidateFee)} due`)]);
+    if (family) items.push(["Family", `Joins ${family.fatherName}'s family (${family.children.length} at MTB)`]);
+    return items;
+  };
+
   return (
     <Page>
       <PageHeader
@@ -252,46 +327,84 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
             </div>
           </Panel>
         ) : (
-          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <Panel id="app-form" rise={0} title={STEPS[step]!} description={`Step ${step + 1} of ${STEPS.length}`} actions={<Stepper steps={STEPS} current={step} label="Application steps" />}>
+          // The form and the checks side by side, 16px apart, as on the boards (the checks under the form below 1280px).
+          <div className="adm-na grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <BoardPanel
+              id="app-form"
+              rise={0}
+              title={STEPS[step]!}
+              description={`Step ${step + 1} of ${STEPS.length}`}
+              actions={
+                <div className="adm-na-steps">
+                  <Stepper steps={STEPS} current={step} label="Application steps" />
+                </div>
+              }
+              list={step === 3}
+              footer={
+                <>
+                  <Button disabled={step === 0} icon="arrowLeft" onClick={() => setStep((s) => Math.max(0, s - 1))}>
+                    Back
+                  </Button>
+                  {step < STEPS.length - 1 ? (
+                    <Button variant="primary" iconRight="arrowRight" disabled={!setup.data} onClick={next}>
+                      Continue
+                    </Button>
+                  ) : (
+                    <Button variant="primary" icon="check" loading={apply.isPending} loadingLabel="Saving…" onClick={() => apply.mutate()}>
+                      Save application
+                    </Button>
+                  )}
+                </>
+              }
+            >
               <div className="grid gap-5">
+                {/* Two columns, 18px between rows and 16px between columns, each field lined up at the top. */}
                 {step === 0 && (
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid items-start gap-x-4 gap-y-4.5 sm:grid-cols-2">
                     <Input label="Child's full name" required value={form.name} error={err("name")} onChange={(e) => set({ name: e.target.value })} />
                     <Input label="Name in Urdu" urdu value={form.nameUr ?? ""} onChange={(e) => set({ nameUr: e.target.value })} />
-                    <fieldset className="m-0 flex items-center gap-4 border-0 p-0">
-                      <legend className="mtb-label mb-1">Gender</legend>
-                      <Radio name="app-gender" label="Girl" checked={form.gender === "F"} onChange={() => set({ gender: "F" })} />
-                      <Radio name="app-gender" label="Boy" checked={form.gender === "M"} onChange={() => set({ gender: "M" })} />
+                    {/* The label's gap (6px) and a row of a box's height (40px), so the two choices sit level with the box beside them. */}
+                    <fieldset className="m-0 min-w-0 border-0 p-0">
+                      <legend className="mtb-label mb-1.5">Gender</legend>
+                      <div className="flex h-10 items-center gap-5">
+                        <Radio name="app-gender" label="Girl" checked={form.gender === "F"} onChange={() => set({ gender: "F" })} />
+                        <Radio name="app-gender" label="Boy" checked={form.gender === "M"} onChange={() => set({ gender: "M" })} />
+                      </div>
                     </fieldset>
                     <DatePicker label="Date of birth" required value={form.dob || null} maxDate={today()} onValueChange={(v) => set({ dob: v ?? "" })} error={err("dob")} help={ageOn(form.dob, ctx.session) || "As on the B-form or birth certificate."} />
                     <CnicInput label="B-form number" value={form.bForm ?? ""} onValueChange={(v) => set({ bForm: v })} error={err("bForm")} help="Optional. 13 digits, from NADRA." />
                     <Select label="Class applied for" required value={form.classApplied} error={err("classApplied")} onChange={(e) => set({ classApplied: e.target.value, testId: undefined, stream: undefined })} options={[{ value: "", label: "Choose…" }, ...classes.map((c) => ({ value: c.classApplied, label: `${c.classApplied}${c.testRequired ? " · entrance test" : " · interview"}` }))]} />
                     <ChildExtrasFields value={extras} onChange={setX} errors={{ birthCertificateNo: err("birthCertificateNo") }} />
-                    <section className="grid gap-3 border-t border-border pt-4 sm:col-span-2" aria-labelledby="app-previous">
-                      <div className="grid gap-0.5">
-                        <h3 id="app-previous" className="m-0 text-title-3 text-ink">
-                          Previous academic details
-                        </h3>
-                        <p className="m-0 text-small text-ink-muted">
+                    {/* A sub-section under a divider (new-application.css, .adm-na-section): heading, what goes in it, the school, the results. */}
+                    <section className="adm-na-section grid gap-4 sm:col-span-2" aria-labelledby="app-previous" aria-describedby="app-previous-note">
+                      <div>
+                        <h3 id="app-previous">Previous academic details</h3>
+                        <p id="app-previous-note" className="m-0 mt-1 max-w-[86ch] text-small text-ink-muted">
                           The school the child comes from and the exams or classes passed there, from the result card: for First Year, the Matric (9th &amp; 10th) board result. Leave it empty for a first school. It goes on the student's record on admission.
                         </p>
                       </div>
-                      <Input label="Previous school" value={form.previousSchool ?? ""} error={err("previousSchool")} onChange={(e) => set({ previousSchool: e.target.value })} placeholder="None for a first school" />
+                      {/* Half width, in the columns of the fields above, like every other box on this step. */}
+                      <div className="grid items-start gap-x-4 gap-y-4.5 sm:grid-cols-2">
+                        <Input label="Previous school" value={form.previousSchool ?? ""} error={err("previousSchool")} onChange={(e) => set({ previousSchool: e.target.value })} placeholder="None for a first school" />
+                      </div>
                       <PreviousResultsFields rows={prev} onChange={setPrevRows} error={err} />
                     </section>
                   </div>
                 )}
                 {step === 1 && (
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  // As on the Family board: father | CNIC, mother | mobile, the address, email | home phone | city, the
+                  // temporary address, the parents' education and work, then the Emergency contact sub-section.
+                  <div className="grid items-start gap-x-4 gap-y-4.5 sm:grid-cols-2">
                     <Input label="Father's name" required value={form.father} error={err("father")} onChange={(e) => set({ father: e.target.value })} />
                     <CnicInput label="Father's CNIC" required value={form.fatherCnic} onValueChange={(v) => set({ fatherCnic: v })} error={err("fatherCnic")} help="Required. It also links brothers and sisters already at MTB, at any campus." />
                     <Input label="Mother's name" value={form.mother ?? ""} onChange={(e) => set({ mother: e.target.value })} />
-                    <Input label="Mobile for SMS" required inputMode="tel" value={form.mobile} error={err("mobile")} onChange={(e) => set({ mobile: e.target.value })} />
+                    <Input label="Mobile for SMS" required inputMode="tel" value={form.mobile} error={err("mobile")} inputClassName="tabular-nums" onChange={(e) => set({ mobile: e.target.value })} />
                     <div className="sm:col-span-2">
                       <Textarea label="Home address" required rows={2} value={form.address} error={err("address")} onChange={(e) => set({ address: e.target.value })} />
                     </div>
                     <FamilyExtrasFields
+                      contactRow
+                      emergencyGroup
                       value={extras}
                       onChange={setX}
                       errors={{ email: err("email"), homePhone: err("homePhone"), emergencyName: err("emergencyName"), emergencyMobile1: err("emergencyMobile1"), emergencyMobile2: err("emergencyMobile2") }}
@@ -339,67 +452,35 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                     )}
                   </div>
                 )}
-                {step === 3 && (
-                  <KeyValue
-                    items={[
-                      ["Child", `${form.name}${form.nameUr ? ` · ${form.nameUr}` : ""} (${form.gender === "F" ? "girl" : "boy"})`],
-                      ["Date of birth", form.dob ? `${formatDate(form.dob)} · ${ageOn(form.dob, ctx.session)}` : "—"],
-                      ["Class", `${form.classApplied}${form.stream ? ` · ${form.stream}` : streams.length ? " · group to be chosen" : ""}`],
-                      ...(form.previousSchool || previous.length
-                        ? ([["Previous academic details", [form.previousSchool && `From ${form.previousSchool}`, ...previous.map(prevLine)].filter(Boolean).join("; ")]] as Array<[string, string]>)
-                        : []),
-                      ...(extras.religion || extras.disability || extras.identificationMark || extras.birthCertificateNo
-                        ? ([["More about the child", [extras.religion, extras.birthCertificateNo && `birth certificate ${extras.birthCertificateNo}`, extras.disability && `disability: ${extras.disability}`, extras.identificationMark && `mark: ${extras.identificationMark}`].filter(Boolean).join(" · ")]] as Array<[string, string]>)
-                        : []),
-                      ["Father", `${form.father} · ${formatCnic(form.fatherCnic)}${extras.fatherOccupation ? ` · ${extras.fatherOccupation}` : ""}${extras.fatherQualification ? ` · ${extras.fatherQualification}` : ""}`],
-                      ...(form.mother || extras.motherOccupation || extras.motherQualification ? ([["Mother", [form.mother, extras.motherOccupation, extras.motherQualification].filter(Boolean).join(" · ")]] as Array<[string, string]>) : []),
-                      ["Mobile", `${form.mobile}${extras.homePhone ? ` · home ${extras.homePhone}` : ""}${extras.email ? ` · ${extras.email}` : ""}`],
-                      ["Address", `${form.address}${extras.city ? `, ${extras.city}` : ""}${extras.tempAddress ? ` · for now: ${extras.tempAddress}` : ""}`],
-                      ...(extras.emergencyName ? ([["Emergency contact", `${extras.emergencyName} · ${extras.emergencyMobile1}${extras.emergencyMobile2 ? ` / ${extras.emergencyMobile2}` : ""}`]] as Array<[string, string]>) : []),
-                      ...(extras.admissionReference ? ([["Admission reference", extras.admissionReference]] as Array<[string, string]>) : []),
-                      ["Entrance test", rule?.testRequired ? (chosenTest ? sittingWhen(chosenTest) : "Book later") : "None (interview)"],
-                      ...(rule?.testRequired && rule.candidateFee > 0 ? ([["Candidate fee", form.feePaidNow ? `${formatRs(rule.candidateFee)} paid now` : `${formatRs(rule.candidateFee)} due`]] as Array<[string, string]>) : []),
-                      ...(family ? ([["Family", `Joins ${family.fatherName}'s family (${family.children.length} at MTB)`]] as Array<[string, string]>) : []),
-                    ]}
-                  />
-                )}
+                {step === 3 && <KeyValue className="adm-na-kv" items={reviewItems()} />}
                 {apply.error && !(apply.error instanceof ApiError && apply.error.field) && <Banner tone="danger">{apiMessage(apply.error)}</Banner>}
-                <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-4">
-                  <Button disabled={step === 0} icon="arrowLeft" onClick={() => setStep((s) => Math.max(0, s - 1))}>
-                    Back
-                  </Button>
-                  {step < STEPS.length - 1 ? (
-                    <Button variant="primary" iconRight="arrowRight" disabled={!setup.data} onClick={next}>
-                      Continue
-                    </Button>
-                  ) : (
-                    <Button variant="primary" icon="check" loading={apply.isPending} loadingLabel="Saving…" onClick={() => apply.mutate()}>
-                      Save application
-                    </Button>
-                  )}
-                </div>
               </div>
-            </Panel>
+            </BoardPanel>
 
-            <Panel id="app-checks" rise={1} title="Checks as you type" description="Family already at MTB and possible duplicates">
+            <BoardPanel id="app-checks" side rise={1} title="Checks as you type" description="Family already at MTB and possible duplicates">
               {!setup.data ? (
                 <Skeleton height={120} />
               ) : step === 0 ? (
-                <p className="m-0 text-small text-ink-muted">On the next step, the father's CNIC finds brothers and sisters already at MTB, and the name and date of birth are checked against every student and applicant.</p>
+                <div className="flex gap-3">
+                  <span className="grid h-9 w-9 flex-none place-content-center rounded-full bg-info-tint text-info-ink" aria-hidden="true">
+                    <Icon name="students" size={18} />
+                  </span>
+                  <p className="m-0 text-small text-ink-muted">On the next step, the father's CNIC finds brothers and sisters already at MTB, and the name and date of birth are checked against every student and applicant.</p>
+                </div>
               ) : check.isFetching && !check.data ? (
                 <Skeleton height={120} />
               ) : (
                 <div className="grid gap-3">
                   {family ? (
-                    <div className="grid gap-2 rounded-lg border border-border p-3">
+                    <div className="grid gap-2.5 rounded-[8px] border border-border p-3">
                       <span className="flex items-center gap-2 font-medium text-ink">
                         <Icon name="home" size={16} /> {family.fatherName}'s family is already at MTB
                       </span>
-                      <ul className="m-0 grid list-none gap-1 p-0">
+                      <ul className="m-0 grid list-none gap-2 p-0">
                         {family.children.map((c) => (
                           <li key={c.grNo} className="flex items-center gap-2 text-small">
-                            <Avatar src={photoUrl.student(c.grNo)} name={c.name} size="sm" />
-                            <span className="flex-1">
+                            <Avatar src={photoUrl.student(c.grNo)} name={c.name} size="sm" tone={1} />
+                            <span className="min-w-0 flex-1">
                               {c.name} <span className="text-ink-muted">· <span className="whitespace-nowrap">{c.classSection}</span> · {c.campusName}</span>
                             </span>
                           </li>
@@ -416,7 +497,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                         Check before saving. If you save anyway, the pair goes to Possible duplicates for the principal to merge or keep apart.
                       </Banner>
                       {matches.map((m) => (
-                        <div key={m.ref} className="grid gap-1 rounded-lg border border-border p-3 text-small">
+                        <div key={m.ref} className="grid gap-1 rounded-[8px] border border-border p-3 text-small">
                           <span className="flex flex-wrap items-center justify-between gap-2">
                             <b className="text-ink">{m.name}</b>
                             <StatusBadge status={m.strength >= 90 ? "danger" : "warning"}>{`${admissionsMatchLabel(m.strength)} · ${m.strength}%`}</StatusBadge>
@@ -429,11 +510,11 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                       ))}
                     </div>
                   ) : (
-                    check.data && <EmptyState icon="checkCircle" title="No possible duplicates" description="Nobody on record has a matching name, date of birth and father." />
+                    check.data && <EmptyState className="adm-na-clear" icon="checkCircle" title="No possible duplicates" description="Nobody on record has a matching name, date of birth and father." />
                   )}
                 </div>
               )}
-            </Panel>
+            </BoardPanel>
           </div>
         )}
       </RequireSingleCampus>

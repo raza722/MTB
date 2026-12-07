@@ -1,10 +1,9 @@
 import type { DashboardSummary } from "@mtb/api";
 import { formatCount } from "@mtb/domain";
 import { AnimatedNumber, cx, Skeleton } from "@mtb/ui";
-import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useCan } from "../../app/session";
-import { DashCard } from "./DashCard";
+import { CardLink, DashCard } from "./DashCard";
 import { percentOrDash, stagger } from "./format";
 
 type Tone = "success" | "danger" | "warning" | "neutral";
@@ -44,34 +43,34 @@ function Figure({ label, value, tone }: { label: string; value: number; tone?: T
   );
 }
 
-/** Total, present today and absent today for students or staff, with the whole roll as one bar underneath. */
+/**
+ * Total, present today and absent today for students or staff, with the whole roll as one bar underneath (present,
+ * absent, on leave, not marked yet), its key, and a line on what is left.
+ */
 function Headcount({ id, title, description, totalLabel, total, present, absent, parts, foot, link, i }: HeadcountProps) {
   const shown = parts.filter((p) => p.value > 0);
   const sum = shown.reduce((a, p) => a + p.value, 0);
   return (
-    <DashCard
-      id={id}
-      title={title}
-      description={description}
-      style={stagger(i)}
-      actions={
-        link && (
-          <Link to={link.to} className="text-small font-medium text-brand-ink underline-offset-2 hover:underline">
-            {link.label}
-          </Link>
-        )
-      }
-    >
+    <DashCard id={id} title={title} description={description} style={stagger(i)} actions={link && <CardLink to={link.to}>{link.label}</CardLink>}>
       <dl className="mtb-dash-counts">
         <Figure label={totalLabel} value={total} />
         <Figure label="Present today" value={present} tone="success" />
         <Figure label="Absent today" value={absent} tone="danger" />
       </dl>
-      <div className="mtb-dash-split" role="img" aria-label={shown.length ? shown.map((p) => `${p.label} ${formatCount(p.value)}`).join(", ") : "Nobody on roll today"}>
+      <div className="mtb-dash-split" role="img" aria-label={shown.length ? parts.map((p) => `${p.label} ${formatCount(p.value)}`).join(", ") : "Nobody on roll today"}>
         {shown.map((p) => (
           <span key={p.key} className={`tone-${p.tone}`} style={{ flexGrow: p.value / sum }} title={`${p.label}: ${formatCount(p.value)}`} />
         ))}
       </div>
+      {/* The key names every share of the bar with its count; the bar itself is one picture for a screen reader. */}
+      <ul className="mtb-dash-key" aria-hidden="true">
+        {parts.map((p) => (
+          <li key={p.key}>
+            <span className={cx("mtb-dash-dot", `tone-${p.tone}`)} />
+            {p.label} {formatCount(p.value)}
+          </li>
+        ))}
+      </ul>
       <p className="mtb-dash-split-foot">{foot}</p>
     </DashCard>
   );
@@ -82,10 +81,11 @@ function Loading({ id, title, i }: { id: string; title: string; i: number }) {
     <DashCard id={id} title={title} description="Today" style={stagger(i)}>
       <div className="mtb-dash-counts" aria-busy="true">
         {[0, 1, 2].map((k) => (
-          <Skeleton key={k} height={76} />
+          <Skeleton key={k} height={68} />
         ))}
       </div>
-      <Skeleton height={10} className="mt-4" />
+      <Skeleton height={10} className="mt-[14px]" />
+      <Skeleton width="60%" height={12} className="mt-2" />
     </DashCard>
   );
 }

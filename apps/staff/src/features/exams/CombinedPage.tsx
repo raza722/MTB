@@ -1,15 +1,15 @@
 import { EXAMS_CATEGORY_LABEL, examsGroupShort, examsOfGender, examsQueries, type CampusCode, type ExamsCombined, type ExamsCombinedMode, type ExamsCombinedRow, type ExamsGender, type ExamsMark } from "@mtb/api";
 import { formatDate, formatPercent, formatSession, pakistanToday } from "@mtb/domain";
-import { Banner, Button, Checkbox, DataTable, EmptyState, Input, Panel, Segmented, Select, Skeleton, StatusBadge, type Column } from "@mtb/ui";
+import { Banner, Button, Checkbox, DataTable, EmptyState, Icon, Input, Panel, Segmented, Select, Skeleton, StatusBadge, type Column } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
-import { Page, PageHeader } from "../../app/shell/page";
+import { PageHeader } from "../../app/shell/page";
 import { useCtx } from "../../app/session";
 import { classWord, DocHead, Fields, pctText, PositionTable, sessionLong, spacedDate, splitSection } from "./print/docs";
 import { PrintSheet, printNow } from "./print/PrintSheet";
-import { ExamsNav, LoadError, ordinal, ResultBadge } from "./shared";
+import { ExamsNav, ExamsScreen, LoadError, ordinal, PrintBar, ResultBadge } from "./shared";
 
 const weightsSchema = z
   .array(z.object({ examId: z.string(), weight: z.number().int("Use whole numbers.").min(1, "At least 1%.") }))
@@ -50,6 +50,7 @@ export function CombinedPage() {
   const [cardStudent, setCardStudent] = useState("");
   const [top, setTop] = useState(3);
   const combined = useQuery(examsQueries.combined(ctx, applied, appliedOpts));
+  const monthHelpId = useId();
 
   const groups = options.data ?? [];
   const group = groups.find((g) => g.classShort === classKey) ?? groups[0];
@@ -94,7 +95,7 @@ export function CombinedPage() {
   const examRow = (e: (typeof examsShown)[number]) => {
     const on = e.id in picked;
     return (
-      <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2">
+      <li key={e.id} className="exm-pickrow">
         <Checkbox
           label={
             <span className="grid">
@@ -127,7 +128,7 @@ export function CombinedPage() {
   const campus: CampusCode = ctx.campus === "ALL" ? "KC" : ctx.campus;
 
   return (
-    <Page>
+    <ExamsScreen>
       <PageHeader title="Combined results" />
       <ExamsNav />
       {options.isError && <LoadError what="Exams" error={options.error} onRetry={() => void options.refetch()} />}
@@ -136,17 +137,26 @@ export function CombinedPage() {
         title="Exams to combine"
         description="1. Choose the class, then a section if you want one. 2. Tick the exams and tests to add up. 3. Weighted (each exam's share adds up to 100%) or the average of the tests each student has. A fail in any part is a fail overall; drafts show as provisional."
         rise={0}
+        flush
       >
         {options.isLoading ? (
-          <Skeleton height={160} />
+          <div className="px-5 pb-5">
+            <Skeleton height={160} />
+          </div>
         ) : groups.length === 0 ? (
           <EmptyState icon="layers" title={`No exams for ${campusLabel(ctx.campus)} in ${formatSession(ctx.session)}`} description="Combined results appear once a class has exams." />
         ) : (
-          <div className="grid gap-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="w-full sm:w-64">
+          // Three numbered steps of one style (07-Dec-2026): 1 Class, 2 Exams and tests (exams, then tests by month),
+          // 3 How to add them up; each ruled off across the panel, then the weights and the button in the panel's footer
+          // (Combined results board).
+          <div className="grid">
+            <section className="exm-sec" aria-labelledby="combined-step-1">
+              <Step n={1} id="combined-step-1">
+                Class
+              </Step>
+              <div className="grid items-start gap-4 sm:max-w-[616px] sm:grid-cols-2">
                 <Select
-                  label="1. Class"
+                  label="Class"
                   value={group?.classShort ?? ""}
                   onChange={(e) => chooseClass(e.target.value)}
                   options={groups.map((g) => {
@@ -155,84 +165,99 @@ export function CombinedPage() {
                     return { value: g.classShort, label: `${g.className} · ${x} ${x === 1 ? "exam" : "exams"} · ${t} ${t === 1 ? "test" : "tests"}` };
                   })}
                 />
-              </div>
-              {classSections.length > 1 && (
-                <div className="w-full sm:w-56">
+                {classSections.length > 1 && (
                   <Select label="Section" value={sectionPick} onChange={(e) => chooseSection(e.target.value)} options={[{ value: "ALL", label: "Whole class" }, ...classSections.map((s) => ({ value: s, label: s }))]} />
-                </div>
-              )}
-              <Button onClick={() => setPicked({})} disabled={Object.keys(picked).length === 0}>
-                Untick all
-              </Button>
-            </div>
-            <fieldset className="m-0 grid gap-2 border-0 p-0">
-              <legend className="mb-2 text-small font-medium">
-                2. Exams <span className="font-normal text-ink-muted">({termExams.length})</span>
-              </legend>
-              {termExams.length ? <ul className="m-0 grid list-none gap-2 p-0">{termExams.map(examRow)}</ul> : <p className="m-0 text-small text-ink-muted">No exam of {group?.className ?? "this class"} yet this session.</p>}
-            </fieldset>
-            <fieldset className="m-0 grid gap-2 border-0 p-0">
-              <legend className="mb-2 text-small font-medium">
-                Tests <span className="font-normal text-ink-muted">({testExams.length}{sectionPick === "ALL" ? "" : ` of ${sectionPick}`})</span>
-              </legend>
-              {testExams.length === 0 ? (
-                <p className="m-0 text-small text-ink-muted">No test {sectionPick === "ALL" ? `of ${group?.className ?? "this class"}` : `of ${sectionPick}`} yet this session.</p>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-end gap-3">
-                    <div className="w-full sm:w-64">
-                      <Select
-                        label="Tick one month's tests"
-                        value={pickedMonth ?? ""}
-                        onChange={(e) => pickMonth(e.target.value)}
-                        help="Only that month's tests stay ticked."
-                        options={[{ value: "", label: "Choose a month" }, ...testMonths.map((m) => ({ value: m, label: `${monthLabel(m)} · ${testsOf(m).length} tests` }))]}
-                      />
+                )}
+              </div>
+            </section>
+            <section className="exm-sec" aria-labelledby="combined-step-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Step n={2} id="combined-step-2">
+                  Exams and tests
+                </Step>
+                <Button size="sm" onClick={() => setPicked({})} disabled={Object.keys(picked).length === 0}>
+                  Untick all
+                </Button>
+              </div>
+              <fieldset className="m-0 grid gap-2 border-0 p-0">
+                <legend className="mtb-label mb-2">
+                  Exams <span className="font-normal normal-case tracking-normal">({termExams.length})</span>
+                </legend>
+                {termExams.length ? <ul className="m-0 grid list-none gap-2 p-0">{termExams.map(examRow)}</ul> : <p className="m-0 text-small text-ink-muted">No exam of {group?.className ?? "this class"} yet this session.</p>}
+              </fieldset>
+              <fieldset className="m-0 grid gap-2 border-0 p-0">
+                <legend className="mtb-label mb-2">
+                  Tests <span className="font-normal normal-case tracking-normal">({testExams.length}{sectionPick === "ALL" ? "" : ` of ${sectionPick}`})</span>
+                </legend>
+                {testExams.length === 0 ? (
+                  <p className="m-0 text-small text-ink-muted">No test {sectionPick === "ALL" ? `of ${group?.className ?? "this class"}` : `of ${sectionPick}`} yet this session.</p>
+                ) : (
+                  <>
+                    {/* the button sits on the select's row, level with its box; the select's help goes under the row */}
+                    <div className="grid gap-1.5">
+                      <div className="flex flex-wrap items-end gap-3">
+                        <div className="w-full sm:w-72">
+                          <Select
+                            label="Tick one month's tests"
+                            value={pickedMonth ?? ""}
+                            onChange={(e) => pickMonth(e.target.value)}
+                            aria-describedby={monthHelpId}
+                            options={[{ value: "", label: "Choose a month" }, ...testMonths.map((m) => ({ value: m, label: `${monthLabel(m)} · ${testsOf(m).length} tests` }))]}
+                          />
+                        </div>
+                        <Button onClick={() => tickMany(testExams.map((e) => e.id), true)}>Tick every test</Button>
+                      </div>
+                      <p id={monthHelpId} className="mtb-help m-0">
+                        Only that month's tests stay ticked.
+                      </p>
                     </div>
-                    <Button onClick={() => tickMany(testExams.map((e) => e.id), true)}>Tick every test</Button>
-                  </div>
-                  <div className="grid gap-2">
-                    {testMonths.map((m) => {
-                      const list = testsOf(m);
-                      const on = list.filter((e) => e.id in picked).length;
-                      return (
-                        <details key={m} className="rounded-md border border-border px-3 py-2" open={on > 0 && on < list.length}>
-                          <summary className="cursor-pointer select-none">
-                            <span className="font-medium">{monthLabel(m)}</span>
-                            <span className="text-small text-ink-muted">
-                              {" "}
-                              · {list.length} {list.length === 1 ? "test" : "tests"} · {on} ticked
-                            </span>
-                          </summary>
-                          <div className="mt-2 grid gap-2">
-                            <Checkbox label={<span className="text-small">Every test of {monthLabel(m)}</span>} checked={on === list.length} indeterminate={on > 0 && on < list.length} onChange={(ev) => tickMany(list.map((e) => e.id), ev.target.checked)} />
-                            <ul className="m-0 grid list-none gap-2 p-0">{list.map(examRow)}</ul>
-                          </div>
-                        </details>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </fieldset>
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="text-small font-medium">3. How to add them up</span>
-              <Segmented
-                aria-label="How to combine"
-                value={mode}
-                onChange={(v) => {
-                  const next = v === "AVERAGE" ? "AVERAGE" : "WEIGHTED";
-                  setMode(next);
-                  if (next === "AVERAGE") setPicked(evenWeights(Object.keys(picked)));
-                }}
-                options={[
-                  { value: "WEIGHTED", label: "Weighted" },
-                  { value: "AVERAGE", label: "Average of the tests each student has" },
-                ]}
-              />
-              <Checkbox label="Add last session's final result (not counted)" checked={includeLast} onChange={(e) => setIncludeLast(e.target.checked)} />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="grid gap-2">
+                      {testMonths.map((m) => {
+                        const list = testsOf(m);
+                        const on = list.filter((e) => e.id in picked).length;
+                        return (
+                          <details key={m} className="exm-month" open={on > 0 && on < list.length}>
+                            <summary>
+                              <Icon name="chevronRight" size={16} />
+                              <span className="font-medium">{monthLabel(m)}</span>
+                              <span className="text-small text-ink-muted">
+                                · {list.length} {list.length === 1 ? "test" : "tests"} · {on} ticked
+                              </span>
+                            </summary>
+                            <div className="exm-month-body">
+                              <Checkbox label={<span className="text-small">Every test of {monthLabel(m)}</span>} checked={on === list.length} indeterminate={on > 0 && on < list.length} onChange={(ev) => tickMany(list.map((e) => e.id), ev.target.checked)} />
+                              <ul className="m-0 grid list-none gap-2 p-0">{list.map(examRow)}</ul>
+                            </div>
+                          </details>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </fieldset>
+            </section>
+            <section className="exm-sec" aria-labelledby="combined-step-3">
+              <Step n={3} id="combined-step-3">
+                How to add them up
+              </Step>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <Segmented
+                  aria-label="How to combine"
+                  value={mode}
+                  onChange={(v) => {
+                    const next = v === "AVERAGE" ? "AVERAGE" : "WEIGHTED";
+                    setMode(next);
+                    if (next === "AVERAGE") setPicked(evenWeights(Object.keys(picked)));
+                  }}
+                  options={[
+                    { value: "WEIGHTED", label: "Weighted" },
+                    { value: "AVERAGE", label: "Average of the tests each student has" },
+                  ]}
+                />
+                <Checkbox label="Add last session's final result (not counted)" checked={includeLast} onChange={(e) => setIncludeLast(e.target.checked)} />
+              </div>
+            </section>
+            <div className="exm-panel-foot">
               <span className={sum === 100 ? "text-small text-ink-muted" : "text-small font-medium text-danger-ink"} aria-live="polite">
                 {mode === "AVERAGE" ? "Each student's tests count equally; a missing test is left out instead of making the result incomplete." : `Weights add up to ${sum}%${sum === 100 ? "" : " — they must add up to 100%."}`}
               </span>
@@ -250,8 +275,12 @@ export function CombinedPage() {
               >
                 Show combined result
               </Button>
+              {tried && !check.success && (
+                <Banner tone="danger" className="basis-full">
+                  {check.error.issues[0]?.message}
+                </Banner>
+              )}
             </div>
-            {tried && !check.success && <Banner tone="danger">{check.error.issues[0]?.message}</Banner>}
           </div>
         )}
       </Panel>
@@ -269,81 +298,105 @@ export function CombinedPage() {
           flush
           actions={
             data && (
-              <>
-                {sectionsOf.length > 1 && <Segmented aria-label="Section" value={section} onChange={setSection} options={[{ value: "ALL", label: "Whole class" }, ...sectionsOf.map((s) => ({ value: s, label: s }))]} />}
-                {hasGender && (
-                  <Segmented
-                    aria-label="Boys or girls"
-                    value={gender ?? ""}
-                    onChange={setGender}
-                    options={[
-                      { value: "", label: "Boys and girls" },
-                      { value: "M", label: "Boys" },
-                      { value: "F", label: "Girls" },
-                    ]}
-                  />
-                )}
-                <Segmented aria-label="Show" value={show} onChange={(v) => setShow(v === "FAILED" ? "FAILED" : "ALL")} options={[{ value: "ALL", label: "Everyone" }, { value: "FAILED", label: "Failed only" }]} />
-                <Button size="sm" icon="printer" onClick={() => setPrintDoc((p) => (p ? null : show === "FAILED" ? "failed" : "sheet"))}>
-                  {printDoc ? "Hide print preview" : "Print"}
-                </Button>
-              </>
+              <Button size="sm" icon="printer" onClick={() => setPrintDoc((p) => (p ? null : show === "FAILED" ? "failed" : "sheet"))}>
+                {printDoc ? "Hide print preview" : "Print"}
+              </Button>
             )
           }
         >
           {combined.isError ? (
-            <div className="p-4">
+            <div className="px-5 pb-5">
               <LoadError what="The combined result" error={combined.error} onRetry={() => void combined.refetch()} />
             </div>
           ) : (
-            <CombinedTable data={data} rows={visible} loading={combined.isLoading} section={section} failedOnly={show === "FAILED"} />
+            <CombinedTable
+              data={data}
+              rows={visible}
+              loading={combined.isLoading}
+              section={section}
+              failedOnly={show === "FAILED"}
+              toolbar={
+                // section, boys or girls, and everyone or the failed only, in a row under the head (board, 07-Dec-2026)
+                data && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+                    {sectionsOf.length > 1 && <Segmented aria-label="Section" value={section} onChange={setSection} options={[{ value: "ALL", label: "Whole class" }, ...sectionsOf.map((s) => ({ value: s, label: s }))]} />}
+                    {hasGender && (
+                      <Segmented
+                        aria-label="Boys or girls"
+                        value={gender ?? ""}
+                        onChange={setGender}
+                        options={[
+                          { value: "", label: "Boys and girls" },
+                          { value: "M", label: "Boys" },
+                          { value: "F", label: "Girls" },
+                        ]}
+                      />
+                    )}
+                    <Segmented aria-label="Show" value={show} onChange={(v) => setShow(v === "FAILED" ? "FAILED" : "ALL")} options={[{ value: "ALL", label: "Everyone" }, { value: "FAILED", label: "Failed only" }]} />
+                  </div>
+                )
+              }
+            />
           )}
         </Panel>
       )}
       {printDoc && data && (
-        <Panel id="combined-print" title="Print" description="Choose what to print. Cards print one A4 page per student." rise={2}>
-          <div className="grid gap-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <Segmented aria-label="Document" value={printDoc} onChange={(v) => setPrintDoc(PRINT_DOCS.find((d) => d.value === v)?.value ?? "sheet")} options={PRINT_DOCS} />
-              {printDoc === "cards" && (
-                <div className="w-full sm:w-72">
-                  <Select
-                    label="Student"
-                    value={visible.some((r) => r.id === cardStudent) ? cardStudent : ""}
-                    onChange={(e) => setCardStudent(e.target.value)}
-                    options={[{ value: "", label: `Everyone shown (${visible.length} cards)` }, ...visible.map((r) => ({ value: r.id, label: `${r.classSection} · ${r.rollNo ? `${r.rollNo}. ` : ""}${r.name} · ${r.id}` }))]}
+        // the preview bar of the boards: what is shown, the choice of document, Close preview and Print (07-Dec-2026)
+        <div className="grid gap-4">
+          <PrintBar
+            description={`${PRINT_DOCS.find((d) => d.value === printDoc)?.label ?? "Class sheet"} · ${printDoc === "sheet" ? "A4 landscape" : "A4 portrait"} · ${visible.length} ${visible.length === 1 ? "student" : "students"}${printDoc === "cards" ? ". Cards print one A4 page per student." : ""}`}
+            onPrint={printNow}
+            onClose={() => setPrintDoc(null)}
+            controls={
+              <>
+                <Segmented aria-label="Document" value={printDoc} onChange={(v) => setPrintDoc(PRINT_DOCS.find((d) => d.value === v)?.value ?? "sheet")} options={PRINT_DOCS} />
+                {printDoc === "cards" && (
+                  <div className="w-full sm:w-72">
+                    <Select
+                      aria-label="Student"
+                      value={visible.some((r) => r.id === cardStudent) ? cardStudent : ""}
+                      onChange={(e) => setCardStudent(e.target.value)}
+                      options={[{ value: "", label: `Everyone shown (${visible.length} cards)` }, ...visible.map((r) => ({ value: r.id, label: `${r.classSection} · ${r.rollNo ? `${r.rollNo}. ` : ""}${r.name} · ${r.id}` }))]}
+                    />
+                  </div>
+                )}
+                {printDoc === "positions" && (
+                  <Segmented
+                    aria-label="How many in each section"
+                    value={String(top)}
+                    onChange={(v) => setTop(Number(v))}
+                    options={[
+                      { value: "3", label: "Top 3" },
+                      { value: "5", label: "Top 5" },
+                      { value: "10", label: "Top 10" },
+                    ]}
                   />
-                </div>
-              )}
-              {printDoc === "positions" && (
-                <Segmented
-                  aria-label="How many in each section"
-                  value={String(top)}
-                  onChange={(v) => setTop(Number(v))}
-                  options={[
-                    { value: "3", label: "Top 3" },
-                    { value: "5", label: "Top 5" },
-                    { value: "10", label: "Top 10" },
-                  ]}
-                />
-              )}
-              <Button variant="primary" icon="printer" onClick={printNow}>
-                Print
-              </Button>
-            </div>
-            <PrintSheet paper={printDoc === "sheet" ? "A4L" : "A4"} footer={printDoc !== "cards" || data.parts.every((p) => p.category === "TEST")} label="Combined result preview">
-              {printDoc === "sheet" && <CombinedDoc data={data} rows={visible} section={section} gender={gender} failedOnly={show === "FAILED"} campus={campus} session={ctx.session} />}
-              {printDoc === "cards" &&
-                (cardStudent && visible.some((r) => r.id === cardStudent) ? visible.filter((r) => r.id === cardStudent) : visible).map((r) => (
-                  <CombinedCard key={r.id} data={data} row={r} strength={data.rows.filter((x) => x.classSection === r.classSection).length} campus={campus} session={ctx.session} />
-                ))}
-              {printDoc === "positions" && <CombinedPositions data={data} rows={visible.filter((r) => r.percent !== null)} top={top} gender={gender} campus={campus} session={ctx.session} />}
-              {printDoc === "failed" && <CombinedFailed data={data} rows={visible.filter((r) => r.result === "FAIL")} gender={gender} campus={campus} session={ctx.session} />}
-            </PrintSheet>
-          </div>
-        </Panel>
+                )}
+              </>
+            }
+          />
+          <PrintSheet paper={printDoc === "sheet" ? "A4L" : "A4"} footer={printDoc !== "cards" || data.parts.every((p) => p.category === "TEST")} label="Combined result preview">
+            {printDoc === "sheet" && <CombinedDoc data={data} rows={visible} section={section} gender={gender} failedOnly={show === "FAILED"} campus={campus} session={ctx.session} />}
+            {printDoc === "cards" &&
+              (cardStudent && visible.some((r) => r.id === cardStudent) ? visible.filter((r) => r.id === cardStudent) : visible).map((r) => (
+                <CombinedCard key={r.id} data={data} row={r} strength={data.rows.filter((x) => x.classSection === r.classSection).length} campus={campus} session={ctx.session} />
+              ))}
+            {printDoc === "positions" && <CombinedPositions data={data} rows={visible.filter((r) => r.percent !== null)} top={top} gender={gender} campus={campus} session={ctx.session} />}
+            {printDoc === "failed" && <CombinedFailed data={data} rows={visible.filter((r) => r.result === "FAIL")} gender={gender} campus={campus} session={ctx.session} />}
+          </PrintSheet>
+        </div>
       )}
-    </Page>
+    </ExamsScreen>
+  );
+}
+
+/** A numbered step of the "Exams to combine" form: one style for all three (07-Dec-2026). */
+function Step({ n, id, children }: { n: number; id: string; children: ReactNode }) {
+  return (
+    <h3 id={id} className="exams-step">
+      <span className="exams-step-n">{n}</span>
+      {children}
+    </h3>
   );
 }
 
@@ -357,19 +410,22 @@ const marksText = (r: ExamsCombinedRow) => (r.max ? `${r.obtained ?? 0}/${r.max}
 const partsTitle = (data: ExamsCombined) => data.parts.map((p) => (data.mode === "AVERAGE" ? p.name : `${p.name} ${p.weight}%`)).join(data.mode === "AVERAGE" ? ", " : " + ");
 const genderWord = (g: ExamsGender | undefined) => (g === "M" ? "Boys" : g === "F" ? "Girls" : "");
 
-function CombinedTable({ data, rows: given, loading, section, failedOnly }: { data: ExamsCombined | undefined; rows: ExamsCombinedRow[]; loading: boolean; section: string; failedOnly: boolean }) {
+function CombinedTable({ data, rows: given, loading, section, failedOnly, toolbar }: { data: ExamsCombined | undefined; rows: ExamsCombinedRow[]; loading: boolean; section: string; failedOnly: boolean; toolbar?: ReactNode }) {
   const rows = [...given].sort((a, b) => ((section === "ALL" ? a.classPosition : a.position) ?? 999) - ((section === "ALL" ? b.classPosition : b.position) ?? 999) || a.name.localeCompare(b.name));
   const withLast = Boolean(data?.rows.some((r) => r.lastPercent !== undefined));
   const columns: Array<Column<ExamsCombinedRow>> = [
     {
       key: "name",
       header: "Student",
-      width: 220,
+      // The name takes the table's spare width, so the figures stay together under their headings on the right
+      // instead of one part column stretching across the page (07-Dec-2026).
+      minWidth: 220,
+      // one line a student, as on the board: the name, then the G.R. number, section and group
       render: (r) => (
-        <span className="grid">
-          <span className="mtb-cell-primary">{r.name}</span>
+        <span className="exm-clip" title={`${r.name} · ${r.id} · ${r.classSection}${r.group ? ` · ${examsGroupShort(r.group)}` : ""}`}>
+          <span className="font-medium">{r.name}</span>{" "}
           <span className="mtb-cell-secondary">
-            {r.classSection} · <span className="mtb-mono">{r.id}</span>
+            <span className="mtb-mono">{r.id}</span> · {r.classSection}
             {r.group ? ` · ${examsGroupShort(r.group)}` : ""}
           </span>
         </span>
@@ -384,6 +440,7 @@ function CombinedTable({ data, rows: given, loading, section, failedOnly }: { da
         </span>
       ),
       align: "right",
+      width: 140,
       render: (r) => (r.parts[p.id] ? <span className="mtb-num">{formatPercent(r.parts[p.id]!.percent)}</span> : <span className="text-small text-ink-muted">No result</span>),
     })),
     { key: "marks", header: "Marks", align: "right", width: 110, render: (r) => <span className="mtb-num">{marksText(r)}</span> },
@@ -400,6 +457,9 @@ function CombinedTable({ data, rows: given, loading, section, failedOnly }: { da
       loading={loading}
       density="dense"
       maxHeight={560}
+      // the table's own search stays for a long list, under the switches
+      searchable={given.length > 10}
+      toolbar={toolbar || undefined}
       empty={failedOnly ? <EmptyState icon="checkCircle" title="No one failed" description="Every student shown passed the combined result." /> : <EmptyState icon="layers" title="No students" description="These exams have no students in common." />}
     />
   );
@@ -530,7 +590,7 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
               </th>
             </tr>
             <tr>
-              <th className="c">Subject</th>
+              <th>Subject</th>
               {keys.flatMap((k) => [
                 <th key={`${k}-o`} className="c" style={{ fontWeight: 400 }}>
                   Obt. Marks/Total
@@ -553,7 +613,7 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
                       <td key={`${p.id}-o`} className="c">
                         {x ? `${markCell(x.mark)}/${x.max}` : ""}
                       </td>,
-                      <td key={`${p.id}-p`} className="n">
+                      <td key={`${p.id}-p`} className="c">
                         {x && x.mark !== null ? pct(typeof x.mark === "number" ? x.mark : 0, x.max) : ""}
                       </td>,
                     ];
@@ -561,7 +621,7 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
                   <td className="c">
                     {b.obtained}/{b.max}
                   </td>
-                  <td className="n">{pct(b.obtained, b.max)}</td>
+                  <td className="c">{pct(b.obtained, b.max)}</td>
                 </tr>
               );
             })}
@@ -573,13 +633,13 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
                   <td key={`${p.id}-o`} className="c">
                     {x ? `${x.obtained}/${x.max}` : ""}
                   </td>,
-                  <td key={`${p.id}-p`} className="n">
+                  <td key={`${p.id}-p`} className="c">
                     {x ? pctText(x.percent) : ""}
                   </td>,
                 ];
               })}
               <td className="c">{marksText(row)}</td>
-              <td className="n">{pctText(row.percent)}</td>
+              <td className="c">{pctText(row.percent)}</td>
             </tr>
           </tbody>
         </table>
@@ -631,9 +691,7 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
         <table>
           <thead>
             <tr>
-              <th className="c" style={{ width: "34mm" }}>
-                Semester
-              </th>
+              <th style={{ width: "34mm" }}>Semester</th>
               {data.parts.map((p) => (
                 <th key={p.id} colSpan={2} className="c">
                   {partHead(p)}
@@ -644,7 +702,7 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
               </th>
             </tr>
             <tr>
-              <th className="c">Subject</th>
+              <th>Subject</th>
               {keys.flatMap((k) => [
                 <th key={`${k}-o`} className="c" style={{ width: "16mm" }}>
                   Obtained
@@ -763,7 +821,7 @@ function CombinedFailed({ data, rows, gender, campus, session }: { data: ExamsCo
                 <tr>
                   <th className="c">Sr.#</th>
                   <th className="c">GRNo.</th>
-                  <th className="c">Student Name</th>
+                  <th>Student Name</th>
                   {grouped && <th className="c">Group</th>}
                   <th className="c">Obt.</th>
                   <th className="c">Total</th>

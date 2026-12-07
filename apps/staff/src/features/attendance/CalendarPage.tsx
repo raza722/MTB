@@ -1,8 +1,8 @@
 import { ApiError, attendanceApi, attendanceQueries, can, SCHOOL_EVENT_KIND_LABEL, type CalendarLevel, type CampusScope, type SchoolEvent, type SchoolEventBody, type SchoolEventKind } from "@mtb/api";
 import { daysBetween, formatCount, formatDate, formatLongDate } from "@mtb/domain";
-import { Banner, Button, ConfirmDialog, DataTable, DatePicker, EmptyState, Input, Panel, Segmented, Select, SidePanel, Skeleton, StatCard, StatusBadge, Switch, Textarea, Urdu, useToast, type Column } from "@mtb/ui";
+import { Banner, Button, ConfirmDialog, DataTable, DatePicker, EmptyState, IconButton, Input, Panel, Segmented, Select, SidePanel, Skeleton, StatCard, StatusBadge, Switch, Textarea, Urdu, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
 import { useCan, useCtx, useReadOnly, useSessionUser } from "../../app/session";
@@ -13,6 +13,8 @@ const KINDS: SchoolEventKind[] = ["HOLIDAY", "VACATION", "OFFDAY", "PREP", "EXAM
 const NO_SCHOOL: SchoolEventKind[] = ["HOLIDAY", "VACATION", "OFFDAY", "PREP"];
 /** Who an entry is for: one class, one wing, or every class of the campus. */
 const forLabel = (e: Pick<SchoolEvent, "classSection" | "levelName">) => e.classSection ?? e.levelName ?? "All classes";
+/** The same in a sentence: "7-B", "Primary wing", "All classes" (Coming up, the Next tile). */
+const forText = (e: Pick<SchoolEvent, "classSection" | "levelName">) => e.classSection ?? (e.levelName ? `${e.levelName} wing` : "All classes");
 /** A wing's entry carries the wing's name where entries of several wings are shown together. */
 const chipText = (e: SchoolEvent) => (e.levelName ? `${e.levelName}: ${e.name}` : e.name);
 /** The entries of one wing's calendar: its own and those for every class. "" = everything on the campus calendar. */
@@ -60,46 +62,67 @@ function KindLabel({ kind }: { kind: SchoolEventKind }) {
   );
 }
 
+/**
+ * One month, Monday to Sunday, edge to edge in its panel: a week to a row, the days of the months before and after
+ * shown faintly so every week is whole, weekly days off shaded, today's date in a circle, and each entry as a chip
+ * in its kind's colours (a chip opens the entry).
+ */
 function MonthGrid({ month, events, wing, weeklyOff, today, onPick }: { month: string; events: SchoolEvent[]; wing: string; weeklyOff: number[]; today: string; onPick: (e: SchoolEvent) => void }) {
   const [y, m] = month.split("-").map(Number) as [number, number];
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const daysBefore = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+  const trail = (7 - ((lead + days) % 7)) % 7;
+  const cells: ReactNode[] = [
+    ...Array.from({ length: lead }, (_, i) => (
+      <div key={`p${i}`} className="att-cal-day is-out" aria-hidden="true">
+        <span className="d">{daysBefore - lead + 1 + i}</span>
+      </div>
+    )),
+    ...Array.from({ length: days }, (_, i) => {
+      const date = `${month}-${pad(i + 1)}`;
+      const weekday = (((lead + i) % 7) + 1) % 7;
+      const off = weeklyOff.includes(weekday);
+      const here = events.filter((e) => e.from <= date && date <= e.to);
+      const closed = here.some((e) => closesAll(e, wing));
+      return (
+        <div
+          key={date}
+          role="gridcell"
+          aria-current={date === today ? "date" : undefined}
+          aria-label={`${formatLongDate(date)}${date === today ? ", today" : ""}${here.length ? `: ${here.map(chipText).join(", ")}${closed ? " (no school)" : ""}` : off ? `: ${WEEKDAY_NAMES[weekday]}, weekly day off` : ""}`}
+          className={`att-cal-day ${off ? "is-sun" : ""} ${closed ? "is-closed" : ""} ${date === today ? "is-today" : ""}`}
+        >
+          <span className="d">{i + 1}</span>
+          {here.map((e) => (
+            <button key={e.id} type="button" className={`att-chip k-${e.kind}`} title={`${chipText(e)} · ${SCHOOL_EVENT_KIND_LABEL[e.kind]}${e.closesRegisters ? " · no school" : ""}`} onClick={() => onPick(e)}>
+              {chipText(e)}
+            </button>
+          ))}
+        </div>
+      );
+    }),
+    ...Array.from({ length: trail }, (_, i) => (
+      <div key={`n${i}`} className="att-cal-day is-out" aria-hidden="true">
+        <span className="d">{i + 1}</span>
+      </div>
+    )),
+  ];
+  const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
   return (
-    <div className="grid gap-1" role="grid" aria-label={`School calendar, ${monthLabel(month)}`}>
-      <div className="att-cal" role="row">
+    <div className="att-month att-cal" role="grid" aria-label={`School calendar, ${monthLabel(month)}`}>
+      <div role="row">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
           <div key={d} className="att-cal-wd" role="columnheader">
             {d}
           </div>
         ))}
       </div>
-      <div className="att-cal">
-        {Array.from({ length: lead }, (_, i) => (
-          <div key={`p${i}`} className="att-cal-day is-pad" aria-hidden="true" />
-        ))}
-        {Array.from({ length: days }, (_, i) => {
-          const date = `${month}-${pad(i + 1)}`;
-          const weekday = (((lead + i) % 7) + 1) % 7;
-          const off = weeklyOff.includes(weekday);
-          const here = events.filter((e) => e.from <= date && date <= e.to);
-          const closed = here.some((e) => closesAll(e, wing));
-          return (
-            <div
-              key={date}
-              role="gridcell"
-              aria-label={`${formatLongDate(date)}${here.length ? `: ${here.map(chipText).join(", ")}` : off ? `: ${WEEKDAY_NAMES[weekday]}, weekly day off` : ""}`}
-              className={`att-cal-day ${off ? "is-sun" : ""} ${closed ? "is-closed" : ""} ${date === today ? "is-today" : ""}`}
-            >
-              <span className="d">{i + 1}</span>
-              {here.map((e) => (
-                <button key={e.id} type="button" className={`att-chip k-${e.kind}`} title={chipText(e)} onClick={() => onPick(e)}>
-                  {chipText(e)}
-                </button>
-              ))}
-            </div>
-          );
-        })}
-      </div>
+      {weeks.map((week, w) => (
+        <div key={w} role="row">
+          {week}
+        </div>
+      ))}
     </div>
   );
 }
@@ -382,6 +405,12 @@ export function CalendarPage() {
   const weeklyOff = data?.weeklyOff ?? [0];
   const at = months.indexOf(month);
   const upcoming = events.filter((e) => e.to >= today).slice(0, 4);
+  const next = upcoming[0];
+  /** "today" (also for an entry already running), "tomorrow", "in 12 days". */
+  const whenText = (e: SchoolEvent) => {
+    const n = e.from > today ? daysBetween(today, e.from) : 0;
+    return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
+  };
   const closedDays = events.filter((e) => closesAll(e, wing) && e.kind !== "EXAM").reduce((a, e) => a + daysIn(e), 0);
   const sessionText = data ? `${formatDate(data.starts).slice(-4)}–${formatDate(data.ends).slice(-2)}` : "";
   const scopeText = `${ctx.campus === "ALL" ? "All campuses" : campusLabel(ctx.campus)} · ${wingName ? `${wingName} wing` : "All classes"}`;
@@ -442,21 +471,36 @@ export function CalendarPage() {
         ) : (
           <>
             <div style={{ "--i": 0 } as CSSProperties}>
-              <StatCard label={readOnly ? "School days in the session" : "School days so far"} icon="calendar" value={formatCount(data.schoolDaysSoFar)} foot={`Session ${formatDate(data.starts)} to ${formatDate(data.ends)}`} />
+              <StatCard label={readOnly ? "School days in the session" : "School days so far"} icon="checkSquare" value={formatCount(data.schoolDaysSoFar)} foot={`Session ${formatDate(data.starts)} to ${formatDate(data.ends)}`} />
             </div>
             <div style={{ "--i": 1 } as CSSProperties}>
               <StatCard
                 label="School days left"
                 icon="clock"
+                tone="info"
                 value={formatCount(data.schoolDaysLeft)}
                 foot={`Minus ${weeklyOff.length ? weeklyOff.map((d) => `${WEEKDAY_NAMES[d]}s`).join(" and ") : "weekly days off"} and closed days`}
               />
             </div>
             <div style={{ "--i": 2 } as CSSProperties}>
-              <StatCard label="Days without school" icon="flag" tone="info" value={formatCount(closedDays)} foot={wingName ? `For the ${wingName} wing: holidays, vacations, off days` : "Holidays, vacations, off days and closed events"} />
+              <StatCard label="Days without school" icon="calendar" tone="danger" value={formatCount(closedDays)} foot={wingName ? `For the ${wingName} wing: holidays, vacations, off days` : "Holidays, vacations, off days and closed events"} />
             </div>
             <div style={{ "--i": 3 } as CSSProperties}>
-              <StatCard label="Next" icon="bolt" tone="warning" value={upcoming[0] ? formatDate(upcoming[0].from) : "—"} foot={upcoming[0] ? `${upcoming[0].name}${upcoming[0].from > today ? ` · in ${daysBetween(today, upcoming[0].from)} days` : " · today"}` : "Nothing else this session"} />
+              <StatCard
+                label="Next"
+                icon="arrowRight"
+                tone="warning"
+                value={
+                  next ? (
+                    <span className="att-stat-name" title={`${next.name}: ${formatDate(next.from)}${next.to !== next.from ? ` to ${formatDate(next.to)}` : ""}`}>
+                      {next.name}
+                    </span>
+                  ) : (
+                    "—"
+                  )
+                }
+                foot={next ? `${forText(next)} · ${whenText(next)}` : "Nothing else this session"}
+              />
             </div>
           </>
         )}
@@ -466,7 +510,7 @@ export function CalendarPage() {
         <Panel
           id="att-cal"
           rise={1}
-          flush={view === "list"}
+          flush={view !== "year" && !!data}
           title={view === "month" ? monthLabel(month) : `All of ${sessionText || "the session"}`}
           description={
             ctx.campus === "ALL"
@@ -476,14 +520,16 @@ export function CalendarPage() {
                 : `${campusLabel(ctx.campus)}, including days set for every campus and for one wing or class.`
           }
           actions={
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="att-inline flex flex-wrap items-center justify-end gap-2">
               {levels.length > 0 && (
-                <Select aria-label="Wing" value={wing} onChange={(e) => setWing(e.target.value)} options={[{ value: "", label: "All wings" }, ...levels.map((l) => ({ value: l.id, label: l.name }))]} />
+                <Select label="Wing" value={wing} onChange={(e) => setWing(e.target.value)} options={[{ value: "", label: "All wings" }, ...levels.map((l) => ({ value: l.id, label: l.name }))]} />
               )}
               {view === "month" && (
                 <>
-                  <Button size="sm" variant="quiet" icon="chevronLeft" aria-label="Previous month" disabled={at <= 0} onClick={() => setMonth(months[at - 1]!)} />
-                  <Button size="sm" variant="quiet" icon="chevronRight" aria-label="Next month" disabled={at >= months.length - 1} onClick={() => setMonth(months[at + 1]!)} />
+                  <span className="inline-flex gap-1">
+                    <IconButton variant="secondary" size="sm" icon="chevronLeft" label="Previous month" disabled={at <= 0} onClick={() => setMonth(months[at - 1]!)} />
+                    <IconButton variant="secondary" size="sm" icon="chevronRight" label="Next month" disabled={at >= months.length - 1} onClick={() => setMonth(months[at + 1]!)} />
+                  </span>
                 </>
               )}
               <Segmented aria-label="View" value={view} onChange={setView} options={[{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "list", label: "List" }]} />
@@ -518,26 +564,30 @@ export function CalendarPage() {
           {upcoming.length === 0 ? (
             <EmptyState icon="calendar" title="Nothing coming up" />
           ) : (
-            <ul className="att-list">
+            <ul className="att-next">
               {upcoming.map((e) => (
                 <li key={e.id}>
-                  <span className="att-when">
+                  <span className={`att-day-tile k-${e.kind}`} aria-hidden="true">
                     <b>{e.from.slice(8)}</b>
                     <span>{formatDate(e.from).slice(3, 6)}</span>
                   </span>
-                  <button type="button" className="grid min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left" onClick={() => setOpen(e)}>
-                    <span className="font-medium text-ink">{e.name}</span>
-                    <span className="text-small text-ink-muted">
-                      {SCHOOL_EVENT_KIND_LABEL[e.kind]} · {forLabel(e)} · {daysIn(e)} {daysIn(e) === 1 ? "day" : "days"} · {e.closesRegisters ? "no school" : "registers open"}
+                  <button type="button" onClick={() => setOpen(e)}>
+                    <span className="sr-only">
+                      {formatLongDate(e.from)}
+                      {e.to !== e.from ? ` to ${formatLongDate(e.to)}` : ""}:{" "}
+                    </span>
+                    <span className="att-next-name">{e.name}</span>
+                    <span className="att-next-line">
+                      {SCHOOL_EVENT_KIND_LABEL[e.kind]} · {forText(e)} · {daysIn(e)} {daysIn(e) === 1 ? "day" : "days"} · {e.closesRegisters ? "no school" : "registers open"}
                     </span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          <ul className="att-list mt-3">
+          <ul className="att-next-key" aria-label="Kinds of day">
             {KINDS.map((k) => (
-              <li key={k} className="text-small text-ink-muted">
+              <li key={k}>
                 <KindLabel kind={k} />
               </li>
             ))}
@@ -552,33 +602,35 @@ export function CalendarPage() {
           <table className="att-year-list">
             <thead>
               <tr>
-                <th className="l">Dates</th>
-                <th className="l">Day</th>
-                <th className="l">Kind</th>
-                <th className="l">For</th>
-                <th>Registers</th>
-                <th>Days</th>
+                <th className="w-dates">Dates</th>
+                <th>Day</th>
+                <th className="w-kind">Kind</th>
+                <th className="w-for">For</th>
+                <th className="c w-reg">Registers</th>
+                <th className="c w-days">Days</th>
               </tr>
             </thead>
             <tbody>
               {events.map((e) => (
                 <tr key={e.id}>
-                  <td className="l">
+                  <td className="n">
                     {formatDate(e.from)}
                     {e.to !== e.from && ` to ${formatDate(e.to)}`}
                   </td>
-                  <td className="l">{e.name}</td>
-                  <td className="l">
+                  <td>{e.name}</td>
+                  <td>
                     <KindLabel kind={e.kind} />
                   </td>
-                  <td className="l">{e.campus === "ALL" && ctx.campus !== "ALL" ? "All campuses" : forLabel(e)}</td>
-                  <td>{e.closesRegisters ? "Closed" : "Open"}</td>
-                  <td>{daysIn(e)}</td>
+                  <td>{e.campus === "ALL" && ctx.campus !== "ALL" ? "All campuses" : forLabel(e)}</td>
+                  <td className="c">{e.closesRegisters ? "Closed" : "Open"}</td>
+                  <td className="c n">{daysIn(e)}</td>
                 </tr>
               ))}
               {events.length === 0 && (
                 <tr>
-                  <td colSpan={6}>Nothing on the calendar.</td>
+                  <td className="c" colSpan={6}>
+                    Nothing on the calendar.
+                  </td>
                 </tr>
               )}
             </tbody>

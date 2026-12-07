@@ -36,5 +36,7 @@
 
 /* Application form (filled or blank) on A4, like the old registration form: a little larger type than the A5 it was */
 .adm-appform table { font-size: 10.5pt; }
+/* ...but the previous results table inside it keeps its own smaller type (8.5pt), so its seven columns fit the box */
+.adm-appform table.adm-prev { font-size: 8.5pt; }
 .adm-appform table th, .adm-appform table td { padding-top: 1.3mm; padding-bottom: 1.3mm; }
 .adm-appform p, .adm-appform footer { font-size: 10pt; }

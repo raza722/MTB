@@ -151,7 +151,8 @@ export interface BoardIndex {
 export function useBoardIndex(board: TimetableBoard | undefined): BoardIndex | null {
   return useMemo(() => {
     if (!board) return null;
-    const subjects = new Map(board.subjects.map((s, i) => [s.id, { name: s.name, short: s.short, tint: i % 8 }]));
+    // nine subject colours (tt-c0…8 in timetable.css), as on the Class timetables board
+    const subjects = new Map(board.subjects.map((s, i) => [s.id, { name: s.name, short: s.short, tint: i % 9 }]));
     const teachers = new Map(board.teachers.map((t) => [t.id, t]));
     const clashes = findTimetableClashes(board);
     const bySlot = new Map<string, TimetableClash[]>();
@@ -335,6 +336,48 @@ export function TimetableGrid({
   );
 }
 
+export interface BreakRow {
+  key: string | number;
+  /** "Break 1" */
+  name: string;
+  /** The two boxes: after period and minutes (Bell timings), or around and minutes (Generate timings). */
+  cells: [ReactNode, ReactNode];
+  /** The remove button, when the break can be removed. */
+  remove?: ReactNode;
+}
+
+/**
+ * A day's breaks as a small table (Bell timings and Generate timings boards, 07-Dec-2026): the break's name, its two
+ * boxes and a remove button on each row; the column names show once, in the heading row. Every box names its break
+ * itself (aria-label), so the table reads the same with or without the headings.
+ */
+export function BreaksTable({ label, columns, rows }: { label: string; columns: [string, string]; rows: BreakRow[] }) {
+  return (
+    <div className="tt-brk" role="table" aria-label={label}>
+      <div className="tt-brk-row" role="row">
+        <span role="columnheader">
+          <span className="mtb-sr-only">Break</span>
+        </span>
+        <span role="columnheader">{columns[0]}</span>
+        <span role="columnheader">{columns[1]}</span>
+        <span role="columnheader">
+          <span className="mtb-sr-only">Remove</span>
+        </span>
+      </div>
+      {rows.map((r) => (
+        <div key={r.key} className="tt-brk-row" role="row">
+          <span role="rowheader" className="tt-brk-name">
+            {r.name}
+          </span>
+          <div role="cell">{r.cells[0]}</div>
+          <div role="cell">{r.cells[1]}</div>
+          <div role="cell">{r.remove}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Content of one lesson cell. */
 export function LessonCell({ title, line, sub, flag }: { title: string; line?: string; sub?: string; flag?: "BLOCK" | "WARN" }) {
   return (
@@ -512,8 +555,9 @@ export function PrintMatrix({ board, title, scope, right, rowHeader, columns, ro
               <tr>
                 <th style={{ width: "26pt" }}>Sr.#</th>
                 <th style={{ width: "92pt" }}>{rowHeader}</th>
+                {/* the cells are lines of text, left-aligned: their period heading sits over the start of the text */}
                 {columns.map((c) => (
-                  <th key={c.no}>
+                  <th key={c.no} className="l">
                     {c.no}
                     {c.time && (
                       <>

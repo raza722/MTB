@@ -283,7 +283,7 @@ function AttendanceReportPrint({ sheet }: { sheet: AttendanceMonthlySheet }) {
           <tr>
             <th rowSpan={2}>Sr. #</th>
             <th rowSpan={2}>G.R.No</th>
-            <th rowSpan={2} className="att-old-name">
+            <th rowSpan={2} className="att-old-name l">
               Name
             </th>
             {days.map((d) => (
@@ -387,8 +387,12 @@ function BlankRegisterPrint({ sheet }: { sheet: AttendanceMonthlySheet }) {
           <tr>
             <th rowSpan={2}>Sr.#</th>
             <th rowSpan={2}>GRNo.</th>
-            <th rowSpan={2}>Student Name</th>
-            <th rowSpan={2}>Father Name</th>
+            <th rowSpan={2} className="l">
+              Student Name
+            </th>
+            <th rowSpan={2} className="l">
+              Father Name
+            </th>
             {sheet.days.map((d) => (
               <th key={d.date} rowSpan={2} className={d.kind === "OFF" ? "shade" : d.kind === "CLOSED" ? "hatch" : undefined}>
                 {Number(d.date.slice(8))}

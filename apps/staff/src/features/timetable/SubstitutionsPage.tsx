@@ -377,13 +377,16 @@ export function SubstitutionsPage({ date, onDate }: { date: IsoDate | undefined;
                 <table>
                   <thead>
                     <tr>
-                      <th>Period</th>
-                      <th>Time</th>
+                      {/* widths on the heading row: a fixed-layout table takes its column widths from the first row */}
+                      <th style={{ width: "36pt" }}>Period</th>
+                      <th style={{ width: "52pt" }}>Time</th>
                       <th className="l">Class</th>
                       <th className="l">Subject</th>
                       <th className="l">Teacher away</th>
                       <th className="l">Covered by</th>
-                      <th className="l">Signature</th>
+                      <th className="l" style={{ width: "90pt" }}>
+                        Signature
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -397,7 +400,7 @@ export function SubstitutionsPage({ date, onDate }: { date: IsoDate | undefined;
                           <td className="l">{idx.subject(n.slot.subjectId).name}</td>
                           <td className="l">{idx.teacher(n.slot.teacherId)?.name}</td>
                           <td className="l">{n.cover?.substituteName ?? ""}</td>
-                          <td className="l" style={{ width: "90pt" }} />
+                          <td className="l" />
                         </tr>
                       );
                     })}
