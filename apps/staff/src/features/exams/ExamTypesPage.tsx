@@ -10,6 +10,8 @@ import { ClassSubjects } from "./ClassSubjects";
 import { errorText, ExamsNav, LoadError, useCanEditShared } from "./shared";
 
 const CATEGORIES: ExamsCategory[] = ["TERM", "TEST", "BOARD", "ENTRANCE", "UNIVERSITY"];
+/** The kinds as the list's tabs: Exams (term exams) and Tests, as the old software's Test Type I and II (Module 06). */
+const KIND_TAB: Record<ExamsCategory, string> = { TERM: "Exams", TEST: "Tests", BOARD: "Board exams", ENTRANCE: "Entrance tests", UNIVERSITY: "University" };
 
 const typeSchema = z.object({
   name: z.string().trim().min(3, "Give the type a name, for example “Second Term”."),
@@ -61,7 +63,17 @@ export function ExamTypesPage() {
     { key: "rank", header: "Positions", width: 170, render: (t) => (t.category === "TEST" && t.rankScope === "MONTH" ? "Over the month's tests" : "Within the exam") },
     { key: "promo", header: "Promotion", width: 110, render: (t) => (t.countsForPromotion ? "Counts" : "—") },
     { key: "fine", header: "Absence fine", align: "right", width: 130, render: (t) => (t.absenceFine ? <span className="mtb-num">{formatRs(t.absenceFine)}</span> : <span className="text-ink-muted">None</span>) },
-    { key: "exams", header: "Exams this session", align: "right", width: 150, render: (t) => <span className="mtb-num">{formatCount(t.exams)}</span> },
+    {
+      key: "exams",
+      header: "Used this session",
+      align: "right",
+      width: 150,
+      render: (t) => (
+        <span className="mtb-num">
+          {formatCount(t.exams)} {t.category === "TEST" ? (t.exams === 1 ? "test" : "tests") : t.exams === 1 ? "exam" : "exams"}
+        </span>
+      ),
+    },
     { key: "active", header: "Status", width: 110, render: (t) => (t.active ? <StatusBadge status="success">In use</StatusBadge> : <StatusBadge status="neutral">Switched off</StatusBadge>) },
   ];
 
@@ -86,7 +98,7 @@ export function ExamTypesPage() {
         description={
           category === "UNIVERSITY"
             ? "University types: Mid Semester and Final Semester are the papers; every other University type (Quiz, Test, Assignment, Presentation, General Behaviour) becomes an internal-assessment marks column for the courses that use it."
-            : "Every exam is one of these. The kind decides how results work; the old system's duplicate types (two “Monthly Test”, two “Annual”) are merged."
+            : "Every exam is one of these. Exams are the term exams (First, Second, Mid and Final Term: the old software's Test Type I); tests are the regular evaluations (weekly, fortnightly, monthly …: its Test Type II). The old software's duplicate types (two “Monthly Test”, “F.N TEST-1” to “-7”) are merged into one type each."
         }
         rise={0}
         flush
@@ -98,7 +110,7 @@ export function ExamTypesPage() {
           loading={types.isLoading}
           density="dense"
           onRowClick={canManage && !readOnly ? (t) => setEditing(t) : undefined}
-          toolbar={<Segmented aria-label="Kind" value={category} onChange={(v) => setCategory(v as typeof category)} options={[{ value: "ALL", label: "All" }, ...CATEGORIES.map((c) => ({ value: c, label: EXAMS_CATEGORY_LABEL[c] }))]} />}
+          toolbar={<Segmented aria-label="Kind" value={category} onChange={(v) => setCategory(v as typeof category)} options={[{ value: "ALL", label: "All" }, ...CATEGORIES.map((c) => ({ value: c, label: KIND_TAB[c] }))]} />}
           empty={<EmptyState icon="listChecks" title="No exam types of this kind" description="Add one, or choose another kind." />}
         />
       </Panel>
@@ -156,7 +168,7 @@ function TypePanel({ type, onClose }: { type: ExamsType | null; onClose: () => v
       open
       onClose={onClose}
       title={type ? `Edit ${type.name}` : "Add exam type"}
-      description={type && type.exams > 0 ? `Used by ${formatCount(type.exams)} ${type.exams === 1 ? "exam" : "exams"} this session.` : "Shared by every campus."}
+      description={type && type.exams > 0 ? `Used by ${formatCount(type.exams)} ${type.category === "TEST" ? (type.exams === 1 ? "test" : "tests") : type.exams === 1 ? "exam" : "exams"} this session.` : "Shared by every campus."}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -183,7 +195,7 @@ function TypePanel({ type, onClose }: { type: ExamsType | null; onClose: () => v
             value={form.rankScope}
             onChange={(e) => set({ rankScope: e.target.value as "EXAM" | "MONTH" })}
             options={[
-              { value: "MONTH", label: "Over all class tests of the month" },
+              { value: "MONTH", label: "Over all tests of the month" },
               { value: "EXAM", label: "Within this test only" },
             ]}
           />

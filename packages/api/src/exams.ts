@@ -11,17 +11,21 @@ import { ctxKey, ctxQuery, type CampusCode, type Ctx } from "./context";
 
 export type ExamsCategory = "TERM" | "TEST" | "BOARD" | "ENTRANCE" | "UNIVERSITY";
 
+/**
+ * Change request 03-Dec-2026 (Module 06): term exams (First, Second, Mid and Final Term) are "Exams" and the regular
+ * evaluations (weekly, fortnightly, monthly …) are "Tests", as the old software's Test Type I and II.
+ */
 export const EXAMS_CATEGORY_LABEL: Record<ExamsCategory, string> = {
-  TERM: "Term exam",
-  TEST: "Class test",
+  TERM: "Exam",
+  TEST: "Test",
   BOARD: "Board exam",
   ENTRANCE: "Entrance test",
   UNIVERSITY: "University semester",
 };
 
 export const EXAMS_CATEGORY_HELP: Record<ExamsCategory, string> = {
-  TERM: "First term, mid term, send-up and annual exams. Positions are worked out per exam.",
-  TEST: "Monthly, weekly, morning and chapter tests. Positions can be worked out per month.",
+  TERM: "First Term, Second Term, Mid Term and Final Term. Counted as exams; positions are worked out per exam.",
+  TEST: "Weekly, fortnightly, monthly, chapter and other regular tests. Counted as tests; positions can be worked out per month.",
   BOARD: "Marks received from the board (Matric, Intermediate) recorded against last year's class.",
   ENTRANCE: "Admission tests for applicants. The merit list is drawn in Admissions.",
   UNIVERSITY: "Degree programmes: the mid and final semester papers, and internal-assessment types (Quiz, Test, Assignment …). Each internal-assessment type becomes a marks column of a course in University → Marks entry.",
@@ -618,7 +622,22 @@ export interface ExamsCombined {
 export interface ExamsCombinable {
   classShort: string;
   className: string;
-  exams: Array<{ id: string; name: string; category: ExamsCategory; status: ExamsResultStatus; startDate: IsoDate; totalMax: number }>;
+  exams: Array<{
+    id: string;
+    name: string;
+    category: ExamsCategory;
+    status: ExamsResultStatus;
+    startDate: IsoDate;
+    totalMax: number;
+    /** Module 06: the exam's type and the class-sections that sit it. */
+    typeId?: string;
+    typeName?: string;
+    sections?: string[];
+  }>;
+  /** Module 06: the class's wing (class level) and its sections with an exam. */
+  levelId?: string | null;
+  levelName?: string | null;
+  sections?: string[];
 }
 
 /* ================================================================================================ Merit lists */
@@ -655,11 +674,20 @@ export interface ExamsMeritList {
   createdBy?: string;
   /** Rows beyond `top` included because they tie at the cut-off. */
   tiedAtCutOff: number;
+  /** Module 06: a list of several declared exams (a wing or several classes): `examId` is "" and these are its exams. */
+  examIds?: string[];
+  levelId?: string | null;
+  levelName?: string | null;
 }
 
 export interface ExamsMeritQuery {
+  /** One declared exam ("" with `examIds`). */
   examId: string;
-  /** Class-sections to include; empty means every section of the exam. */
+  /** Module 06: several declared exams ranked together (every student once), e.g. a wing's Mid Term. */
+  examIds?: string[];
+  /** Module 06: the wing those exams are for. */
+  levelId?: string;
+  /** Class-sections to include; empty means every section of the exam (one exam only). */
   classes?: string[];
   top: number;
 }
@@ -1089,6 +1117,62 @@ export interface ExamsParticipantQuery {
   school?: string;
 }
 
+/* ================================================================================================ Exam calendar */
+
+/**
+ * Change request 03-Dec-2026 (Module 06): an assessment cycle of the exam calendar, e.g. "Fortnightly Test 3" from
+ * 14-Dec to 19-Dec or "Mid Term" from 5-Jan to 16-Jan, for every wing or one wing. Its exams are those of its type
+ * whose first day falls inside its days (and whose class is of its wing).
+ */
+export interface ExamsCycle {
+  id: string;
+  campus: CampusCode;
+  typeId: string;
+  typeName: string;
+  /** TERM: an exam · TEST: a test · BOARD: a board exam. */
+  kind: "TERM" | "TEST" | "BOARD";
+  name: string;
+  from: IsoDate;
+  to: IsoDate;
+  levelId: string | null;
+  levelName: string | null;
+  note: string | null;
+  status: "UPCOMING" | "ON" | "DONE";
+  /** Class-sections it is for, and those with an exam of it. */
+  sections: number;
+  covered: number;
+  /** Its exams, those declared, and the classes they are for. */
+  exams: number;
+  declared: number;
+  classes: number;
+  updatedBy: string | null;
+  updatedAt: IsoDateTime;
+  rowVer: number;
+}
+
+export interface ExamsCalendar {
+  /** Every campus, a past session, or no right to change it. */
+  readOnly: boolean;
+  today: IsoDate;
+  /** The exam and test types a cycle can be: exams first, then tests, then board exams. */
+  types: Array<{ id: string; name: string; kind: "TERM" | "TEST" | "BOARD" }>;
+  /** The wings (class levels) with a class at the campus. */
+  levels: Array<{ id: string; name: string }>;
+  cycles: ExamsCycle[];
+}
+
+export interface ExamsCycleInput {
+  typeId: string;
+  /** "" = the type's name. */
+  name: string;
+  from: IsoDate | "";
+  to: IsoDate | "";
+  /** null = every wing. */
+  levelId: string | null;
+  note: string;
+  rowVer?: number;
+}
+
 /* ================================================================================================ Exam list (paged) */
 
 /** Exam list filters (contract change C9: a campus session can hold thousands of exams, so the server filters and pages). */
@@ -1097,7 +1181,13 @@ export type ExamsListStatus = "ALL" | "MISSING" | "READY" | "DECLARED";
 export interface ExamsListQuery {
   /** Contains, in the exam name, its class-sections or its type name. */
   q?: string;
-  category?: "ALL" | ExamsCategory;
+  /** EXAMS: term and board exams together (Module 06: "Exams" as against "Tests"). */
+  category?: "ALL" | "EXAMS" | ExamsCategory;
+  /** Module 06: a class's short name ("7"), then one of its sections ("B"). */
+  class?: string;
+  section?: string;
+  /** Module 06: an exam calendar entry's id: the exams that fall in it. */
+  cycle?: string;
   /** MISSING / READY: draft exams with / without marks missing. */
   status?: ExamsListStatus;
   /** 1-based; past the last page the server answers the last page. */
@@ -1116,6 +1206,9 @@ export interface ExamsListCounts {
   /** Marks missing across draft exams. */
   missingMarks: number;
   reopenPending: number;
+  /** Module 06: term and board exams ("Exams") and class tests ("Tests") counted apart. */
+  termExams?: number;
+  tests?: number;
 }
 
 export interface ExamsListPage {
@@ -1136,7 +1229,17 @@ const j = encodeURIComponent;
 export const examsApi = {
   list: (ctx: Ctx, q: ExamsListQuery = {}) =>
     apiFetch<ExamsListPage>("/exams", {
-      query: { ...ctxQuery(ctx), q: q.q ?? "", category: q.category ?? "ALL", status: q.status ?? "ALL", page: String(q.page ?? 1), pageSize: String(q.pageSize ?? 50) },
+      query: {
+        ...ctxQuery(ctx),
+        q: q.q ?? "",
+        category: q.category ?? "ALL",
+        status: q.status ?? "ALL",
+        page: String(q.page ?? 1),
+        pageSize: String(q.pageSize ?? 50),
+        ...(q.class ? { class: q.class } : {}),
+        ...(q.class && q.section ? { section: q.section } : {}),
+        ...(q.cycle ? { cycle: q.cycle } : {}),
+      },
     }),
   get: (id: string) => apiFetch<ExamDetail>(`/exams/${j(id)}`),
   create: (ctx: Ctx, body: ExamsCreateInput) => apiFetch<ExamDetail>("/exams", { method: "POST", body, query: ctxQuery(ctx) }),
@@ -1186,7 +1289,14 @@ export const examsApi = {
       query: { ...ctxQuery(ctx), teacher: q.teacher ?? "", subject: q.subject ?? "", level: q.level ?? "", examTypeId: q.examTypeId ?? "", month: q.month ?? "", gender: q.gender ?? "" },
     }),
 
-  merit: (ctx: Ctx, q: ExamsMeritQuery) => apiFetch<ExamsMeritList>("/exams-merit", { query: { ...ctxQuery(ctx), examId: q.examId, classes: (q.classes ?? []).join(","), top: q.top } }),
+  merit: (ctx: Ctx, q: ExamsMeritQuery) =>
+    apiFetch<ExamsMeritList>("/exams-merit", {
+      query: {
+        ...ctxQuery(ctx),
+        ...(q.examIds?.length ? { examIds: q.examIds.join(","), ...(q.levelId ? { levelId: q.levelId } : {}) } : { examId: q.examId, classes: (q.classes ?? []).join(",") }),
+        top: q.top,
+      },
+    }),
   meritLists: (ctx: Ctx) => apiFetch<ExamsMeritList[]>("/exams-merit-lists", { query: ctxQuery(ctx) }),
   saveMeritList: (ctx: Ctx, body: ExamsMeritSaveInput) => apiFetch<ExamsMeritList>("/exams-merit-lists", { method: "POST", body, query: ctxQuery(ctx) }),
 
@@ -1201,12 +1311,19 @@ export const examsApi = {
   uniCreateProgramme: (ctx: Ctx, body: ExamsUniProgrammeInput) => apiFetch<ExamsUniProgramme>("/exams-uni/programmes", { method: "POST", body, query: ctxQuery(ctx) }),
   uniCreateSemester: (ctx: Ctx, body: ExamsUniSemesterInput) => apiFetch<ExamsUniSemester>("/exams-uni/semesters", { method: "POST", body, query: ctxQuery(ctx) }),
   uniSaveCourses: (id: string, courses: ExamsUniCourseInput[]) => apiFetch<ExamsUniSemester>(`/exams-uni/semesters/${j(id)}/courses`, { method: "PUT", body: { courses } }),
+
+  /** Module 06: the exam calendar of the campus and session. */
+  calendar: (ctx: Ctx) => apiFetch<ExamsCalendar>("/exams-calendar", { query: ctxQuery(ctx) }),
+  /** Adds (no id) or changes a cycle; answers the whole calendar. 409 DUPLICATE when another cycle of its type covers any of its days. */
+  saveCycle: (ctx: Ctx, body: ExamsCycleInput, id?: string) =>
+    apiFetch<ExamsCalendar>(id ? `/exams-calendar/${j(id)}` : "/exams-calendar", { method: id ? "PUT" : "POST", body, query: ctxQuery(ctx) }),
+  deleteCycle: (ctx: Ctx, id: string) => apiFetch<ExamsCalendar>(`/exams-calendar/${j(id)}`, { method: "DELETE", query: ctxQuery(ctx) }),
 };
 
 export const examsQueries = {
   list: (ctx: Ctx, q: ExamsListQuery = {}) =>
     queryOptions({
-      queryKey: ["exams", ...ctxKey(ctx), "list", q.q ?? "", q.category ?? "ALL", q.status ?? "ALL", q.page ?? 1, q.pageSize ?? 50],
+      queryKey: ["exams", ...ctxKey(ctx), "list", q.q ?? "", q.category ?? "ALL", q.status ?? "ALL", q.page ?? 1, q.pageSize ?? 50, q.class ?? "", q.section ?? "", q.cycle ?? ""],
       queryFn: () => examsApi.list(ctx, q),
     }),
   detail: (id: string) => queryOptions({ queryKey: ["exams", "detail", id], queryFn: () => examsApi.get(id) }),
@@ -1226,7 +1343,12 @@ export const examsQueries = {
       queryFn: () => examsApi.teacherPerformance(ctx, q),
     }),
   merit: (ctx: Ctx, q: ExamsMeritQuery) =>
-    queryOptions({ queryKey: ["exams", ...ctxKey(ctx), "merit", q.examId, (q.classes ?? []).join(","), q.top], queryFn: () => examsApi.merit(ctx, q), enabled: q.examId !== "" }),
+    queryOptions({
+      queryKey: ["exams", ...ctxKey(ctx), "merit", q.examId, (q.examIds ?? []).join(","), q.levelId ?? "", (q.classes ?? []).join(","), q.top],
+      queryFn: () => examsApi.merit(ctx, q),
+      enabled: q.examId !== "" || (q.examIds?.length ?? 0) > 0,
+    }),
+  calendar: (ctx: Ctx) => queryOptions({ queryKey: ["exams", ...ctxKey(ctx), "calendar"], queryFn: () => examsApi.calendar(ctx) }),
   /** Saved merit lists — Activities reads these for scholarships. */
   meritLists: (ctx: Ctx) => queryOptions({ queryKey: ["exams", ...ctxKey(ctx), "merit-lists"], queryFn: () => examsApi.meritLists(ctx) }),
   searchPeople: (ctx: Ctx, q: string) => queryOptions({ queryKey: ["exams", ...ctxKey(ctx), "people", q], queryFn: () => examsApi.searchPeople(ctx, q), enabled: q.trim().length >= 2 }),

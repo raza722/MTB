@@ -1,18 +1,25 @@
-import { EXAMS_CATEGORY_LABEL, examsQueries, type ExamsCategory, type ExamsListStatus, type ExamSummary } from "@mtb/api";
+import { EXAMS_CATEGORY_LABEL, examsQueries, metaQueries, type ExamsListQuery, type ExamsListStatus, type ExamSummary } from "@mtb/api";
 import { formatCount, formatDate, formatSession } from "@mtb/domain";
-import { AnimatedNumber, Button, buttonClassName, DataTable, EmptyState, Icon, Input, Pagination, Panel, Segmented, Select, StatCard, type Column } from "@mtb/ui";
+import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, EmptyState, Icon, Input, Pagination, Panel, Segmented, Select, StatCard, type Column } from "@mtb/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useDeferredValue, useState, type CSSProperties } from "react";
 import { campusLabel } from "../../app/shell/campus";
 import { Page, PageHeader } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
+import { cycleDays } from "./CalendarPage";
 import { ExamsNav, ExamStatus, examTitle, LoadError } from "./shared";
 
-const CATEGORY_OPTIONS: Array<{ value: "ALL" | ExamsCategory; label: string }> = [
+type CategoryFilter = NonNullable<ExamsListQuery["category"]>;
+
+/**
+ * Change request 03-Dec-2026 (Module 06): term exams (and board results) are "Exams", regular evaluations are "Tests",
+ * as in the old software.
+ */
+const CATEGORY_OPTIONS: Array<{ value: CategoryFilter; label: string }> = [
   { value: "ALL", label: "All" },
-  { value: "TERM", label: "Term" },
-  { value: "TEST", label: "Class test" },
+  { value: "EXAMS", label: "Exams" },
+  { value: "TEST", label: "Tests" },
   { value: "BOARD", label: "Board" },
   { value: "ENTRANCE", label: "Entrance" },
 ];
@@ -31,12 +38,24 @@ export function ExamsPage() {
   const navigate = useNavigate();
   const canManage = useCan("exams.manage");
   const readOnly = useReadOnly();
-  const [category, setCategory] = useState<"ALL" | ExamsCategory>("ALL");
+  const [category, setCategory] = useState<CategoryFilter>("ALL");
   const [status, setStatus] = useState<StatusFilter>("ALL");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  // Module 06: class first, then section; an exam calendar entry from Exams › Calendar (?cycle=)
+  const search = useSearch({ strict: false }) as { cycle?: string };
+  const [classShort, setClassShort] = useState("");
+  const [section, setSection] = useState("");
+  const classes = useQuery(metaQueries.classes(ctx.campus));
+  const calendar = useQuery({ ...examsQueries.calendar(ctx), enabled: Boolean(search.cycle) });
+  const cycle = search.cycle ? calendar.data?.cycles.find((c) => c.id === search.cycle) : undefined;
+  const sections = classes.data?.find((c) => c.short === classShort)?.sections ?? [];
   const q = useDeferredValue(query.trim());
-  const exams = useQuery({ ...examsQueries.list(ctx, { q, category, status, page, pageSize: PAGE }), placeholderData: keepPreviousData });
+  const exams = useQuery({
+    ...examsQueries.list(ctx, { q, category, status, page, pageSize: PAGE, class: classShort, section, ...(search.cycle ? { cycle: search.cycle } : {}) }),
+    placeholderData: keepPreviousData,
+  });
+  const filtered = Boolean(q || category !== "ALL" || status !== "ALL" || classShort || search.cycle);
 
   const open = (id: string) => void navigate({ to: "/exams/$examId", params: { examId: id } });
 
@@ -126,8 +145,30 @@ export function ExamsPage() {
 
       {exams.isError && <LoadError what="Exams" error={exams.error} onRetry={() => void exams.refetch()} />}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Exams this session" icon="exams" loading={exams.isLoading} value={<AnimatedNumber value={counts?.exams ?? 0} format={formatCount} />} foot={`${formatCount(counts?.declared ?? 0)} declared · ${formatCount(counts?.draft ?? 0)} in draft`} />
+      {search.cycle && (
+        <Banner
+          tone="info"
+          icon="calendar"
+          title={cycle ? `${cycle.name}: ${cycleDays(cycle)}${cycle.levelName ? ` · ${cycle.levelName} wing` : ""}` : "Exams of one exam calendar entry"}
+          actions={
+            <Link to="/exams" className={buttonClassName({ size: "sm" })}>
+              Show every exam
+            </Link>
+          }
+        >
+          Only the {cycle?.kind === "TEST" ? "tests" : "exams"} of this calendar entry are listed: its type, with the first paper on one of its days.
+        </Banner>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard label="Exams this session" icon="exams" loading={exams.isLoading} value={<AnimatedNumber value={counts?.termExams ?? 0} format={formatCount} />} foot="Term and board exams" onClick={() => {
+            setCategory("EXAMS");
+            setPage(1);
+          }} />
+        <StatCard label="Tests this session" icon="listChecks" loading={exams.isLoading} value={<AnimatedNumber value={counts?.tests ?? 0} format={formatCount} />} foot={`${formatCount(counts?.declared ?? 0)} declared · ${formatCount(counts?.draft ?? 0)} in draft in all`} onClick={() => {
+            setCategory("TEST");
+            setPage(1);
+          }} />
         <StatCard label="Ready to declare" icon="lock" loading={exams.isLoading} value={<AnimatedNumber value={counts?.ready ?? 0} format={formatCount} />} foot={counts?.ready ? "Every mark is in" : "None waiting"} onClick={() => {
             setStatus("READY");
             setPage(1);
@@ -175,7 +216,31 @@ export function ExamsPage() {
         toolbar={
           <>
             <div className="flex flex-wrap items-center gap-3">
-              <div className="w-full sm:w-64">
+              <div className="w-full sm:w-44">
+                <Select
+                  aria-label="Class"
+                  value={classShort}
+                  onChange={(e) => {
+                    setClassShort(e.target.value);
+                    setSection("");
+                    setPage(1);
+                  }}
+                  options={[{ value: "", label: "Every class" }, ...(classes.data ?? []).map((c) => ({ value: c.short, label: c.name }))]}
+                />
+              </div>
+              <div className="w-full sm:w-40">
+                <Select
+                  aria-label="Section"
+                  value={section}
+                  disabled={!classShort}
+                  onChange={(e) => {
+                    setSection(e.target.value);
+                    setPage(1);
+                  }}
+                  options={[{ value: "", label: classShort ? "Every section" : "Choose a class first" }, ...sections.map((s) => ({ value: s, label: `${classShort}-${s}` }))]}
+                />
+              </div>
+              <div className="w-full sm:w-56">
                 <Input aria-label="Search exams" placeholder="Search exam, type or section" icon="search" value={query} onChange={(e) => {
                   setQuery(e.target.value);
                   setPage(1);
@@ -215,10 +280,10 @@ export function ExamsPage() {
           ) : (
             <EmptyState
               icon="exams"
-              title={q || category !== "ALL" || status !== "ALL" ? "No exams match" : `No exams for ${campusLabel(ctx.campus)} in ${formatSession(ctx.session)}`}
-              description={q || category !== "ALL" || status !== "ALL" ? "Clear the search or choose another type or status." : "Set up an exam with its subjects and date sheet, and it appears here."}
+              title={filtered ? "No exams match" : `No exams for ${campusLabel(ctx.campus)} in ${formatSession(ctx.session)}`}
+              description={filtered ? "Clear the search, or choose another class, section, type or status." : "Set up an exam with its subjects and date sheet, and it appears here."}
               action={
-                canManage && !readOnly && !q && category === "ALL" && status === "ALL" ? (
+                canManage && !readOnly && !filtered ? (
                   <Link to="/exams/new" className={buttonClassName({ variant: "primary" })}>
                     New exam
                   </Link>

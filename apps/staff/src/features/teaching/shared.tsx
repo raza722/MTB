@@ -168,8 +168,9 @@ export function MarkControl({ value, onChange, name, autoFocus, compact }: { val
 /* ------------------------------------------------------------------ Papers */
 
 export const CATEGORY_LABEL: Record<ExamsCategory, string> = {
-  TERM: "Term exam",
-  TEST: "Class test",
+  // change request 03-Dec-2026 (Module 06): term exams are "Exams", regular evaluations "Tests"
+  TERM: "Exam",
+  TEST: "Test",
   BOARD: "Board exam",
   ENTRANCE: "Entry test",
   UNIVERSITY: "Semester exam",

@@ -62,6 +62,7 @@ import { Route as AppAttendanceStudentsRouteImport } from './routes/_app/attenda
 import { Route as AppAttendanceSummaryRouteImport } from './routes/_app/attendance/summary'
 import { Route as AppExamsIndexRouteImport } from './routes/_app/exams/index'
 import { Route as AppExamsExamIdRouteImport } from './routes/_app/exams/$examId'
+import { Route as AppExamsCalendarRouteImport } from './routes/_app/exams/calendar'
 import { Route as AppExamsCombinedRouteImport } from './routes/_app/exams/combined'
 import { Route as AppExamsGradingRouteImport } from './routes/_app/exams/grading'
 import { Route as AppExamsHistoryRouteImport } from './routes/_app/exams/history'
@@ -448,6 +449,11 @@ const AppExamsIndexRoute = AppExamsIndexRouteImport.update({
 const AppExamsExamIdRoute = AppExamsExamIdRouteImport.update({
   id: '/$examId',
   path: '/$examId',
+  getParentRoute: () => AppExamsRoute,
+} as any)
+const AppExamsCalendarRoute = AppExamsCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
   getParentRoute: () => AppExamsRoute,
 } as any)
 const AppExamsCombinedRoute = AppExamsCombinedRouteImport.update({
@@ -1116,6 +1122,7 @@ export interface FileRoutesByFullPath {
   '/attendance/students': typeof AppAttendanceStudentsRoute
   '/attendance/summary': typeof AppAttendanceSummaryRoute
   '/exams/$examId': typeof AppExamsExamIdRouteWithChildren
+  '/exams/calendar': typeof AppExamsCalendarRoute
   '/exams/combined': typeof AppExamsCombinedRoute
   '/exams/grading': typeof AppExamsGradingRoute
   '/exams/history': typeof AppExamsHistoryRoute
@@ -1275,6 +1282,7 @@ export interface FileRoutesByTo {
   '/attendance/monthly': typeof AppAttendanceMonthlyRoute
   '/attendance/students': typeof AppAttendanceStudentsRoute
   '/attendance/summary': typeof AppAttendanceSummaryRoute
+  '/exams/calendar': typeof AppExamsCalendarRoute
   '/exams/combined': typeof AppExamsCombinedRoute
   '/exams/grading': typeof AppExamsGradingRoute
   '/exams/history': typeof AppExamsHistoryRoute
@@ -1451,6 +1459,7 @@ export interface FileRoutesById {
   '/_app/attendance/students': typeof AppAttendanceStudentsRoute
   '/_app/attendance/summary': typeof AppAttendanceSummaryRoute
   '/_app/exams/$examId': typeof AppExamsExamIdRouteWithChildren
+  '/_app/exams/calendar': typeof AppExamsCalendarRoute
   '/_app/exams/combined': typeof AppExamsCombinedRoute
   '/_app/exams/grading': typeof AppExamsGradingRoute
   '/_app/exams/history': typeof AppExamsHistoryRoute
@@ -1627,6 +1636,7 @@ export interface FileRouteTypes {
     | '/attendance/students'
     | '/attendance/summary'
     | '/exams/$examId'
+    | '/exams/calendar'
     | '/exams/combined'
     | '/exams/grading'
     | '/exams/history'
@@ -1786,6 +1796,7 @@ export interface FileRouteTypes {
     | '/attendance/monthly'
     | '/attendance/students'
     | '/attendance/summary'
+    | '/exams/calendar'
     | '/exams/combined'
     | '/exams/grading'
     | '/exams/history'
@@ -1961,6 +1972,7 @@ export interface FileRouteTypes {
     | '/_app/attendance/students'
     | '/_app/attendance/summary'
     | '/_app/exams/$examId'
+    | '/_app/exams/calendar'
     | '/_app/exams/combined'
     | '/_app/exams/grading'
     | '/_app/exams/history'
@@ -2468,6 +2480,13 @@ declare module '@tanstack/react-router' {
       path: '/$examId'
       fullPath: '/exams/$examId'
       preLoaderRoute: typeof AppExamsExamIdRouteImport
+      parentRoute: typeof AppExamsRoute
+    }
+    '/_app/exams/calendar': {
+      id: '/_app/exams/calendar'
+      path: '/calendar'
+      fullPath: '/exams/calendar'
+      preLoaderRoute: typeof AppExamsCalendarRouteImport
       parentRoute: typeof AppExamsRoute
     }
     '/_app/exams/combined': {
@@ -3447,6 +3466,7 @@ const AppExamsExamIdRouteWithChildren = AppExamsExamIdRoute._addFileChildren(
 
 interface AppExamsRouteChildren {
   AppExamsExamIdRoute: typeof AppExamsExamIdRouteWithChildren
+  AppExamsCalendarRoute: typeof AppExamsCalendarRoute
   AppExamsCombinedRoute: typeof AppExamsCombinedRoute
   AppExamsGradingRoute: typeof AppExamsGradingRoute
   AppExamsHistoryRoute: typeof AppExamsHistoryRoute
@@ -3461,6 +3481,7 @@ interface AppExamsRouteChildren {
 
 const AppExamsRouteChildren: AppExamsRouteChildren = {
   AppExamsExamIdRoute: AppExamsExamIdRouteWithChildren,
+  AppExamsCalendarRoute: AppExamsCalendarRoute,
   AppExamsCombinedRoute: AppExamsCombinedRoute,
   AppExamsGradingRoute: AppExamsGradingRoute,
   AppExamsHistoryRoute: AppExamsHistoryRoute,

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
 import { Page, PageHeader, RequireSingleCampus } from "../../app/shell/page";
 import { useCtx, useReadOnly } from "../../app/session";
+import { cycleDays } from "./CalendarPage";
 import { errorText, examsToday, LoadError } from "./shared";
 
 interface PaperDraft {
@@ -112,6 +113,12 @@ function NewExamForm() {
   const [sections, setSections] = useState<string[]>([]);
   const [papers, setPapers] = useState<PaperDraft[]>([]);
   const [firstDate, setFirstDate] = useState<IsoDate | null>(null);
+  // change request 03-Dec-2026 (Module 06): an exam or test planned on the exam calendar sets the type, the name and
+  // the first paper's day
+  const calendar = useQuery({ ...examsQueries.calendar(ctx), enabled: !readOnly });
+  const [cycleId, setCycleId] = useState("");
+  const planned = (calendar.data?.cycles ?? []).filter((c) => c.status !== "DONE");
+  const cycle = planned.find((c) => c.id === cycleId);
 
   // Programme tests (Diamond Minds) are set up under Exams → Programmes, entrance tests in Admissions, semesters under University.
   const usable = (types.data ?? []).filter((t) => t.active && t.category !== "UNIVERSITY" && t.category !== "ENTRANCE" && !t.programme);
@@ -137,6 +144,15 @@ function NewExamForm() {
     }
     // Class tests are short: suggest 25 marks and 40 minutes per paper.
     if (t && template) setPapers(fromTemplate(template.subjects, t, presentGroups(template, sections)));
+  };
+  const chooseCycle = (id: string) => {
+    setCycleId(id);
+    const c = planned.find((x) => x.id === id);
+    if (!c) return;
+    if (usable.some((t) => t.id === c.typeId)) chooseType(c.typeId);
+    // a test keeps the calendar's name ("Fortnightly Test 6"); an exam gets the session ("Mid Term (Secondary) 2026–27")
+    if (!nameTouched && c.name !== c.typeName) setName(c.kind === "TEST" ? c.name : `${c.name} ${formatSession(ctx.session)}`);
+    setFirstDate(c.from < examsToday() ? examsToday() : c.from);
   };
   const chooseClass = (c: string) => {
     setClassShort(c);
@@ -263,6 +279,15 @@ function NewExamForm() {
       {step === 0 && (
         <Panel id="new-exam" title="Exam and class" description={`${campusLabel(ctx.campus)} · Session ${formatSession(ctx.session)}. One exam covers one class; its sections sit the same papers.`} rise={0}>
           <div className="grid max-w-3xl gap-5">
+            {planned.length > 0 && (
+              <Select
+                label="From the exam calendar"
+                value={cycleId}
+                onChange={(e) => chooseCycle(e.target.value)}
+                help={cycle ? `${cycleDays(cycle)}${cycle.levelName ? ` · ${cycle.levelName} wing` : ""}. Its first day is the first paper's date; date the papers inside these days to list the exam under it.` : "Choose an exam or test planned on the exam calendar, or set the type below."}
+                options={[{ value: "", label: "Not from the calendar" }, ...planned.map((c) => ({ value: c.id, label: `${c.name} · ${cycleDays(c)}${c.levelName ? ` · ${c.levelName}` : ""}` }))]}
+              />
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Select
                 label="Exam type"
@@ -270,7 +295,7 @@ function NewExamForm() {
                 value={typeId}
                 onChange={(e) => chooseType(e.target.value)}
                 error={show(0) ? step1Errors.typeId : undefined}
-                help={type ? EXAMS_CATEGORY_HELP[type.category] : "Term exams, class tests, board results and entrance tests all use the same steps."}
+                help={type ? EXAMS_CATEGORY_HELP[type.category] : "Exams (Mid Term, Final Term …), tests (weekly, fortnightly, monthly …) and board results all use the same steps."}
                 options={[{ value: "", label: "Choose…" }, ...usable.map((t) => ({ value: t.id, label: `${t.name} · ${EXAMS_CATEGORY_LABEL[t.category]}` }))]}
               />
               <Input

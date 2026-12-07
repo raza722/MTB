@@ -333,7 +333,11 @@ function Viewer({ def, search, setSearch }: { def: ReportCatalogueItem; search: 
               >
                 {def.filters.length > 0 && <div className="rpt-filters">
                   {def.filters.map((f) => (
-                    <FilterControl key={f.key} def={f} value={draft[f.key] ?? ""} onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} error={errors[f.key]} classFilter={draft.class ?? ""} />
+                    <FilterControl key={f.key} def={f} value={draft[f.key] ?? ""} onChange={(v) => {
+                      setDraft((d) => dropStaleExam(def.filters, { ...d, [f.key]: v }));
+                      // a filter's message goes once its value changes (it stayed under the field until the next run)
+                      setErrors((e) => (e[f.key] ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== f.key)) : e));
+                    }} error={errors[f.key]} classFilter={draft.class ?? ""} values={draft} />
                   ))}
                 </div>}
                 <div className="rpt-filters-actions">
@@ -425,7 +429,64 @@ function Viewer({ def, search, setSearch }: { def: ReportCatalogueItem; search: 
   );
 }
 
-function FilterControl({ def, value, onChange, error, classFilter }: { def: ReportFilterDef; value: string; onChange: (v: string) => void; error: string | undefined; classFilter: string }) {
+/**
+ * Change request 03-Dec-2026 (Module 06): an exam filter lists the exams of the class (and section) chosen above it, by
+ * each exam's class-sections ("scope"); options without one (the latest exam) always stay.
+ */
+function scopedOptions(def: ReportFilterDef, values: ReportFilterValues) {
+  const options = def.options ?? [];
+  if (!options.some((o) => o.scope)) return options;
+  const cs = values.classSection ?? "";
+  const cls = values.class ?? "";
+  const sec = values.section ?? "";
+  if (!cs && !cls) return options;
+  return options.filter((o) => !o.scope || (cs ? o.scope.includes(cs) : o.scope.some((s) => s.startsWith(`${cls}-`)) && (!sec || o.scope.includes(`${cls}-${sec}`))));
+}
+
+/** A chosen exam that is not of the newly chosen class or section is cleared. */
+function dropStaleExam(filters: ReportFilterDef[], values: ReportFilterValues): ReportFilterValues {
+  let out = values;
+  for (const f of filters) {
+    const v = out[f.key];
+    if (f.kind === "select" && v && f.options?.some((o) => o.scope) && !scopedOptions(f, out).some((o) => o.value === v)) out = { ...out, [f.key]: "" };
+  }
+  return out;
+}
+
+/** Class first, then its section: two lists for one class-section value ("7-B"). */
+function ClassSectionPicker({ value, onChange, error, classes }: { value: string; onChange: (v: string) => void; error: string | undefined; classes: Array<{ short: string; name: string; sections: string[] }> }) {
+  const parsed = classes.find((c) => value.startsWith(`${c.short}-`) && c.sections.includes(value.slice(c.short.length + 1)));
+  const [picked, setPicked] = useState(parsed?.short ?? "");
+  const cls = parsed?.short ?? picked;
+  const sections = classes.find((c) => c.short === cls)?.sections ?? [];
+  const section = parsed ? value.slice(parsed.short.length + 1) : "";
+  return (
+    <>
+      <Select
+        label="Class"
+        value={cls}
+        onChange={(e) => {
+          const c = e.target.value;
+          setPicked(c);
+          const s = classes.find((x) => x.short === c)?.sections ?? [];
+          onChange(s.length === 1 ? `${c}-${s[0]}` : "");
+        }}
+        options={[{ value: "", label: "Choose a class" }, ...classes.map((c) => ({ value: c.short, label: c.name }))]}
+        {...(error && !cls ? { error } : {})}
+      />
+      <Select
+        label="Section"
+        value={section}
+        disabled={!cls}
+        onChange={(e) => onChange(e.target.value ? `${cls}-${e.target.value}` : "")}
+        options={[{ value: "", label: cls ? "Choose a section" : "Choose a class first" }, ...sections.map((s) => ({ value: s, label: `${cls === "Prep" ? "Prep" : `Class ${cls}`}-${s}` }))]}
+        {...(error && cls ? { error } : {})}
+      />
+    </>
+  );
+}
+
+function FilterControl({ def, value, onChange, error, classFilter, values }: { def: ReportFilterDef; value: string; onChange: (v: string) => void; error: string | undefined; classFilter: string; values: ReportFilterValues }) {
   const ctx = useCtx();
   const classes = useQuery(metaQueries.classes(ctx.campus));
   const todayIso = today();
@@ -461,13 +522,14 @@ function FilterControl({ def, value, onChange, error, classFilter }: { def: Repo
       return <Select label={def.label} value={value} onChange={(e) => onChange(e.target.value)} options={[...(def.required ? [] : [{ value: "", label: "All sections" }]), ...sections.map((s) => ({ value: s, label: s }))]} {...errorProps} />;
     }
     case "classSection":
-      return <Select label={def.label} value={value} onChange={(e) => onChange(e.target.value)} options={(classes.data ?? []).flatMap((c) => c.sections.map((s) => ({ value: `${c.short}-${s}`, label: `${c.short === "Prep" ? "Prep" : `Class ${c.short}`}-${s}` })))} {...errorProps} />;
+      // Module 06: class first, then its section (one list of every class-section was long and mixed)
+      return <ClassSectionPicker value={value} onChange={onChange} error={error} classes={classes.data ?? []} />;
     case "gender":
       return <Select label={def.label} value={value} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: "Everyone" }, { value: "F", label: "Girls" }, { value: "M", label: "Boys" }]} {...errorProps} />;
     case "select": {
       // A group list follows the chosen class, as the section list does: it listed every group of the campus (test run F-146).
       const groups = def.key === "group" && classFilter ? classes.data?.find((c) => c.short === classFilter)?.groups : undefined;
-      const options = groups?.length ? (def.options ?? []).filter((o) => o.value === "" || groups.includes(o.value) || groups.includes(o.label)) : (def.options ?? []);
+      const options = groups?.length ? (def.options ?? []).filter((o) => o.value === "" || groups.includes(o.value) || groups.includes(o.label)) : scopedOptions(def, values);
       // a long list (the exam filters hold every class test of the last 62 days, over a thousand at a big campus) is searched
       // by typing, e.g. "10-Mumtaz Mahal-II Oct" (test run F-150)
       if (options.length > 40)

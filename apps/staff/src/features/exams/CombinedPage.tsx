@@ -28,7 +28,11 @@ const PRINT_DOCS: Array<{ value: PrintDoc; label: string }> = [
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1] ?? ""} ${m.slice(0, 4)}`;
 
-/** Combined (cumulative) results: two or more exams of one class weighted into one result, e.g. First Term 40% + Annual 60%. */
+/**
+ * Combined (cumulative) results: two or more exams of one class weighted into one result, e.g. Mid Term 40% + Final
+ * Term 60%, or a month's tests averaged. Change request 03-Dec-2026 (Module 06): the class first, then a section; its
+ * exams and its tests listed apart (tests by month); the class's exams ticked to start with, not every test.
+ */
 export function CombinedPage() {
   const ctx = useCtx();
   const options = useQuery(examsQueries.combinable(ctx));
@@ -49,28 +53,71 @@ export function CombinedPage() {
 
   const groups = options.data ?? [];
   const group = groups.find((g) => g.classShort === classKey) ?? groups[0];
-  // Until the user changes anything, every exam of the class is ticked with equal weights.
-  const picked = chosen ?? (group ? evenWeights(group.exams.filter((e) => e.category !== "BOARD").map((e) => e.id)) : {});
+  // Module 06: a section narrows the list to the exams and tests it sits (a class test is one section's)
+  const [sectionPick, setSectionPick] = useState("ALL");
+  const classSections = group?.sections ?? [];
+  const examsShown = (group?.exams ?? []).filter((e) => sectionPick === "ALL" || !e.sections?.length || e.sections.includes(sectionPick));
+  const termExams = examsShown.filter((e) => e.category !== "TEST");
+  const testExams = examsShown.filter((e) => e.category === "TEST");
+  // Until the user changes anything, the class's exams (not its tests or board results) are ticked with equal weights.
+  const picked = chosen ?? evenWeights(termExams.filter((e) => e.category !== "BOARD").map((e) => e.id));
   const chooseClass = (key: string) => {
     setClassKey(key);
+    setSectionPick("ALL");
     setPicked(null);
     setApplied([]);
     setSection("ALL");
     setPrintDoc(null);
   };
+  const chooseSection = (cs: string) => {
+    setSectionPick(cs);
+    setPicked(null);
+    setApplied([]);
+    setPrintDoc(null);
+  };
   const parts = Object.entries(picked).map(([examId, w]) => ({ examId, weight: Number(w) }));
   const check = weightsSchema.safeParse(parts);
   const sum = parts.reduce((a, p) => a + (Number.isFinite(p.weight) ? p.weight : 0), 0);
-  // Month quick-pick: that month's class tests (the old monthly class-test report).
-  const testMonths = [...new Set((group?.exams ?? []).filter((e) => e.category === "TEST").map((e) => e.startDate.slice(0, 7)))].sort();
+  // Month quick-pick: that month's tests (the old monthly class-test report).
+  const testMonths = [...new Set(testExams.map((e) => e.startDate.slice(0, 7)))].sort();
+  const testsOf = (m: string) => testExams.filter((e) => e.startDate.startsWith(m));
   const pickMonth = (m: string) => {
-    if (!m || !group) return;
-    setPicked(evenWeights(group.exams.filter((e) => e.category === "TEST" && e.startDate.startsWith(m)).map((e) => e.id)));
+    if (!m) return;
+    setPicked(evenWeights(testsOf(m).map((e) => e.id)));
   };
   const pickedMonth = testMonths.find((m) => {
-    const ids = (group?.exams ?? []).filter((e) => e.category === "TEST" && e.startDate.startsWith(m)).map((e) => e.id);
+    const ids = testsOf(m).map((e) => e.id);
     return ids.length > 0 && ids.length === Object.keys(picked).length && ids.every((id) => id in picked);
   });
+  const tick = (id: string, on: boolean) => setPicked(evenWeights(on ? [...Object.keys(picked), id] : Object.keys(picked).filter((x) => x !== id)));
+  const tickMany = (ids: string[], on: boolean) => setPicked(evenWeights(on ? [...new Set([...Object.keys(picked), ...ids])] : Object.keys(picked).filter((x) => !ids.includes(x))));
+  const examRow = (e: (typeof examsShown)[number]) => {
+    const on = e.id in picked;
+    return (
+      <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2">
+        <Checkbox
+          label={
+            <span className="grid">
+              <span className="font-medium">{e.name}</span>
+              <span className="text-small text-ink-muted">
+                {e.typeName ?? EXAMS_CATEGORY_LABEL[e.category]} · {formatDate(e.startDate)} · {e.totalMax} marks
+                {sectionPick === "ALL" && e.sections && e.sections.length === 1 ? ` · ${e.sections[0]}` : ""}
+              </span>
+            </span>
+          }
+          checked={on}
+          onChange={(ev) => tick(e.id, ev.target.checked)}
+        />
+        <span className="flex-1" />
+        {e.status === "DECLARED" ? <StatusBadge status="declared" icon="lock" /> : <StatusBadge status="draft" />}
+        {mode === "WEIGHTED" && (
+          <div className="w-28">
+            <Input aria-label={`${e.name} weight`} value={picked[e.id] ?? ""} disabled={!on} suffix="%" inputMode="numeric" amount onChange={(ev) => setPicked({ ...picked, [e.id]: ev.target.value.replace(/\D/g, "") })} />
+          </div>
+        )}
+      </li>
+    );
+  };
 
   const data = combined.data;
   const hasGender = Boolean(data?.rows.some((r) => r.gender));
@@ -87,7 +134,7 @@ export function CombinedPage() {
       <Panel
         id="combined-pick"
         title="Exams to combine"
-        description="Choose a class, tick its exams and give each a weight. The combined % is the weighted average; a fail in any part is a fail overall. Drafts show as provisional."
+        description="1. Choose the class, then a section if you want one. 2. Tick the exams and tests to add up. 3. Weighted (each exam's share adds up to 100%) or the average of the tests each student has. A fail in any part is a fail overall; drafts show as provisional."
         rise={0}
       >
         {options.isLoading ? (
@@ -98,51 +145,78 @@ export function CombinedPage() {
           <div className="grid gap-4">
             <div className="flex flex-wrap items-end gap-3">
               <div className="w-full sm:w-64">
-                <Select label="Class" value={group?.classShort ?? ""} onChange={(e) => chooseClass(e.target.value)} options={groups.map((g) => ({ value: g.classShort, label: `${g.className} · ${g.exams.length} ${g.exams.length === 1 ? "exam" : "exams"}` }))} />
+                <Select
+                  label="1. Class"
+                  value={group?.classShort ?? ""}
+                  onChange={(e) => chooseClass(e.target.value)}
+                  options={groups.map((g) => {
+                    const t = g.exams.filter((e) => e.category === "TEST").length;
+                    const x = g.exams.length - t;
+                    return { value: g.classShort, label: `${g.className} · ${x} ${x === 1 ? "exam" : "exams"} · ${t} ${t === 1 ? "test" : "tests"}` };
+                  })}
+                />
               </div>
-              {testMonths.length > 0 && (
-                <div className="w-full sm:w-64">
-                  <Select
-                    label="A month's class tests"
-                    value={pickedMonth ?? ""}
-                    onChange={(e) => pickMonth(e.target.value)}
-                    help="Ticks every class test of that month."
-                    options={[{ value: "", label: "Choose a month" }, ...testMonths.map((m) => ({ value: m, label: `${monthLabel(m)} · ${(group?.exams ?? []).filter((e) => e.category === "TEST" && e.startDate.startsWith(m)).length} tests` }))]}
-                  />
+              {classSections.length > 1 && (
+                <div className="w-full sm:w-56">
+                  <Select label="Section" value={sectionPick} onChange={(e) => chooseSection(e.target.value)} options={[{ value: "ALL", label: "Whole class" }, ...classSections.map((s) => ({ value: s, label: s }))]} />
                 </div>
               )}
-              {/* A class can have nearly 200 exams, all ticked to start with: one press clears them to tick a few by hand. */}
               <Button onClick={() => setPicked({})} disabled={Object.keys(picked).length === 0}>
                 Untick all
               </Button>
             </div>
-            <ul className="m-0 grid list-none gap-2 p-0">
-              {group?.exams.map((e) => {
-                const on = e.id in picked;
-                return (
-                  <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2">
-                    <Checkbox
-                      label={
-                        <span className="grid">
-                          <span className="font-medium">{e.name}</span>
-                          <span className="text-small text-ink-muted">
-                            {EXAMS_CATEGORY_LABEL[e.category]} · {formatDate(e.startDate)} · {e.totalMax} marks
-                          </span>
-                        </span>
-                      }
-                      checked={on}
-                      onChange={(ev) => setPicked(evenWeights(ev.target.checked ? [...Object.keys(picked), e.id] : Object.keys(picked).filter((x) => x !== e.id)))}
-                    />
-                    <span className="flex-1" />
-                    {e.status === "DECLARED" ? <StatusBadge status="declared" icon="lock" /> : <StatusBadge status="draft" />}
-                    <div className="w-28">
-                      <Input aria-label={`${e.name} weight`} value={picked[e.id] ?? ""} disabled={!on || mode === "AVERAGE"} suffix="%" inputMode="numeric" amount onChange={(ev) => setPicked({ ...picked, [e.id]: ev.target.value.replace(/\D/g, "") })} />
+            <fieldset className="m-0 grid gap-2 border-0 p-0">
+              <legend className="mb-2 text-small font-medium">
+                2. Exams <span className="font-normal text-ink-muted">({termExams.length})</span>
+              </legend>
+              {termExams.length ? <ul className="m-0 grid list-none gap-2 p-0">{termExams.map(examRow)}</ul> : <p className="m-0 text-small text-ink-muted">No exam of {group?.className ?? "this class"} yet this session.</p>}
+            </fieldset>
+            <fieldset className="m-0 grid gap-2 border-0 p-0">
+              <legend className="mb-2 text-small font-medium">
+                Tests <span className="font-normal text-ink-muted">({testExams.length}{sectionPick === "ALL" ? "" : ` of ${sectionPick}`})</span>
+              </legend>
+              {testExams.length === 0 ? (
+                <p className="m-0 text-small text-ink-muted">No test {sectionPick === "ALL" ? `of ${group?.className ?? "this class"}` : `of ${sectionPick}`} yet this session.</p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="w-full sm:w-64">
+                      <Select
+                        label="Tick one month's tests"
+                        value={pickedMonth ?? ""}
+                        onChange={(e) => pickMonth(e.target.value)}
+                        help="Only that month's tests stay ticked."
+                        options={[{ value: "", label: "Choose a month" }, ...testMonths.map((m) => ({ value: m, label: `${monthLabel(m)} · ${testsOf(m).length} tests` }))]}
+                      />
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
+                    <Button onClick={() => tickMany(testExams.map((e) => e.id), true)}>Tick every test</Button>
+                  </div>
+                  <div className="grid gap-2">
+                    {testMonths.map((m) => {
+                      const list = testsOf(m);
+                      const on = list.filter((e) => e.id in picked).length;
+                      return (
+                        <details key={m} className="rounded-md border border-border px-3 py-2" open={on > 0 && on < list.length}>
+                          <summary className="cursor-pointer select-none">
+                            <span className="font-medium">{monthLabel(m)}</span>
+                            <span className="text-small text-ink-muted">
+                              {" "}
+                              · {list.length} {list.length === 1 ? "test" : "tests"} · {on} ticked
+                            </span>
+                          </summary>
+                          <div className="mt-2 grid gap-2">
+                            <Checkbox label={<span className="text-small">Every test of {monthLabel(m)}</span>} checked={on === list.length} indeterminate={on > 0 && on < list.length} onChange={(ev) => tickMany(list.map((e) => e.id), ev.target.checked)} />
+                            <ul className="m-0 grid list-none gap-2 p-0">{list.map(examRow)}</ul>
+                          </div>
+                        </details>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </fieldset>
             <div className="flex flex-wrap items-center gap-4">
+              <span className="text-small font-medium">3. How to add them up</span>
               <Segmented
                 aria-label="How to combine"
                 value={mode}
@@ -170,6 +244,7 @@ export function CombinedPage() {
                   if (check.success) {
                     setApplied(parts);
                     setAppliedOpts({ mode, includeLast });
+                    if (sectionPick !== "ALL") setSection(sectionPick);
                   }
                 }}
               >

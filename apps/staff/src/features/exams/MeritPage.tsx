@@ -2,7 +2,7 @@ import { examsApi, examsQueries, type ExamsMeritList, type ExamsMeritRow } from 
 import { formatDateTime, formatPercent, formatSession } from "@mtb/domain";
 import { Banner, Button, Checkbox, DataTable, EmptyState, Input, Panel, Segmented, Select, SidePanel, Skeleton, useToast, type Column } from "@mtb/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
 import { Page, PageHeader } from "../../app/shell/page";
@@ -25,13 +25,19 @@ const columns: Array<Column<ExamsMeritRow>> = [
   { key: "grade", header: "Grade", width: 70, render: (r) => r.grade ?? "—" },
 ];
 
-/** Merit lists from declared results — scholarships in Activities use the saved lists. */
+/**
+ * Merit lists from declared results — scholarships in Activities use the saved lists. Change request 03-Dec-2026
+ * (Module 06): besides one exam's sections, a list can rank every student of a wing (or of classes chosen by hand)
+ * together, from each class's declared exam of one type (e.g. the Mid Term of Classes 6, 7 and 8).
+ */
 export function MeritPage() {
   const ctx = useCtx();
   const canManage = useCan("exams.manage");
   const readOnly = useReadOnly();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const [scope, setScope] = useState<"EXAM" | "WING">("EXAM");
+  const wide = useWideMerit(scope === "WING");
   // declared exams, newest first, 200 at a time (the server pages the list, contract change C9); the search narrows them
   const [examQuery, setExamQuery] = useState("");
   const examQ = useDeferredValue(examQuery.trim());
@@ -43,7 +49,11 @@ export function MeritPage() {
   const [sections, setSections] = useState<string[]>([]);
   const [top, setTop] = useState("10");
   const classes = exam ? sections.filter((s) => exam.classes.includes(s)) : [];
-  const merit = useQuery(examsQueries.merit(ctx, { examId: exam?.id ?? "", classes, top: Number(top) }));
+  const merit = useQuery(
+    scope === "WING"
+      ? examsQueries.merit(ctx, { examId: "", examIds: wide.examIds, ...(wide.levelId ? { levelId: wide.levelId } : {}), top: Number(top) })
+      : examsQueries.merit(ctx, { examId: exam?.id ?? "", classes, top: Number(top) }),
+  );
   const [title, setTitle] = useState("");
   const [purpose, setPurpose] = useState("");
   const [tried, setTried] = useState(false);
@@ -53,7 +63,10 @@ export function MeritPage() {
   const check = saveSchema.safeParse({ title, purpose });
   const errs = check.success ? {} : Object.fromEntries(check.error.issues.map((i) => [String(i.path[0]), i.message]));
   const save = useMutation({
-    mutationFn: () => examsApi.saveMeritList(ctx, { examId: exam!.id, classes, top: Number(top), title: title.trim(), purpose: purpose.trim() }),
+    mutationFn: () =>
+      scope === "WING"
+        ? examsApi.saveMeritList(ctx, { examId: "", examIds: wide.examIds, ...(wide.levelId ? { levelId: wide.levelId } : {}), top: Number(top), title: title.trim(), purpose: purpose.trim() })
+        : examsApi.saveMeritList(ctx, { examId: exam!.id, classes, top: Number(top), title: title.trim(), purpose: purpose.trim() }),
     onSuccess: (list) => {
       void queryClient.invalidateQueries({ queryKey: ["exams"] });
       toast({ title: `Merit list ${list.listNo} saved`, message: `${list.rows.length} students. Scholarships in Activities can now use it.` });
@@ -63,14 +76,80 @@ export function MeritPage() {
     },
   });
 
+  // the tie note and the save form, under either kind of list
+  const after = (
+    <>
+      {merit.data && merit.data.tiedAtCutOff > 0 && (
+        <Banner tone="info">
+          {merit.data.tiedAtCutOff} more {merit.data.tiedAtCutOff === 1 ? "student is" : "students are"} included because of a tie at rank {merit.data.rows[Number(top) - 1]?.rank}.
+        </Banner>
+      )}
+      {canManage && !readOnly && merit.data && merit.data.rows.length > 0 && (
+        <div className="grid gap-3 rounded-md border border-border p-4">
+          <span className="font-medium">Save this list</span>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Input label="Title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Talent scholarship 2026–27 · Class 7" error={tried ? errs.title : undefined} />
+            <Input label="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="Optional, for example 50% tuition concession for the top five" error={tried ? errs.purpose : undefined} />
+          </div>
+          {save.isError && <Banner tone="danger">{errorText(save.error)}</Banner>}
+          <div className="flex justify-end">
+            <Button
+              variant="primary"
+              icon="award"
+              loading={save.isPending}
+              onClick={() => {
+                setTried(true);
+                if (check.success) save.mutate();
+              }}
+            >
+              Save merit list
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <Page>
       <PageHeader title="Merit lists" />
       <ExamsNav />
       {(exams.isError || saved.isError) && <LoadError what="Merit lists" error={exams.error ?? saved.error} onRetry={() => void Promise.all([exams.refetch(), saved.refetch()])} />}
 
-      <Panel id="merit-draw" title="Draw a merit list" description="Ranked by percentage from declared results only. Equal percentages share a rank; students tied at the cut-off are all included." rise={0}>
-        {exams.isLoading ? (
+      <Panel
+        id="merit-draw"
+        title="Draw a merit list"
+        description="Ranked by percentage from declared results only. Equal percentages share a rank; students tied at the cut-off are all included."
+        rise={0}
+        actions={
+          <Segmented
+            aria-label="Merit list of"
+            value={scope}
+            onChange={(v) => setScope(v === "WING" ? "WING" : "EXAM")}
+            options={[
+              { value: "EXAM", label: "One exam" },
+              { value: "WING", label: "A wing or several classes" },
+            ]}
+          />
+        }
+      >
+        {scope === "WING" ? (
+          <div className="grid gap-4">
+            {wide.picker}
+            <div className="flex flex-wrap items-center gap-4">
+              <Segmented aria-label="How many" value={top} onChange={setTop} options={[{ value: "5", label: "Top 5" }, { value: "10", label: "Top 10" }, { value: "20", label: "Top 20" }, { value: "50", label: "Top 50" }]} />
+              {merit.data && wide.examIds.length > 0 && <span className="text-small text-ink-muted">{merit.data.examName}</span>}
+            </div>
+            {wide.examIds.length === 0 ? (
+              <EmptyState icon="award" title="Choose the exam and the classes" description="The list ranks every student of the ticked classes together on their own class's declared exam." />
+            ) : merit.isError ? (
+              <LoadError what="The merit list" error={merit.error} onRetry={() => void merit.refetch()} />
+            ) : (
+              <DataTable searchable={false} caption="Merit list preview" columns={columns} rows={merit.data?.rows ?? []} loading={merit.isLoading} density="dense" maxHeight={460} empty={<EmptyState icon="award" title="No complete results" description="No student of these classes has a complete, released result." />} />
+            )}
+            {wide.examIds.length > 0 && after}
+          </div>
+        ) : exams.isLoading ? (
           <Skeleton height={140} />
         ) : !exam && !examQ ? (
           <EmptyState icon="award" title={`No declared results in ${formatSession(ctx.session)}`} description="Merit lists can be drawn once an exam's results are declared." />
@@ -106,34 +185,7 @@ export function MeritPage() {
             ) : (
               <DataTable searchable={false} caption="Merit list preview" columns={columns} rows={merit.data?.rows ?? []} loading={merit.isLoading} density="dense" maxHeight={460} empty={<EmptyState icon="award" title="No complete results" description="No student in these sections has a complete, released result." />} />
             )}
-            {merit.data && merit.data.tiedAtCutOff > 0 && (
-              <Banner tone="info">
-                {merit.data.tiedAtCutOff} more {merit.data.tiedAtCutOff === 1 ? "student is" : "students are"} included because of a tie at rank {merit.data.rows[Number(top) - 1]?.rank}.
-              </Banner>
-            )}
-            {canManage && !readOnly && merit.data && merit.data.rows.length > 0 && (
-              <div className="grid gap-3 rounded-md border border-border p-4">
-                <span className="font-medium">Save this list</span>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <Input label="Title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Talent scholarship 2026–27 · Class 7" error={tried ? errs.title : undefined} />
-                  <Input label="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="Optional, for example 50% tuition concession for the top five" error={tried ? errs.purpose : undefined} />
-                </div>
-                {save.isError && <Banner tone="danger">{errorText(save.error)}</Banner>}
-                <div className="flex justify-end">
-                  <Button
-                    variant="primary"
-                    icon="award"
-                    loading={save.isPending}
-                    onClick={() => {
-                      setTried(true);
-                      if (check.success) save.mutate();
-                    }}
-                  >
-                    Save merit list
-                  </Button>
-                </div>
-              </div>
-            )}
+            {after}
           </div>
         )}
       </Panel>
@@ -241,4 +293,65 @@ export function MeritPage() {
       )}
     </Page>
   );
+}
+
+/**
+ * The picker of a merit list of several classes (Module 06): an exam type with declared results (exams and board results;
+ * tests are added up in Combined results), then a wing (its classes ticked) or classes chosen by hand. Each class gives
+ * its latest declared exam of that type.
+ */
+function useWideMerit(on: boolean): { examIds: string[]; levelId: string | undefined; picker: ReactNode } {
+  const ctx = useCtx();
+  const options = useQuery({ ...examsQueries.combinable(ctx), enabled: on });
+  const groups = options.data ?? [];
+  const types = [...new Map(groups.flatMap((g) => g.exams.filter((e) => e.status === "DECLARED" && e.category !== "TEST" && e.typeId).map((e) => [e.typeId!, e.typeName ?? e.name] as const))).entries()];
+  const [typePick, setTypePick] = useState("");
+  const typeId = types.some(([id]) => id === typePick) ? typePick : (types[0]?.[0] ?? "");
+  const typeName = types.find(([id]) => id === typeId)?.[1] ?? "exam";
+  const rows = groups.map((g) => ({ g, ex: g.exams.filter((e) => e.status === "DECLARED" && e.typeId === typeId).sort((a, b) => b.startDate.localeCompare(a.startDate))[0] }));
+  const wings = [...new Map(groups.filter((g) => g.levelId).map((g) => [g.levelId!, g.levelName ?? ""] as const)).entries()];
+  const [wingPick, setWingPick] = useState("");
+  const firstWing = wings.find(([id]) => rows.some((r) => r.g.levelId === id && r.ex))?.[0] ?? "HAND";
+  const wing = wingPick === "HAND" || wings.some(([id]) => id === wingPick) ? wingPick : firstWing;
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const shown = wing === "HAND" ? rows : rows.filter((r) => r.g.levelId === wing);
+  // a wing's classes start ticked; classes chosen by hand start unticked
+  const isOn = (cs: string) => ticks[cs] ?? wing !== "HAND";
+  const chosen = shown.filter((r) => r.ex && isOn(r.g.classShort));
+  const reset = () => setTicks({});
+  const picker = options.isLoading ? (
+    <Skeleton height={120} />
+  ) : options.isError ? (
+    <LoadError what="Declared exams" error={options.error} onRetry={() => void options.refetch()} />
+  ) : types.length === 0 ? (
+    <EmptyState icon="award" title={`No declared exams in ${formatSession(ctx.session)}`} description="A merit list of a wing uses each class's declared exam of one type, for example the Mid Term." />
+  ) : (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="w-full sm:w-64">
+          <Select label="Exam" value={typeId} onChange={(e) => { setTypePick(e.target.value); reset(); }} help="Each class's declared exam of this type." options={types.map(([id, name]) => ({ value: id, label: name }))} />
+        </div>
+        <div className="w-full sm:w-64">
+          <Select label="Wing" value={wing} onChange={(e) => { setWingPick(e.target.value); reset(); }} options={[...wings.map(([id, name]) => ({ value: id, label: `${name} wing` })), { value: "HAND", label: "Classes I choose" }]} />
+        </div>
+      </div>
+      <fieldset className="m-0 grid gap-2 border-0 p-0">
+        <legend className="mb-1 text-small text-ink-muted">
+          {chosen.length} of {shown.filter((r) => r.ex).length} classes with a declared {typeName} ticked
+        </legend>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {shown.map((r) => (
+            <Checkbox
+              key={r.g.classShort}
+              label={r.ex ? r.g.className : `${r.g.className} · no declared ${typeName}`}
+              disabled={!r.ex}
+              checked={Boolean(r.ex) && isOn(r.g.classShort)}
+              onChange={(e) => setTicks((t) => ({ ...t, [r.g.classShort]: e.target.checked }))}
+            />
+          ))}
+        </div>
+      </fieldset>
+    </div>
+  );
+  return { examIds: chosen.map((r) => r.ex!.id), levelId: wing !== "HAND" ? wing : undefined, picker };
 }

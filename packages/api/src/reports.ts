@@ -36,7 +36,15 @@ export interface ReportFilterDef {
    * For select (and month: the months offered). Lists built from data (fee heads, concession types, the session's
    * months, cashiers) are filled in for the ctx campus and session.
    */
-  options?: Array<{ value: string; label: string }>;
+  options?: Array<{
+    value: string;
+    label: string;
+    /**
+     * The class-sections an option belongs to ("7-A", "7-B"): an exam filter's exams (change request 03-Dec-2026,
+     * Module 06: the class and section are chosen first and the exam list follows them).
+     */
+    scope?: string[];
+  }>;
   /**
    * Default value; for dateRange "from|to". The tokens "today" and "monthStart" are sent as they are (the page turns
    * them into dates; the server resolves them again when the report runs). Every other default comes resolved: an

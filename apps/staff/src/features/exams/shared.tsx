@@ -38,8 +38,11 @@ export function ExamsNav() {
       label="Exams"
       items={[
         { to: "/exams", label: "Exams", icon: "exams", exact: true },
+        { to: "/exams/calendar", label: "Calendar", icon: "calendar" },
         { to: "/exams/combined", label: "Combined results", icon: "layers" },
         { to: "/exams/merit", label: "Merit lists", icon: "award" },
+        // the failure list is a report (class, then section, then exam); module pages open reports (user, 27-Nov-2026)
+        { to: "/reports/exam-failed", label: "Failed students", icon: "alertCircle" },
         { to: "/exams/history", label: "Student history", icon: "trendUp" },
         { to: "/exams/teachers", label: "Teacher performance", icon: "user" },
         { to: "/exams/university", label: "University", icon: "book" },
