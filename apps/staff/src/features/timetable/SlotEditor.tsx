@@ -3,7 +3,7 @@ import { Banner, Button, Combobox, Select, SidePanel, StatusBadge, Textarea, use
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useCtx } from "../../app/session";
-import { cellSlots, dayLong, errorText } from "./shared";
+import { cellSlots, dayLong, errorText, inWing, wingOptions } from "./shared";
 
 export interface SlotTarget {
   section: TimetableSection;
@@ -36,6 +36,8 @@ export function SlotEditor({ board, target, onClose }: { board: TimetableBoard; 
   const [room, setRoom] = useState(existing?.room ?? section.room);
   const [reason, setReason] = useState(existing?.override?.reason ?? "");
   const [serverError, setServerError] = useState<string | null>(null);
+  // teachers of the class's wing first (change request 03-Dec-2026: staff lists by wing); every wing on request
+  const [wing, setWing] = useState(section.levelId);
   const time = periodTime(board, section.classSection, day, period);
   const subjectName = (id: string) => board.subjects.find((s) => s.id === id)?.name ?? id;
 
@@ -68,6 +70,7 @@ export function SlotEditor({ board, target, onClose }: { board: TimetableBoard; 
       return t.start < mine.end && mine.start < t.end;
     };
     return [...board.teachers]
+      .filter((t) => inWing(t, wing) || t.id === teacherId || t.id === req?.teacherId)
       .map((t) => {
         const busy = others.find((s) => s.teacherId === t.id && sameTime(s));
         const qualified = t.subjectIds.includes(subjectId);
@@ -77,7 +80,7 @@ export function SlotEditor({ board, target, onClose }: { board: TimetableBoard; 
       })
       .sort((a, b) => Number(b.allotted) - Number(a.allotted) || Number(a.busy) - Number(b.busy) || Number(b.qualified) - Number(a.qualified) || a.t.name.localeCompare(b.t.name))
       .map((x) => ({ value: x.t.id, label: `${x.t.name}${x.allotted ? " (allotted)" : x.qualified ? "" : " · not set up for this subject"}`, hint: x.hint, keywords: [x.t.name] }));
-  }, [board, others, day, period, subjectId, req?.teacherId, section.classSection]);
+  }, [board, others, day, period, subjectId, req?.teacherId, section.classSection, wing, teacherId]);
 
   const save = useMutation({
     mutationFn: (clear: boolean) =>
@@ -169,6 +172,13 @@ export function SlotEditor({ board, target, onClose }: { board: TimetableBoard; 
             help={req && !req.teacherId ? "No teacher is allotted for this subject in Setup › Teachers. Choose one here." : undefined}
           />
         )}
+        <Select
+          label="Teachers from"
+          value={wing}
+          onChange={(e) => setWing(e.target.value)}
+          options={[{ value: "", label: "Every wing" }, ...wingOptions(board).map((w) => ({ value: w.value, label: `${w.label} wing${w.value === section.levelId ? " (this class)" : ""}` }))]}
+          help={wing ? `${teacherOptions.length} ${teacherOptions.length === 1 ? "teacher" : "teachers"} of this wing (staff record, or classes they teach). Choose Every wing for the rest.` : undefined}
+        />
         <Combobox label="Teacher" required value={teacherId} onValueChange={setTeacherId} options={teacherOptions} placeholder="Choose a teacher" searchPlaceholder="Type a name" />
         {(board.rooms.length > 0 || room) && (
           <Select

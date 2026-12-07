@@ -131,6 +131,8 @@ import { Route as AppTeachingLeaveRouteImport } from './routes/_app/teaching/lea
 import { Route as AppTeachingNotificationsRouteImport } from './routes/_app/teaching/notifications'
 import { Route as AppTeachingTimetableRouteImport } from './routes/_app/teaching/timetable'
 import { Route as AppTimetableIndexRouteImport } from './routes/_app/timetable/index'
+import { Route as AppTimetableGenerateRouteImport } from './routes/_app/timetable/generate'
+import { Route as AppTimetableHistoryRouteImport } from './routes/_app/timetable/history'
 import { Route as AppTimetablePeriodsRouteImport } from './routes/_app/timetable/periods'
 import { Route as AppTimetableSubstitutionsRouteImport } from './routes/_app/timetable/substitutions'
 import { Route as AppTimetableTeachersRouteImport } from './routes/_app/timetable/teachers'
@@ -794,6 +796,16 @@ const AppTimetableIndexRoute = AppTimetableIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppTimetableRoute,
 } as any)
+const AppTimetableGenerateRoute = AppTimetableGenerateRouteImport.update({
+  id: '/generate',
+  path: '/generate',
+  getParentRoute: () => AppTimetableRoute,
+} as any)
+const AppTimetableHistoryRoute = AppTimetableHistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
+  getParentRoute: () => AppTimetableRoute,
+} as any)
 const AppTimetablePeriodsRoute = AppTimetablePeriodsRouteImport.update({
   id: '/periods',
   path: '/periods',
@@ -1164,6 +1176,8 @@ export interface FileRoutesByFullPath {
   '/teaching/leave': typeof AppTeachingLeaveRoute
   '/teaching/notifications': typeof AppTeachingNotificationsRoute
   '/teaching/timetable': typeof AppTeachingTimetableRoute
+  '/timetable/generate': typeof AppTimetableGenerateRoute
+  '/timetable/history': typeof AppTimetableHistoryRoute
   '/timetable/periods': typeof AppTimetablePeriodsRoute
   '/timetable/substitutions': typeof AppTimetableSubstitutionsRoute
   '/timetable/teachers': typeof AppTimetableTeachersRoute
@@ -1321,6 +1335,8 @@ export interface FileRoutesByTo {
   '/teaching/leave': typeof AppTeachingLeaveRoute
   '/teaching/notifications': typeof AppTeachingNotificationsRoute
   '/teaching/timetable': typeof AppTeachingTimetableRoute
+  '/timetable/generate': typeof AppTimetableGenerateRoute
+  '/timetable/history': typeof AppTimetableHistoryRoute
   '/timetable/periods': typeof AppTimetablePeriodsRoute
   '/timetable/substitutions': typeof AppTimetableSubstitutionsRoute
   '/timetable/teachers': typeof AppTimetableTeachersRoute
@@ -1495,6 +1511,8 @@ export interface FileRoutesById {
   '/_app/teaching/leave': typeof AppTeachingLeaveRoute
   '/_app/teaching/notifications': typeof AppTeachingNotificationsRoute
   '/_app/teaching/timetable': typeof AppTeachingTimetableRoute
+  '/_app/timetable/generate': typeof AppTimetableGenerateRoute
+  '/_app/timetable/history': typeof AppTimetableHistoryRoute
   '/_app/timetable/periods': typeof AppTimetablePeriodsRoute
   '/_app/timetable/substitutions': typeof AppTimetableSubstitutionsRoute
   '/_app/timetable/teachers': typeof AppTimetableTeachersRoute
@@ -1669,6 +1687,8 @@ export interface FileRouteTypes {
     | '/teaching/leave'
     | '/teaching/notifications'
     | '/teaching/timetable'
+    | '/timetable/generate'
+    | '/timetable/history'
     | '/timetable/periods'
     | '/timetable/substitutions'
     | '/timetable/teachers'
@@ -1826,6 +1846,8 @@ export interface FileRouteTypes {
     | '/teaching/leave'
     | '/teaching/notifications'
     | '/teaching/timetable'
+    | '/timetable/generate'
+    | '/timetable/history'
     | '/timetable/periods'
     | '/timetable/substitutions'
     | '/timetable/teachers'
@@ -1999,6 +2021,8 @@ export interface FileRouteTypes {
     | '/_app/teaching/leave'
     | '/_app/teaching/notifications'
     | '/_app/teaching/timetable'
+    | '/_app/timetable/generate'
+    | '/_app/timetable/history'
     | '/_app/timetable/periods'
     | '/_app/timetable/substitutions'
     | '/_app/timetable/teachers'
@@ -2929,6 +2953,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTimetableIndexRouteImport
       parentRoute: typeof AppTimetableRoute
     }
+    '/_app/timetable/generate': {
+      id: '/_app/timetable/generate'
+      path: '/generate'
+      fullPath: '/timetable/generate'
+      preLoaderRoute: typeof AppTimetableGenerateRouteImport
+      parentRoute: typeof AppTimetableRoute
+    }
+    '/_app/timetable/history': {
+      id: '/_app/timetable/history'
+      path: '/history'
+      fullPath: '/timetable/history'
+      preLoaderRoute: typeof AppTimetableHistoryRouteImport
+      parentRoute: typeof AppTimetableRoute
+    }
     '/_app/timetable/periods': {
       id: '/_app/timetable/periods'
       path: '/periods'
@@ -3604,6 +3642,8 @@ const AppTeachingRouteWithChildren = AppTeachingRoute._addFileChildren(
 )
 
 interface AppTimetableRouteChildren {
+  AppTimetableGenerateRoute: typeof AppTimetableGenerateRoute
+  AppTimetableHistoryRoute: typeof AppTimetableHistoryRoute
   AppTimetablePeriodsRoute: typeof AppTimetablePeriodsRoute
   AppTimetableSubstitutionsRoute: typeof AppTimetableSubstitutionsRoute
   AppTimetableTeachersRoute: typeof AppTimetableTeachersRoute
@@ -3612,6 +3652,8 @@ interface AppTimetableRouteChildren {
 }
 
 const AppTimetableRouteChildren: AppTimetableRouteChildren = {
+  AppTimetableGenerateRoute: AppTimetableGenerateRoute,
+  AppTimetableHistoryRoute: AppTimetableHistoryRoute,
   AppTimetablePeriodsRoute: AppTimetablePeriodsRoute,
   AppTimetableSubstitutionsRoute: AppTimetableSubstitutionsRoute,
   AppTimetableTeachersRoute: AppTimetableTeachersRoute,

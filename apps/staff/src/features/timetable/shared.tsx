@@ -1,6 +1,7 @@
 import {
   ApiError,
   attendanceQueries,
+  breaksAfter,
   clockTime,
   countLessons,
   findTimetableClashes,
@@ -13,6 +14,7 @@ import {
   TIMETABLE_DAYS,
   timetableQueries,
   toMinutes,
+  type BellDay,
   type BellSchedule,
   type TimetableBoard,
   type TimetableClash,
@@ -63,6 +65,8 @@ const NAV: SubNavItem[] = [
   { to: "/timetable/substitutions", label: "Cover for absent teachers", icon: "refresh" },
   { to: "/timetable/weekly", label: "Periods per subject", icon: "listChecks" },
   { to: "/timetable/periods", label: "Bell timings", icon: "clock" },
+  { to: "/timetable/generate", label: "Generate timings", icon: "bolt" },
+  { to: "/timetable/history", label: "History", icon: "folderOpen" },
 ];
 
 export function TimetableShell({ title, context, actions, meta, children }: { title: string; context?: ReactNode; actions?: ReactNode; meta?: ReactNode; children: ReactNode }) {
@@ -122,6 +126,15 @@ export function useCanEdit(): boolean {
 }
 
 export const dayLong = (d: TimetableDay) => TIMETABLE_DAYS.find((x) => x.day === d)!.long;
+
+/** "break 10:10–10:35 after period 4" or, with more breaks, "breaks after periods 2 (09:00–09:10) and 4 (10:10–10:30)". */
+export function breakText(day: BellDay): string {
+  const list = day.breaks ?? (day.breakStart ? [{ after: day.periods.find((p) => p.end === day.breakStart)?.no ?? 0, start: day.breakStart, end: day.breakEnd ?? day.breakStart }] : []);
+  if (!list.length) return "no break";
+  if (list.length === 1) return `break ${clockTime(list[0]!.start)}–${clockTime(list[0]!.end)} after period ${list[0]!.after}`;
+  const parts = list.map((b) => `${b.after} (${clockTime(b.start)}–${clockTime(b.end)})`);
+  return `breaks after periods ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
 export const dayShort = (d: TimetableDay) => TIMETABLE_DAYS.find((x) => x.day === d)!.short;
 
 export interface BoardIndex {
@@ -217,9 +230,11 @@ export function TimetableGrid({
   const todayDay = useTodayDay();
   const max = periodCount ?? Math.max(schedule.normal.periods, schedule.friday.periods);
   const periods = Array.from({ length: max }, (_, i) => i + 1);
-  const breakAfter = schedule.normal.breakAfter;
   const days = board.days?.[schedule.id] ?? { normal: board.normal, friday: board.friday };
   const normal = days.normal;
+  // a narrow column after every break of the day (change request 03-Dec-2026: more than one break)
+  const breakSet = new Set(breaksAfter(normal).filter((b) => b < max));
+  const breakAt = (p: number) => normal.breaks?.find((b) => b.after === p) ?? (normal.breakStart && breakSet.has(p) ? { start: normal.breakStart } : undefined);
   const rowsPerDay = streams.length || 1;
   const open = (day: TimetableDay, p: number) => p <= (periodCount ? Math.max(...(board.schedules ?? [schedule]).map((s) => periodsOn(s, day))) : periodsOn(schedule, day));
   let n = 0;
@@ -270,7 +285,7 @@ export function TimetableGrid({
                     <b>Period {p}</b>
                     {t ? `${clockTime(t.start)}` : "—"}
                   </th>
-                  {p === breakAfter && <th className="tt-break" aria-label={`Break ${normal.breakStart ? clockTime(normal.breakStart) : ""}`} />}
+                  {breakSet.has(p) && <th className="tt-break" aria-label={`Break ${breakAt(p) ? clockTime(breakAt(p)!.start) : ""}`} />}
                 </Fragment>
               );
             })}
@@ -297,12 +312,12 @@ export function TimetableGrid({
                   {periods.map((p) => {
                     const inDay = open(day, p);
                     const whole = !streams.length || !split?.(day, p);
-                    if (whole && !first) return p === breakAfter ? <Fragment key={p} /> : null;
+                    if (whole && !first) return breakSet.has(p) ? <Fragment key={p} /> : null;
                     const c = inDay ? cell(day, p, whole ? null : stream) : null;
                     return (
                       <Fragment key={p}>
                         {renderCell(c, day, p, long, whole ? rowsPerDay : undefined)}
-                        {p === breakAfter && first && (
+                        {breakSet.has(p) && first && (
                           <td className="tt-break" aria-hidden="true" rowSpan={rowsPerDay}>
                             {isFriday(day) ? "" : "Break"}
                           </td>
@@ -441,7 +456,7 @@ export function PrintTimetable({
         </tbody>
       </table>
       <p style={{ fontSize: "8pt" }}>
-        {schedule.name}: break {days.normal.breakStart ? `${clockTime(days.normal.breakStart)}–${clockTime(days.normal.breakEnd!)}` : "none"} after period {schedule.normal.breakAfter}. Friday: {schedule.friday.periods} periods of {schedule.friday.periodMins} minutes, school closes at {clockTime(days.friday.offTime)}.
+        {schedule.name}: {breakText(days.normal)}. Friday: {schedule.friday.periods} periods of {schedule.friday.periodMins} minutes, school closes at {clockTime(days.friday.offTime)}.
         {streams.length > 0 ? ` G: group (${streams.map((s) => `${streamShort(s)} = ${s}`).join(", ")}).` : ""}
       </p>
     </div>
@@ -575,17 +590,29 @@ export const slotsOf = (board: TimetableBoard, pred: (s: TimetableSlot) => boole
 /* ------------------------------------------------------------------ Filters for the all-teachers views and slips */
 
 export interface StaffFilter {
-  /** Class level id ("lv-sec"), or "" for every level. */
+  /** Wing: a class level id ("lv-sec"), or "" for every wing. */
   level: string;
   gender: "" | "F" | "M";
   shift: "" | "MORNING" | "EVENING";
 }
 
-/** Teachers with a lesson in a section of the chosen level and shift, of the chosen gender (all teachers with lessons when no filter). */
+/**
+ * Teachers of the chosen wing (class level) and shift, of the chosen gender: with a lesson in a section of that wing, or
+ * of that wing on their staff record (change request 03-Dec-2026: staff lists by wing). Without a wing: every teacher
+ * with lessons.
+ */
 export function filterTeachers(board: TimetableBoard, f: StaffFilter): TimetableTeacher[] {
   const ok = new Set(board.sections.filter((s) => (!f.level || s.levelId === f.level) && (!f.shift || s.shift === f.shift)).map((s) => s.classSection));
-  return board.teachers.filter((t) => (!f.gender || t.gender === f.gender) && board.slots.some((s) => s.teacherId === t.id && ok.has(s.classSection)));
+  return board.teachers.filter(
+    (t) => (!f.gender || t.gender === f.gender) && (board.slots.some((s) => s.teacherId === t.id && ok.has(s.classSection)) || (!!f.level && !f.shift && !!t.levelIds?.includes(f.level))),
+  );
 }
+
+/** Is the teacher of this wing (staff record or classes taught)? Every teacher is when the server sends no wings. */
+export const inWing = (t: TimetableTeacher, wing: string) => !wing || !t.levelIds || t.levelIds.includes(wing);
+
+/** The wings (class levels) of the campus's sections, for wing pickers. */
+export const wingOptions = (board: TimetableBoard) => [...new Map(board.sections.map((s) => [s.levelId, s.level])).entries()].filter(([id]) => id).map(([value, label]) => ({ value, label }));
 
 /** Levels and shifts that have sections at this campus. */
 export function boardLevels(board: TimetableBoard) {
@@ -598,7 +625,7 @@ export function StaffFilters({ board, value, onChange }: { board: TimetableBoard
   const { levels, shifts } = boardLevels(board);
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <Select label="Class level" value={value.level} onChange={(e) => onChange({ ...value, level: e.target.value })} options={[{ value: "", label: "All levels" }, ...levels]} />
+      <Select label="Wing" value={value.level} onChange={(e) => onChange({ ...value, level: e.target.value })} options={[{ value: "", label: "All wings" }, ...levels]} />
       <Select
         label="Teachers"
         value={value.gender}

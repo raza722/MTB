@@ -258,3 +258,15 @@ button.tt-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-off
   .tt-print-only .tt-print-slip { break-inside: avoid; margin-bottom: 8pt; }
   .tt-print-only .tt-print-slip h2 { font-size: 10pt; margin: 0 0 2pt; }
 }
+
+/* ---------- Change request 03-Dec-2026 (Module 05): more breaks, the generator, the history ---------- */
+.tt-form-wide { grid-column: 1 / -1; }
+.tt-form-wide .mtb-field { min-width: 120px; max-width: 160px; }
+.tt-history-kpis { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+/* the generated day on paper: no fade-in (it would restart in print and leave the rows blank) */
+@media print {
+  .tt-print-only .tt-preview { margin-top: 8pt; font-size: 10pt; }
+  .tt-print-only .tt-preview tr { animation: none; }
+  .tt-print-only .tt-preview th, .tt-print-only .tt-preview td { text-align: left; color: #000; }
+  .tt-print-only .tt-preview tr.is-break td { background: #eee; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

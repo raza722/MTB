@@ -1,6 +1,7 @@
-import { clockTime, CLASH_LABEL, dayPlanOf, placedBySubject, reqKey, scheduleOf, sectionPeriodsOn, streamShort, TIMETABLE_DAYS, type TimetableBoard, type TimetableClash, type TimetableDay, type TimetableSection, type TimetableSlot } from "@mtb/api";
+import { clockTime, CLASH_LABEL, dayPlanOf, placedBySubject, reqKey, scheduleOf, sectionPeriodsOn, streamShort, TIMETABLE_DAYS, timetableApi, timetableQueries, type CampusCode, type TimetableBoard, type TimetableClash, type TimetableDay, type TimetableSection, type TimetableSlot } from "@mtb/api";
 import { formatDateTime } from "@mtb/domain";
-import { Banner, Button, EmptyState, Icon, Panel, Segmented, Select, Skeleton, StatusBadge } from "@mtb/ui";
+import { Banner, Button, ConfirmDialog, EmptyState, Icon, Modal, Panel, Segmented, Select, Skeleton, StatusBadge, useToast } from "@mtb/ui";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties } from "react";
 import { RequireSingleCampus } from "../../app/shell/page";
 import { useCtx } from "../../app/session";
@@ -10,6 +11,7 @@ import {
   cellSlots,
   collapseDays,
   dayLong,
+  errorText,
   isSplit,
   PrintArea,
   PrintMatrix,
@@ -229,6 +231,29 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
   const canEdit = useCanEdit() && !!board && !board.readOnly;
   const [target, setTarget] = useState<SlotTarget | null>(null);
   const [printAll, setPrintAll] = useState(false);
+  // change request 03-Dec-2026 (Module 05): delete a lesson straight from the week, clear a class's day or week
+  const [deleting, setDeleting] = useState<SlotTarget | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [clearDay, setClearDay] = useState("");
+  const toast = useToast();
+  const qc = useQueryClient();
+  const del = useMutation({
+    mutationFn: (t: SlotTarget) =>
+      timetableApi.saveSlot({ campus: ctx.campus as CampusCode, session: ctx.session, classSection: t.section.classSection, stream: t.stream ?? null, day: t.day, period: t.period, subjectId: null, teacherId: null, room: "" }),
+    onSuccess: (_r, t) => {
+      void qc.invalidateQueries({ queryKey: timetableQueries.board(ctx).queryKey });
+      setDeleting(null);
+      toast({ title: `${t.section.classSection} · ${dayLong(t.day)} period ${t.period} deleted`, message: "The period is free now. The timetable before today's changes is kept under History." });
+    },
+  });
+  const clear = useMutation({
+    mutationFn: (cs: string) => timetableApi.clearSection(ctx, cs, clearDay ? (Number(clearDay) as TimetableDay) : undefined),
+    onSuccess: (r, cs) => {
+      void qc.invalidateQueries({ queryKey: timetableQueries.board(ctx).queryKey });
+      setClearing(false);
+      toast({ title: `${cs}: ${r.cleared} ${r.cleared === 1 ? "period" : "periods"} cleared`, message: `${clearDay ? dayLong(Number(clearDay) as TimetableDay) : "The whole week"} is free now. The timetable before today's changes is kept under History.` });
+    },
+  });
   const view = search.view ?? "class";
   const todayDay = useTodayDay();
   const day = (search.day && search.day >= 1 && search.day <= 6 ? search.day : (todayDay ?? 1)) as TimetableDay;
@@ -279,6 +304,19 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
             <Button icon="printer" onClick={() => print(false)}>
               Print
             </Button>
+            {canEdit && view === "class" && section && (
+              <Button
+                icon="trash"
+                variant="danger-quiet"
+                onClick={() => {
+                  clear.reset();
+                  setClearDay("");
+                  setClearing(true);
+                }}
+              >
+                Clear lessons…
+              </Button>
+            )}
             <Button icon="printer" variant="quiet" onClick={() => print(true)}>
               Print all classes
             </Button>
@@ -329,7 +367,18 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
                 {section && st && (
                   <div className="grid min-w-0 gap-4">
                     <SectionSummary board={board} idx={idx} section={section} st={st} />
-                    <ClassWeek key={section.classSection} board={board} idx={idx} section={section} canEdit={canEdit} onEdit={setTarget} />
+                    <ClassWeek
+                      key={section.classSection}
+                      board={board}
+                      idx={idx}
+                      section={section}
+                      canEdit={canEdit}
+                      onEdit={setTarget}
+                      onDelete={(t) => {
+                        del.reset();
+                        setDeleting(t);
+                      }}
+                    />
                     <div className="tt-side-row">
                       <SubjectsTable board={board} idx={idx} section={section} />
                       <SectionChecks board={board} idx={idx} section={section} onOpen={openClash} />
@@ -414,6 +463,55 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
             </PrintArea>
 
             {target && <SlotEditor key={`${target.section.classSection}-${target.day}-${target.period}-${target.stream ?? ""}`} board={board} target={target} onClose={() => setTarget(null)} />}
+            {deleting && (
+              <ConfirmDialog
+                open
+                tone="danger"
+                onClose={() => setDeleting(null)}
+                onConfirm={() => del.mutate(deleting)}
+                title={`Delete ${deleting.section.classSection}'s lesson on ${dayLong(deleting.day)}, period ${deleting.period}?`}
+                message={`${(() => {
+                  const s = cellSlots(board, deleting.section.classSection, deleting.day, deleting.period).find((x) => (x.stream ?? null) === (deleting.stream ?? null));
+                  return s ? `${idx.subject(s.subjectId).name} with ${idx.teacher(s.teacherId)?.name ?? "no teacher"}` : "The lesson";
+                })()} comes off the timetable; the period is free. Cover arranged for it from today goes too.`}
+                confirmLabel="Delete lesson"
+                loading={del.isPending}
+                error={del.isError ? errorText(del.error) : undefined}
+              />
+            )}
+            {clearing && section && (
+              <Modal
+                open
+                onClose={() => !clear.isPending && setClearing(false)}
+                title={`Clear ${section.classSection}'s lessons`}
+                description="Every group's lessons come off the timetable. The timetable before today's changes is kept under History, so it can be restored."
+                footer={
+                  <>
+                    <Button variant="quiet" onClick={() => setClearing(false)} disabled={clear.isPending}>
+                      Cancel
+                    </Button>
+                    <Button variant="danger" icon="trash" loading={clear.isPending} loadingLabel="Clearing…" onClick={() => clear.mutate(section.classSection)}>
+                      {clearDay ? `Clear ${dayLong(Number(clearDay) as TimetableDay)}` : "Clear the whole week"}
+                    </Button>
+                  </>
+                }
+              >
+                <div className="grid gap-3">
+                  <Select
+                    label="Day"
+                    value={clearDay}
+                    onChange={(e) => setClearDay(e.target.value)}
+                    options={[{ value: "", label: "The whole week" }, ...TIMETABLE_DAYS.map((d) => ({ value: String(d.day), label: d.long }))]}
+                    help={`${board.slots.filter((x) => x.classSection === section.classSection && (!clearDay || x.day === Number(clearDay))).length} periods with a lesson.`}
+                  />
+                  {clear.isError && (
+                    <Banner tone="danger" title="Not cleared.">
+                      {errorText(clear.error)}
+                    </Banner>
+                  )}
+                </div>
+              </Modal>
+            )}
           </>
         )}
       </RequireSingleCampus>

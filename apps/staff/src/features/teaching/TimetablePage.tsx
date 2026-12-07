@@ -109,8 +109,9 @@ function DayList({ day, bell, isToday }: { day: TeacherWeekDay; bell: BellDay; i
   for (const bp of bell.periods) {
     if (!day.periods.some((p) => p.period === bp.no || overlaps(p, bp))) rows.push({ kind: "free", no: bp.no, start: bp.start, end: bp.end });
   }
-  const brk = bell.breakStart ? { start: bell.breakStart, end: bell.breakEnd ?? bell.breakStart } : null;
-  if (brk && !day.periods.some((p) => overlaps(p, brk))) rows.push({ kind: "break", ...brk });
+  // every break of the day (change request 03-Dec-2026: more than one break); the first one when the server sends no list
+  const brks = bell.breaks ?? (bell.breakStart ? [{ start: bell.breakStart, end: bell.breakEnd ?? bell.breakStart }] : []);
+  for (const brk of brks) if (!day.periods.some((p) => overlaps(p, brk))) rows.push({ kind: "break", start: brk.start, end: brk.end });
   const order = { lesson: 0, break: 1, free: 2 } as const;
   rows.sort((a, b) => (a.start === b.start ? order[a.kind] - order[b.kind] : a.start < b.start ? -1 : 1));
   return (

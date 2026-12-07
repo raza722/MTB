@@ -1,4 +1,4 @@
-import { CLASH_LABEL, clockTime, isFriday, periodsInWeek, periodsOn, placedBySubject, reqKey, scheduleOf, streamShort, TIMETABLE_DAYS, type BellDay, type TimetableBoard, type TimetableClash, type TimetableDay, type TimetableSection, type TimetableSlot } from "@mtb/api";
+import { breaksAfter, CLASH_LABEL, clockTime, isFriday, periodsInWeek, periodsOn, placedBySubject, reqKey, scheduleOf, streamShort, TIMETABLE_DAYS, type BellDay, type TimetableBoard, type TimetableClash, type TimetableDay, type TimetableSection, type TimetableSlot } from "@mtb/api";
 import { Button, cx, Icon, Input, Segmented, Select, StatusBadge, Switch } from "@mtb/ui";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState, type CSSProperties } from "react";
@@ -235,13 +235,20 @@ interface Piece {
 
 const sameLesson = (a: TimetableSlot, b: TimetableSlot) => a.subjectId === b.subjectId && a.teacherId === b.teacherId && a.room === b.room;
 
-/** The section's week as runs: the same lesson in periods next to each other (not across the break) is one cell. */
-function buildWeek(board: TimetableBoard, section: TimetableSection, max: number, breakAfter: number, join: boolean): Map<TimetableDay, WeekCell[]> {
+/** The section's week as runs: the same lesson in periods next to each other (not across a break) is one cell. */
+function buildWeek(board: TimetableBoard, section: TimetableSection, max: number, breaks: number[], join: boolean): Map<TimetableDay, WeekCell[]> {
   const cs = section.classSection;
   const sc = scheduleOf(board, cs);
   const groups = section.streams;
   const rows = groups.length || 1;
-  const halves: Array<[number, number]> = breakAfter ? [[1, breakAfter], [breakAfter + 1, max]] : [[1, max]];
+  // the stretches of periods between breaks
+  const halves: Array<[number, number]> = [];
+  let from = 1;
+  for (const b of breaks) {
+    halves.push([from, b]);
+    from = b + 1;
+  }
+  halves.push([from, max]);
   const out = new Map<TimetableDay, WeekCell[]>();
   for (const { day } of TIMETABLE_DAYS) {
     const pieces = new Map<number, Piece[]>();
@@ -298,7 +305,22 @@ type Severity = "BLOCK" | "WARN" | undefined;
 /** Red for a clash; amber for a warning about this lesson (a teacher's weekly total is not one lesson's fault). */
 const severityOf = (clashes: TimetableClash[]): Severity => (clashes.some((c) => c.severity === "BLOCK") ? "BLOCK" : clashes.some((c) => c.kind !== "TEACHER_OVER_WEEK") ? "WARN" : undefined);
 
-export function ClassWeek({ board, idx, section, canEdit, onEdit }: { board: TimetableBoard; idx: BoardIndex; section: TimetableSection; canEdit: boolean; onEdit: (t: SlotTarget) => void }) {
+export function ClassWeek({
+  board,
+  idx,
+  section,
+  canEdit,
+  onEdit,
+  onDelete,
+}: {
+  board: TimetableBoard;
+  idx: BoardIndex;
+  section: TimetableSection;
+  canEdit: boolean;
+  onEdit: (t: SlotTarget) => void;
+  /** Delete a lesson straight from the week (asks first). */
+  onDelete?: (t: SlotTarget) => void;
+}) {
   const todayDay = useTodayDay();
   const [sel, setSel] = useState<{ day: TimetableDay; period: number; stream: string | null } | null>(null);
   const [showWarnings, setShowWarnings] = useState(false);
@@ -306,16 +328,21 @@ export function ClassWeek({ board, idx, section, canEdit, onEdit }: { board: Tim
   const sc = scheduleOf(board, cs);
   const days = daysOf(board, cs);
   const max = Math.max(sc.normal.periods, sc.friday.periods);
-  const breakAfter = sc.normal.breakAfter > 0 && sc.normal.breakAfter < max ? sc.normal.breakAfter : 0;
+  // a narrow column after every break of the day (change request 03-Dec-2026: more than one break)
+  const breaks = useMemo(() => breaksAfter(days.normal).filter((b) => b > 0 && b < max), [days.normal, max]);
   const groups = section.streams;
   const rows = groups.length || 1;
-  const week = useMemo(() => buildWeek(board, section, max, breakAfter, true), [board, section, max, breakAfter]);
+  const week = useMemo(() => buildWeek(board, section, max, breaks, true), [board, section, max, breaks]);
 
   const lead = groups.length ? 3 : 2;
-  const colOf = (p: number) => lead + (p - 1) + (breakAfter && p > breakAfter ? 1 : 0);
+  const colOf = (p: number) => lead + (p - 1) + breaks.filter((b) => b < p).length;
+  /** The column of the break after period b. */
+  const breakCol = (b: number) => colOf(b) + 1;
   // 12 periods fit in about 930px: the week scrolls sideways only on a narrower screen.
-  const template = `104px ${groups.length ? "64px " : ""}${breakAfter ? `repeat(${breakAfter}, minmax(60px, 1fr)) 24px repeat(${max - breakAfter}, minmax(60px, 1fr))` : `repeat(${max}, minmax(60px, 1fr))`}`;
-  const minWidth = 104 + (groups.length ? 70 : 0) + (breakAfter ? 30 : 0) + max * 66;
+  const stretch = (n: number) => `repeat(${n}, minmax(60px, 1fr))`;
+  const spans = [...breaks, max].map((b, i, all) => b - (i === 0 ? 0 : all[i - 1]!));
+  const template = `104px ${groups.length ? "64px " : ""}${spans.map(stretch).join(" 24px ")}`;
+  const minWidth = 104 + (groups.length ? 70 : 0) + breaks.length * 30 + max * 66;
   const planOf = (day: TimetableDay) => (isFriday(day) ? days.friday : days.normal);
   const timesOf = (c: Pick<WeekCell, "day" | "period" | "len">) => {
     const plan = planOf(c.day);
@@ -360,7 +387,15 @@ export function ClassWeek({ board, idx, section, canEdit, onEdit }: { board: Tim
         )}
       </div>
 
-      <PickedBar idx={idx} section={section} cell={picked} times={picked ? timesOf(picked) : undefined} canEdit={canEdit} onEdit={(p) => picked && onEdit(target(picked, p))} />
+      <PickedBar
+        idx={idx}
+        section={section}
+        cell={picked}
+        times={picked ? timesOf(picked) : undefined}
+        canEdit={canEdit}
+        onEdit={(p) => picked && onEdit(target(picked, p))}
+        {...(onDelete ? { onDelete: (p: number) => picked && onDelete(target(picked, p)) } : {})}
+      />
 
       <div className="tt-week-scroll">
         <div className="tt-week-grid" style={{ minWidth }}>
@@ -383,11 +418,14 @@ export function ClassWeek({ board, idx, section, canEdit, onEdit }: { board: Tim
                 </span>
               );
             })}
-            {breakAfter > 0 && (
-              <span className="tt-week-break is-head" style={{ gridColumn: lead + breakAfter }} title={days.normal.breakStart && days.normal.breakEnd ? `Break ${clockTime(days.normal.breakStart)} to ${clockTime(days.normal.breakEnd)}` : "Break"}>
-                <span>Break</span>
-              </span>
-            )}
+            {breaks.map((b) => {
+              const at = days.normal.breaks?.find((x) => x.after === b);
+              return (
+                <span key={`b${b}`} className="tt-week-break is-head" style={{ gridColumn: breakCol(b) }} title={at ? `Break ${clockTime(at.start)} to ${clockTime(at.end)}` : "Break"}>
+                  <span>Break</span>
+                </span>
+              );
+            })}
           </div>
 
           {TIMETABLE_DAYS.map(({ day }) => {
@@ -404,7 +442,9 @@ export function ClassWeek({ board, idx, section, canEdit, onEdit }: { board: Tim
                     {streamShort(g)}
                   </span>
                 ))}
-                {breakAfter > 0 && <span className="tt-week-break" aria-hidden="true" style={{ gridColumn: lead + breakAfter, gridRow: `1 / span ${rows}` }} />}
+                {breaks.map((b) => (
+                  <span key={`b${b}`} className="tt-week-break" aria-hidden="true" style={{ gridColumn: breakCol(b), gridRow: `1 / span ${rows}` }} />
+                ))}
                 {(week.get(day) ?? []).map((c) => {
                   // Runs never cross the break, so a run's columns are side by side.
                   const place: CSSProperties = { gridColumn: `${colOf(c.period)} / span ${c.len}`, gridRow: `${c.row} / span ${c.rowSpan}` };
@@ -485,6 +525,7 @@ function PickedBar({
   times,
   canEdit,
   onEdit,
+  onDelete,
 }: {
   idx: BoardIndex;
   section: TimetableSection;
@@ -492,6 +533,7 @@ function PickedBar({
   times: { start?: string | undefined; end?: string | undefined } | undefined;
   canEdit: boolean;
   onEdit: (period: number) => void;
+  onDelete?: (period: number) => void;
 }) {
   if (!cell) {
     return (
@@ -535,11 +577,18 @@ function PickedBar({
       {canEdit && (
         <div className="tt-pick-actions">
           {subj ? (
-            periods.map((p) => (
-              <Button key={p} variant={p === cell.period ? "primary" : "secondary"} icon="edit" onClick={() => onEdit(p)}>
-                {cell.len > 1 ? `Change period ${p}` : "Change lesson"}
-              </Button>
-            ))
+            <>
+              {periods.map((p) => (
+                <Button key={p} variant={p === cell.period ? "primary" : "secondary"} icon="edit" onClick={() => onEdit(p)}>
+                  {cell.len > 1 ? `Change period ${p}` : "Change lesson"}
+                </Button>
+              ))}
+              {onDelete && (
+                <Button variant="danger-quiet" icon="trash" onClick={() => onDelete(cell.period)}>
+                  {cell.len > 1 ? `Delete period ${cell.period}` : "Delete lesson"}
+                </Button>
+              )}
+            </>
           ) : (
             <Button variant="primary" icon="plus" onClick={() => onEdit(cell.period)}>
               Add a lesson

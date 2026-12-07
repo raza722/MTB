@@ -3,3 +3,5 @@ export { TeacherTimetablePage, type TeacherTimetableSearch } from "./TeacherTime
 export { PeriodsPage } from "./PeriodsPage";
 export { WeeklyPeriodsPage } from "./WeeklyPeriodsPage";
 export { SubstitutionsPage } from "./SubstitutionsPage";
+export { GeneratePage } from "./GeneratePage";
+export { VersionsPage } from "./VersionsPage";

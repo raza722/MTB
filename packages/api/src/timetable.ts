@@ -31,9 +31,20 @@ export interface BellDayRule {
   /** Minutes per period. */
   periodMins: number;
   periods: number;
-  /** The break comes after this period. */
+  /** The first break comes after this period. */
   breakAfter: number;
   breakMins: number;
+  /**
+   * More breaks in the day (up to 4), each after a period (change request 03-Dec-2026). Optional: left out on a save,
+   * the stored ones stay; an empty list removes them.
+   */
+  extraBreaks?: BellBreak[];
+}
+
+/** A further break: `mins` minutes straight after period `after`. */
+export interface BellBreak {
+  after: number;
+  mins: number;
 }
 
 export interface BellSchedule {
@@ -71,10 +82,13 @@ export interface BellPeriod {
 export interface BellDay {
   assemblyStart: string;
   periods: BellPeriod[];
+  /** The first break (the rule's breakAfter). */
   breakStart: string | null;
   breakEnd: string | null;
   /** School closes. */
   offTime: string;
+  /** Every break of the day in order, the first one included. Optional until every server sends it. */
+  breaks?: Array<{ after: number; start: string; end: string }>;
 }
 
 export const toMinutes = (hhmm: string) => {
@@ -92,24 +106,42 @@ export function clockTime(hhmm: string): string {
   return `${String(h12).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
-/** The periods of one day from the schedule's rule: assembly, periods, one break. */
+/** Every break of a day rule in order: the first one (breakAfter) and the extra ones; none after the last period. */
+export function ruleBreaks(rule: BellDayRule): BellBreak[] {
+  const list: BellBreak[] = [];
+  if (rule.breakAfter >= 1 && rule.breakAfter < rule.periods && rule.breakMins > 0) list.push({ after: rule.breakAfter, mins: rule.breakMins });
+  for (const b of rule.extraBreaks ?? []) if (b.after >= 1 && b.after < rule.periods && b.mins > 0) list.push(b);
+  return list.sort((a, b) => a.after - b.after);
+}
+
+/** The periods of one day from the schedule's rule: assembly, periods and every break. The server's times are the same (tt.vw_BellPeriod). */
 export function bellDay(s: Pick<BellSchedule, "assemblyStart" | "assemblyMins"> & { firstLectureStart?: string | null }, rule: BellDayRule): BellDay {
   const afterAssembly = toMinutes(s.assemblyStart) + s.assemblyMins;
   let t = s.firstLectureStart && /^\d{2}:\d{2}$/.test(s.firstLectureStart) ? Math.max(afterAssembly, toMinutes(s.firstLectureStart)) : afterAssembly;
   const periods: BellPeriod[] = [];
+  const gaps = new Map(ruleBreaks(rule).map((b) => [b.after, b.mins]));
+  const breaks: NonNullable<BellDay["breaks"]> = [];
   let breakStart: string | null = null;
   let breakEnd: string | null = null;
   for (let no = 1; no <= rule.periods; no++) {
     periods.push({ no, start: fromMinutes(t), end: fromMinutes(t + rule.periodMins) });
     t += rule.periodMins;
-    if (no === rule.breakAfter && no < rule.periods && rule.breakMins > 0) {
-      breakStart = fromMinutes(t);
-      t += rule.breakMins;
-      breakEnd = fromMinutes(t);
+    const gap = gaps.get(no);
+    if (gap) {
+      breaks.push({ after: no, start: fromMinutes(t), end: fromMinutes(t + gap) });
+      if (no === rule.breakAfter && rule.breakMins > 0) {
+        breakStart = fromMinutes(t);
+        breakEnd = fromMinutes(t + gap);
+      }
+      t += gap;
     }
   }
-  return { assemblyStart: s.assemblyStart, periods, breakStart, breakEnd, offTime: fromMinutes(t) };
+  return { assemblyStart: s.assemblyStart, periods, breakStart, breakEnd, offTime: fromMinutes(t), breaks };
 }
+
+/** The periods a break follows on a bell day (the server's `breaks`, else the first break only). */
+export const breaksAfter = (day: BellDay): number[] =>
+  day.breaks ? day.breaks.map((b) => b.after) : day.breakStart ? day.periods.filter((p) => p.end === day.breakStart).map((p) => p.no) : [];
 
 export const isFriday = (day: TimetableDay) => day === FRIDAY;
 
@@ -129,6 +161,11 @@ export interface TimetableTeacher {
   /** From the staff record (HR). */
   gender: "F" | "M";
   subjectIds: string[];
+  /**
+   * The wings (class levels: a section's levelId) the teacher teaches: the teaching levels on the staff record and the
+   * levels of the classes they teach or are allotted to (change request 03-Dec-2026). Optional until every server sends it.
+   */
+  levelIds?: string[];
   classTeacherOf: string | null;
   maxPerWeek: number;
   maxPerDay: number;
@@ -620,6 +657,73 @@ export const smsParts = (text: string) => (text.length <= 160 ? 1 : Math.ceil(te
 
 /* ------------------------------------------------------------------ Client */
 
+/* ------------------------------------------------------------------ Saved copies (versions) */
+
+/**
+ * Why a copy was kept (change request 03-Dec-2026): DAILY before the first change of a day, TIMINGS before a change to the
+ * bell timings, RESTORE before a copy was put back, SAVED by hand with a name.
+ */
+export type TimetableVersionKind = "DAILY" | "TIMINGS" | "RESTORE" | "SAVED";
+
+export const VERSION_KIND_LABEL: Record<TimetableVersionKind, string> = {
+  DAILY: "Before the day's changes",
+  TIMINGS: "Before a change to the timings",
+  RESTORE: "Before a copy was restored",
+  SAVED: "Saved by hand",
+};
+
+export interface TimetableVersionSummary {
+  id: string;
+  kind: TimetableVersionKind;
+  /** A copy saved by hand. */
+  name?: string;
+  /** The day this timetable came into use (its last change before the copy). */
+  inUseFrom: IsoDate;
+  /** The day it was replaced (the copy was taken then). */
+  inUseTo: IsoDate;
+  savedAt: IsoDateTime;
+  savedBy: string;
+  lessons: number;
+  /** Lessons counted once per class (a combined lesson counts for each class). */
+  classPeriods: number;
+  /** Bell timings in the copy. */
+  timings: number;
+  /** A RESTORE copy: the copy that was put back then. */
+  restoreOf?: string;
+}
+
+export interface TimetableVersionList {
+  readOnly: boolean;
+  /** The timetable in use now: since when, and its size. */
+  current: { inUseFrom: IsoDate | null; changedAt: IsoDateTime | null; lessons: number; classPeriods: number; timings: number };
+  versions: TimetableVersionSummary[];
+}
+
+/** One copy as the board shows a timetable: its timings and slots, with the names of its teachers and subjects. */
+export interface TimetableVersion extends Omit<TimetableVersionSummary, "timings"> {
+  campus: CampusCode;
+  session: number;
+  /** The season the campus was on. */
+  season: TimetableSeason;
+  /** Class periods whose class is no longer at the campus (not in `slots`). */
+  missing: number;
+  schedules: BellSchedule[];
+  slots: TimetableSlot[];
+  teachers: Array<{ id: string; name: string }>;
+  subjects: TimetableSubject[];
+}
+
+export interface TimetableRestoreResult {
+  /** Lessons that were the same in the copy and stayed (their cover too). */
+  unchanged: number;
+  added: number;
+  removed: number;
+  /** Class periods of the copy on a class, subject or group no longer on record. */
+  skipped: number;
+  timings: number;
+  inUseFrom: IsoDate;
+}
+
 export const timetableApi = {
   board: (ctx: Ctx) => apiFetch<TimetableBoard>("/timetable/board", { query: ctxQuery(ctx) }),
   saveSlot: (body: TimetableSlotBody) => apiFetch<TimetableSlotResult>("/timetable/slots", { method: "PUT", body }),
@@ -642,6 +746,16 @@ export const timetableApi = {
   teacherTexts: (ctx: Ctx, date: IsoDate) => apiFetch<TeacherDayTexts>("/timetable/teacher-sms", { query: { ...ctxQuery(ctx), date } }),
   /** Text the chosen teachers their periods for the day: the SMS are queued (held until the Messages module sends them). */
   smsTeachers: (body: TeacherSmsBody, idempotencyKey: string) => apiFetch<TeacherSmsResult>("/timetable/teacher-sms", { method: "POST", body, idempotencyKey }),
+  /** The saved copies of the campus's timetable, newest first, with the one in use now. */
+  versions: (ctx: Ctx) => apiFetch<TimetableVersionList>("/timetable/versions", { query: ctxQuery(ctx) }),
+  version: (id: string) => apiFetch<TimetableVersion>(`/timetable/versions/${encodeURIComponent(id)}`),
+  /** A named copy of the timetable now. */
+  saveVersion: (body: { campus: CampusCode; session: number; name: string }) => apiFetch<TimetableVersionList>("/timetable/versions", { method: "POST", body }),
+  /** Put a copy back in use (the timetable before it is kept as a copy first). */
+  restoreVersion: (id: string) => apiFetch<TimetableRestoreResult>(`/timetable/versions/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  /** Clear a class's lessons on one day (1-6) or the whole week. */
+  clearSection: (ctx: Ctx, classSection: string, day?: TimetableDay) =>
+    apiFetch<{ cleared: number }>(`/timetable/sections/${encodeURIComponent(classSection)}/lessons`, { method: "DELETE", query: { ...ctxQuery(ctx), day } }),
 };
 
 export const timetableQueries = {
@@ -649,4 +763,6 @@ export const timetableQueries = {
   schedules: (ctx: Ctx) => queryOptions({ queryKey: ["timetable", ...ctxKey(ctx), "schedules"], queryFn: () => timetableApi.schedules(ctx) }),
   cover: (ctx: Ctx, date: IsoDate) => queryOptions({ queryKey: ["timetable", ...ctxKey(ctx), "cover", date], queryFn: () => timetableApi.cover(ctx, date) }),
   teacherTexts: (ctx: Ctx, date: IsoDate) => queryOptions({ queryKey: ["timetable", ...ctxKey(ctx), "teacher-sms", date], queryFn: () => timetableApi.teacherTexts(ctx, date) }),
+  versions: (ctx: Ctx) => queryOptions({ queryKey: ["timetable", ...ctxKey(ctx), "versions"], queryFn: () => timetableApi.versions(ctx) }),
+  version: (id: string) => queryOptions({ queryKey: ["timetable", "version", id], queryFn: () => timetableApi.version(id), staleTime: Infinity }),
 };

@@ -6,7 +6,7 @@ import { useState, type CSSProperties } from "react";
 import { RequireSingleCampus } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { dayLong, errorText, freeTeachers, PrintArea, printSoon, QueryError, TimetableShell, useBoard, useBoardIndex, useCanEdit, useSessionDays, useToday, type BoardIndex } from "./shared";
+import { dayLong, errorText, freeTeachers, inWing, PrintArea, printSoon, QueryError, TimetableShell, useBoard, useBoardIndex, useCanEdit, useSessionDays, useToday, wingOptions, type BoardIndex } from "./shared";
 import { TeacherTextsDialog } from "./TeacherTextsDialog";
 
 const REASONS = ["Casual leave", "Sick leave", "Training", "Exam duty", "Official visit", "Late arrival"];
@@ -22,7 +22,9 @@ function CoverPicker({ board, idx, day, date, need, cover, onClose }: { board: T
   const qc = useQueryClient();
   const [key] = useState(newIdempotencyKey);
   const [note, setNote] = useState("");
-  const list = freeTeachers(board, day, need.slot.period, { subjectId: need.slot.subjectId, away: cover.away.map((a) => a.teacherId), covers: cover.covers, classSection: need.slot.classSection });
+  // the class's wing first (change request 03-Dec-2026: staff lists by wing); every wing on request
+  const [wing, setWing] = useState(board.sections.find((s) => s.classSection === need.slot.classSection)?.levelId ?? "");
+  const list = freeTeachers(board, day, need.slot.period, { subjectId: need.slot.subjectId, away: cover.away.map((a) => a.teacherId), covers: cover.covers, classSection: need.slot.classSection }).filter((x) => inWing(x.teacher, wing));
   const assign = useMutation({
     mutationFn: (substituteId: string) => timetableApi.assignCover({ campus: ctx.campus as CampusCode, session: ctx.session, date, slotId: need.slot.id, substituteId, ...(note.trim() ? { note: note.trim() } : {}) }, key),
     onSuccess: (c) => {
@@ -40,6 +42,12 @@ function CoverPicker({ board, idx, day, date, need, cover, onClose }: { board: T
       description={`${idx.subject(need.slot.subjectId).name}${time ? ` · ${clockTime(time.start)} to ${clockTime(time.end)}` : ""} · ${idx.teacher(need.slot.teacherId)?.name} is away`}
     >
       <div className="grid gap-4">
+        <Select
+          label="Teachers from"
+          value={wing}
+          onChange={(e) => setWing(e.target.value)}
+          options={[{ value: "", label: "Every wing" }, ...wingOptions(board).map((w) => ({ value: w.value, label: `${w.label} wing` }))]}
+        />
         <p className="m-0 text-small text-ink-muted">Teachers free in this period. Those who teach the subject and have the lightest day come first.</p>
         {list.length === 0 ? (
           <EmptyState icon="user" title="Nobody is free in this period" description="Every teacher is teaching or covering. Combine the class with its parallel section, or ask the principal." />
