@@ -1,10 +1,51 @@
 import { ApiError, can, EXAMS_PAPER_STATUS_LABEL, type CampusCode, type Permission, EXAMS_RESULT_LABEL, type ExamDetail, type ExamsMark, type ExamsPaperStatus, type ExamsResultCode, type ExamSummary } from "@mtb/api";
 import { formatPercent, pakistanToday, type IsoDate } from "@mtb/domain";
 import { Banner, Button, StatusBadge } from "@mtb/ui";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { useSessionUser } from "../../app/session";
 import { SubNav } from "../../app/shell/SubNav";
+import { printNow } from "./print/PrintSheet";
 import "./exams.css";
+
+/**
+ * The frame of the exams screens drawn on the design boards (Exams list, Calendar, Combined results, Merit lists, Student
+ * history, New exam): the page's blocks 16px apart (24px on the New exam form), and the boards' panel heads, stat tiles,
+ * tables, badges and tabs, which exams.css scopes to `.exm-page` (07-Dec-2026). Same markup as the shell's Page otherwise.
+ */
+export function ExamsScreen({ form, children }: { form?: boolean; children: ReactNode }) {
+  return <div className={`exm-page grid w-full grid-cols-[minmax(0,1fr)] ${form ? "gap-6" : "gap-4"}`}>{children}</div>;
+}
+
+/**
+ * The bar over a print preview (ExamCalendarPrint board): "Print preview" and what is shown (document · paper · how many)
+ * on the left; any choice of document, then Close preview and Print on the right. It brings itself into view when it
+ * opens, since the preview opens under the page's tables.
+ */
+export function PrintBar({ description, controls, onClose, onPrint = printNow, printLabel = "Print", printDisabled }: { description: ReactNode; controls?: ReactNode; onClose: () => void; onPrint?: () => void; printLabel?: string; printDisabled?: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    if (top >= 56 && top <= window.innerHeight * 0.7) return;
+    el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }, []);
+  return (
+    <section ref={ref} className="mtb-card exm-printbar" aria-label="Print preview">
+      <div className="min-w-0">
+        <div className="font-semibold">Print preview</div>
+        <div className="text-small text-ink-muted">{description}</div>
+      </div>
+      <div className="exm-printbar-actions">
+        {controls}
+        <Button onClick={onClose}>Close preview</Button>
+        <Button variant="primary" icon="printer" onClick={onPrint} disabled={printDisabled}>
+          {printLabel}
+        </Button>
+      </div>
+    </section>
+  );
+}
 
 /** Today in Pakistan time: the default and limit of the module's date pickers. */
 export const examsToday = (): IsoDate => pakistanToday();
@@ -63,7 +104,10 @@ export function examTitle(exam: Pick<ExamSummary, "name" | "classes"> & Partial<
   return `${exam.name} · ${first}`;
 }
 
-/** Status cell: Draft / Declared, plus anything blocking or pending. */
+/**
+ * Status cell: Draft / Declared, plus anything blocking or pending. Colours as on the Exams list board (07-Dec-2026):
+ * marks missing amber, ready to declare blue, a reopen request red.
+ */
 export function ExamStatus({ exam }: { exam: ExamSummary }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
@@ -74,7 +118,7 @@ export function ExamStatus({ exam }: { exam: ExamSummary }) {
         </StatusBadge>
       )}
       {exam.status === "DRAFT" && exam.missingMarks === 0 && (
-        <StatusBadge status="success" dot={false}>
+        <StatusBadge status="info" dot={false}>
           Ready to declare
         </StatusBadge>
       )}
@@ -83,7 +127,11 @@ export function ExamStatus({ exam }: { exam: ExamSummary }) {
           {exam.missingMarks} {exam.missingMarks === 1 ? "mark" : "marks"} missing (old system)
         </StatusBadge>
       )}
-      {exam.reopen?.status === "PENDING" && <StatusBadge status="pending">Reopen requested</StatusBadge>}
+      {exam.reopen?.status === "PENDING" && (
+        <StatusBadge status="danger" dot={false}>
+          Reopen requested
+        </StatusBadge>
+      )}
     </span>
   );
 }

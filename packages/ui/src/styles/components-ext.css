@@ -15,6 +15,13 @@
 .mtb-td-mid, .mtb-th-mid { text-align: center; white-space: nowrap; }
 .mtb-td-mid { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; }
 .mtb-table th.mtb-th-mid button { padding-inline-start: 18px; }
+/* Fix: a heading sits over its values. bundle.css's ".mtb-table th { text-align: left }" outranks ".mtb-th-num" and
+   ".mtb-th-mid", so every right-aligned or centred column had its heading on the left and its figures on the right; in a
+   wide column ("Mid Term 2026–27 · 100%" on Combined results) the two ended up hundreds of pixels apart (07-Dec-2026).
+   A right-aligned heading puts its sort arrow first, so the words end exactly where the figures end. */
+.mtb-table th.mtb-th-num { text-align: right; }
+.mtb-table th.mtb-th-mid { text-align: center; }
+.mtb-table th.mtb-th-num button { flex-direction: row-reverse; }
 
 /* ---------- Spinner and busy button ("Posting…") ---------- */
 .mtb-spinner { display: inline-block; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: mtb-spin 700ms linear infinite; }

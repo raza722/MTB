@@ -68,6 +68,8 @@ export function WeeklyPeriodsPage() {
     {
       key: "n",
       header: "Periods a week",
+      // the figure ends the cell (after the meter): the heading sits over it
+      align: "right",
       width: 240,
       render: (l) => (
         <span className="flex items-center gap-2">

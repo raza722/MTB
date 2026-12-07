@@ -101,6 +101,63 @@
   .mtb-collect tr { break-inside: avoid; }
 }
 
+/* ============================================================================================================
+   The ID cards & certificates page and its ID card panels, as on the approved boards (IdCards.dc.html,
+   IdCardsClass.dc.html). Screen only: none of this reaches the paper.
+   ============================================================================================================ */
+
+/* Issue a document: one tile per document, its icon in the document's own colour */
+.mtb-doctiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.mtb-doctile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; height: 100%; min-width: 0; padding: 14px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.mtb-doctile:hover { border-color: var(--brand); background: var(--surface-hover); }
+.mtb-doctile-icon { display: inline-grid; place-content: center; flex: none; width: 36px; height: 36px; border-radius: 8px; }
+.mtb-doctile-name { font-weight: 600; line-height: 20px; }
+.mtb-doctile-paper { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+
+/* a board document handed over: slate, as the board's documents are on their tiles */
+.mtb-docs-badge-slate { background: var(--slate-tint); color: var(--slate-ink); }
+
+/* ID cards for a class: the cards of this section already issued this session */
+.mtb-idclass-held { padding: 12px 14px; border-radius: 8px; }
+.mtb-idclass-held > svg { margin-top: 1px; }
+.mtb-idclass-held-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.mtb-idclass-held .mtb-banner-actions { align-self: center; }
+.mtb-idclass-held .mtb-banner-actions .mtb-btn { border-color: var(--info-ink); color: var(--info-ink); background: var(--surface-raised); }
+.mtb-idclass-held .mtb-banner-actions .mtb-btn:hover:not(:disabled) { background: var(--surface-hover); }
+
+/* Print setup (IdCardOutput): the paper as three choices, the PDF's colour, two switches with their help lines */
+.mtb-idsetup { display: grid; gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0; }
+.mtb-idsetup-title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--ink); }
+.mtb-idpaper { margin: 0; padding: 0; border: 0; min-width: 0; }
+.mtb-idpaper > legend { padding: 0; margin-bottom: 6px; }
+.mtb-idpaper-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); }
+.mtb-idpaper-opt {
+  position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px 10px 38px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.mtb-idpaper-opt:hover { border-color: var(--border-strong); }
+.mtb-idpaper-opt:has(input:checked) { border-color: var(--brand); background: color-mix(in srgb, var(--brand-tint) 50%, var(--surface-raised)); }
+.mtb-idpaper-opt input {
+  -webkit-appearance: none; appearance: none; position: absolute; left: 12px; top: 12px; width: 16px; height: 16px; margin: 0;
+  display: grid; place-content: center; border: 1.5px solid var(--border-strong); border-radius: 50%; background: var(--surface-raised); cursor: pointer;
+}
+.mtb-idpaper-opt input:checked { border-color: var(--brand); }
+.mtb-idpaper-opt input:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.mtb-idpaper-opt input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.mtb-idpaper-name { font-weight: 600; line-height: 20px; color: var(--ink); }
+.mtb-idpaper-note { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+[dir="rtl"] .mtb-idpaper-opt { padding: 10px 38px 10px 12px; }
+[dir="rtl"] .mtb-idpaper-opt input { left: auto; right: 12px; }
+/* the help line sits under the switch's words, not under the switch (40px switch + 8px gap) */
+.mtb-idswitch { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.mtb-idswitch .mtb-switch > span { font-weight: 500; }
+.mtb-idswitch > .mtb-help { padding-inline-start: 48px; }
+.mtb-idsetup-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 
 /* ============================================================================================================
    The old desktop system's student documents ("od-"): black on white, Times/Arial as its report designs used.

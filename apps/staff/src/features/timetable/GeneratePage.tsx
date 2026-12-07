@@ -1,14 +1,14 @@
 import { ApiError, bellDay, clockTime, fromMinutes, SEASON_LABEL, timetableApi, timetableQueries, toMinutes, type BellDayRule, type BellScheduleBody, type CampusCode, type TimetableSeason } from "@mtb/api";
-import { Banner, Button, buttonClassName, Input, Panel, Segmented, Select, Skeleton, useToast } from "@mtb/ui";
+import { Banner, Button, buttonClassName, Icon, IconButton, Input, Panel, Segmented, Select, Skeleton, useToast } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Letterhead } from "../../app/print/letterhead";
 import { campusLabel } from "../../app/shell/campus";
 import { RequireSingleCampus } from "../../app/shell/page";
 import { useCtx } from "../../app/session";
-import { Preview } from "./PeriodsPage";
-import { errorText, PrintArea, printSoon, QueryError, TimetableShell, useCanEdit } from "./shared";
+import { Preview, PreviewCard } from "./PeriodsPage";
+import { BreaksTable, errorText, PrintArea, printSoon, QueryError, TimetableShell, useCanEdit, type BreakRow } from "./shared";
 
 /** A break asked for at a clock time: it goes at the period boundary nearest that time. */
 interface WantedBreak {
@@ -29,6 +29,8 @@ interface DayResult {
   /** Breaks that fell after the last period and were left out. */
   dropped: WantedBreak[];
   problem: string | null;
+  /** The problem is with the breaks: shown under them as well as in the summary. */
+  breaksProblem?: boolean;
 }
 
 const isTime = (v: string) => /^\d{2}:\d{2}$/.test(v);
@@ -41,11 +43,11 @@ const num = (v: string) => (v.trim() === "" ? Number.NaN : Number(v));
  * same times (tt.vw_BellPeriod) and every timetable, slip and teacher page shows them.
  */
 export function divideDay(firstStart: number, d: DayInput, label: string): DayResult {
-  const fail = (problem: string): DayResult => ({ rule: { periodMins: d.slotMins, periods: 0, breakAfter: 1, breakMins: 0, extraBreaks: [] }, spare: 0, dropped: [], problem });
+  const fail = (problem: string, breaks = false): DayResult => ({ rule: { periodMins: d.slotMins, periods: 0, breakAfter: 1, breakMins: 0, extraBreaks: [] }, spare: 0, dropped: [], problem, ...(breaks ? { breaksProblem: true } : {}) });
   if (!isTime(d.close)) return fail(`${label}: give the closing time.`);
   if (!(d.slotMins >= 15 && d.slotMins <= 90)) return fail(`${label}: a period can be 15 to 90 minutes long.`);
-  if (d.breaks.some((b) => !isTime(b.at) || !(b.mins >= 5 && b.mins <= 60))) return fail(`${label}: give each break a time and 5 to 60 minutes.`);
-  if (d.breaks.length > 5) return fail(`${label}: a day can have up to 5 breaks.`);
+  if (d.breaks.some((b) => !isTime(b.at) || !(b.mins >= 5 && b.mins <= 60))) return fail(`${label}: give each break a time and 5 to 60 minutes.`, true);
+  if (d.breaks.length > 5) return fail(`${label}: a day can have up to 5 breaks.`, true);
   const close = toMinutes(d.close);
   const pending = [...d.breaks].sort((a, b) => toMinutes(a.at) - toMinutes(b.at));
   const placed: Array<{ after: number; mins: number }> = [];
@@ -83,35 +85,56 @@ export function divideDay(firstStart: number, d: DayInput, label: string): DayRe
   };
 }
 
-function DayFields({ title, value, onChange, disabled }: { title: string; value: DayInput; onChange: (d: DayInput) => void; disabled: boolean }) {
+function DayFields({ title, value, onChange, disabled, breaksError }: { title: string; value: DayInput; onChange: (d: DayInput) => void; disabled: boolean; breaksError: string | null }) {
   const setBreak = (i: number, patch: Partial<WantedBreak>) => onChange({ ...value, breaks: value.breaks.map((b, k) => (k === i ? { ...b, ...patch } : b)) });
+  const id = useId();
+  const described = breaksError ? `${id}-breaks` : undefined;
+  const rows: BreakRow[] = value.breaks.map((b, i) => ({
+    key: i,
+    name: `Break ${i + 1}`,
+    cells: [
+      <Input key="at" aria-label={`Break ${i + 1}: around`} aria-describedby={described} type="time" disabled={disabled} value={b.at} onChange={(e) => setBreak(i, { at: e.target.value })} />,
+      <Input key="mins" aria-label={`Break ${i + 1}: minutes`} aria-describedby={described} amount inputMode="numeric" disabled={disabled} value={Number.isNaN(b.mins) ? "" : String(b.mins)} onChange={(e) => setBreak(i, { mins: num(e.target.value) })} />,
+    ] as [ReactNode, ReactNode],
+    ...(!disabled
+      ? {
+          remove: (
+            <IconButton
+              icon="trash"
+              variant="danger-quiet"
+              className="tt-btn-flat"
+              label={isTime(b.at) ? `Remove the break around ${clockTime(b.at)}` : `Remove break ${i + 1}`}
+              onClick={() => onChange({ ...value, breaks: value.breaks.filter((_, k) => k !== i) })}
+            />
+          ),
+        }
+      : {}),
+  }));
   return (
-    <div className="tt-form">
+    <div className="tt-grp is-3">
       <h3>{title}</h3>
       <Input label="School closes at" type="time" disabled={disabled} value={value.close} onChange={(e) => onChange({ ...value, close: e.target.value })} />
       <Input label="Minutes a period" amount inputMode="numeric" disabled={disabled} value={Number.isNaN(value.slotMins) ? "" : String(value.slotMins)} onChange={(e) => onChange({ ...value, slotMins: num(e.target.value) })} />
-      <div className="tt-form-wide grid gap-2">
-        <span className="mtb-label">Breaks</span>
-        {value.breaks.length === 0 && <span className="text-small text-ink-muted">No break.</span>}
-        {value.breaks.map((b, i) => (
-          <div key={i} className="flex flex-wrap items-end gap-2">
-            <Input label="Around" type="time" disabled={disabled} value={b.at} onChange={(e) => setBreak(i, { at: e.target.value })} />
-            <Input label="Minutes" amount inputMode="numeric" disabled={disabled} value={Number.isNaN(b.mins) ? "" : String(b.mins)} onChange={(e) => setBreak(i, { mins: num(e.target.value) })} />
-            {!disabled && (
-              <Button size="sm" variant="quiet" icon="trash" onClick={() => onChange({ ...value, breaks: value.breaks.filter((_, k) => k !== i) })}>
-                Remove
-              </Button>
-            )}
+      <fieldset className="tt-grp-wide tt-breaks">
+        <legend className="mtb-label">
+          Breaks<span className="mtb-sr-only">, {title}</span>
+        </legend>
+        {value.breaks.length === 0 ? <p className="m-0 text-small text-ink-muted">No break.</p> : <BreaksTable label={`Breaks, ${title}`} columns={["Around", "Minutes"]} rows={rows} />}
+        {breaksError && (
+          // checked as you type and also in the summary below, so not announced a second time
+          <div className="mtb-error" id={`${id}-breaks`}>
+            <Icon name="alertCircle" />
+            <span>{breaksError}</span>
           </div>
-        ))}
+        )}
         {!disabled && value.breaks.length < 5 && (
-          <div>
+          <div className="tt-brk-foot">
             <Button size="sm" icon="plus" onClick={() => onChange({ ...value, breaks: [...value.breaks, { at: value.breaks.length ? fromMinutes(Math.min(toMinutes(value.breaks[value.breaks.length - 1]!.at) + 120, 23 * 60)) : "10:30", mins: 15 }] })}>
               Add a break
             </Button>
           </div>
         )}
-      </div>
+      </fieldset>
     </div>
   );
 }
@@ -188,16 +211,22 @@ export function GeneratePage() {
     >
       <RequireSingleCampus action="timings">
         {list.isError && <QueryError what="Bell timings" error={list.error} onRetry={() => void list.refetch()} />}
-        <Panel id="tt-gen" rise={0} title="The school day" description="Give the opening and closing times, the minutes a period and when the breaks are. The day is divided into whole periods; each break goes at the period change nearest its time.">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div className="grid gap-4">
-              <div className="tt-form">
+        <Panel
+          id="tt-gen"
+          rise={0}
+          className="tt-ruled"
+          title="The school day"
+          description="Give the opening and closing times, the minutes a period and when the breaks are. The day is divided into whole periods; each break goes at the period change nearest its time."
+        >
+          <div className="tt-bell-body">
+            <div className="tt-bell-form">
+              <div className="tt-grp is-3">
                 <h3>Opening</h3>
                 <Input label="School opens (assembly)" type="time" value={open} onChange={(e) => setOpen(e.target.value)} />
                 <Input label="Assembly minutes" amount inputMode="numeric" value={Number.isNaN(assembly) ? "" : String(assembly)} onChange={(e) => setAssembly(num(e.target.value))} help="0 when period 1 starts at opening time." />
               </div>
-              <DayFields title="Monday to Thursday and Saturday" value={normal} onChange={setNormal} disabled={false} />
-              <DayFields title="Friday" value={friday} onChange={setFriday} disabled={false} />
+              <DayFields title="Monday to Thursday and Saturday" value={normal} onChange={setNormal} disabled={false} breaksError={n.breaksProblem ? n.problem : null} />
+              <DayFields title="Friday" value={friday} onChange={setFriday} disabled={false} breaksError={f.breaksProblem ? f.problem : null} />
               {problem ? (
                 <Banner tone="warning" title="These times don't divide into a day yet.">
                   {problem}
@@ -210,40 +239,56 @@ export function GeneratePage() {
                 </Banner>
               )}
             </div>
-            <div className="grid content-start gap-2">
-              <span className="text-small font-medium text-ink">The generated day</span>
-              {days ? <Preview normal={days.normal} friday={days.friday} /> : <Skeleton height={240} />}
-            </div>
+            {days ? (
+              <PreviewCard caption="The generated day" normal={days.normal} friday={days.friday} />
+            ) : (
+              <div className="tt-day-card">
+                <p className="tt-day-card-cap">The generated day</p>
+                <Skeleton height={240} />
+              </div>
+            )}
           </div>
         </Panel>
 
         {canEdit && (
-          <Panel id="tt-gen-save" rise={1} title="Use these times" description="As new timings that classes can be put on, or as the times of timings you have. Changing timings keeps the timetable as it was under History first.">
+          <Panel
+            id="tt-gen-save"
+            rise={1}
+            className="tt-ruled"
+            title="Use these times"
+            description="As new timings that classes can be put on, or as the times of timings you have. Changing timings keeps the timetable as it was under History first."
+          >
             <div className="grid gap-4">
-              <Segmented aria-label="Save as" value={mode} onChange={(v) => setMode(v as "new" | "replace")} options={[{ value: "new", label: "New timings" }, { value: "replace", label: "Change timings I have" }]} />
-              {mode === "new" ? (
-                <div className="tt-form">
-                  <Input label="Name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Senior classes, 12 periods" />
-                  <Select label="Season" value={season} onChange={(e) => setSeason(e.target.value as TimetableSeason)} options={(["GENERAL", "WINTER"] as TimetableSeason[]).map((s) => ({ value: s, label: SEASON_LABEL[s] }))} />
-                </div>
-              ) : list.data ? (
-                <Select
-                  label="Timings to change"
-                  value={chosen?.id ?? ""}
-                  onChange={(e) => setTarget(e.target.value)}
-                  options={schedules.map((s) => ({ value: s.id, label: `${s.name} (${SEASON_LABEL[s.season].toLowerCase()}${s.main ? ", main" : ""}) · ${s.sections.length} classes` }))}
-                  help={chosen ? `${chosen.sections.length} classes follow these timings. A class with lessons in periods the new day does not have is refused: move those lessons first.` : undefined}
-                />
-              ) : (
-                <Skeleton height={60} />
-              )}
+              <Segmented className="justify-self-start" aria-label="Use as" value={mode} onChange={(v) => setMode(v as "new" | "replace")} options={[{ value: "new", label: "New timings" }, { value: "replace", label: "Change timings I have" }]} />
+              {/* one grid for both choices, so the fields keep their width when switching */}
+              <div className="tt-save-form">
+                {mode === "new" ? (
+                  <>
+                    <Input label="Name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Senior classes, 12 periods" />
+                    <Select label="Season" value={season} onChange={(e) => setSeason(e.target.value as TimetableSeason)} options={(["GENERAL", "WINTER"] as TimetableSeason[]).map((s) => ({ value: s, label: SEASON_LABEL[s] }))} />
+                  </>
+                ) : list.data ? (
+                  <Select
+                    label="Timings to change"
+                    className="tt-grp-wide"
+                    value={chosen?.id ?? ""}
+                    onChange={(e) => setTarget(e.target.value)}
+                    options={schedules.map((s) => ({ value: s.id, label: `${s.name} (${SEASON_LABEL[s.season].toLowerCase()}${s.main ? ", main" : ""}) · ${s.sections.length} classes` }))}
+                    help={chosen ? `${chosen.sections.length} classes follow these timings. A class with lessons in periods the new day does not have is refused: move those lessons first.` : undefined}
+                  />
+                ) : (
+                  <div className="tt-grp-wide">
+                    <Skeleton height={60} />
+                  </div>
+                )}
+              </div>
               {error && (
                 <Banner tone="danger" title="Not saved.">
                   {error}
                 </Banner>
               )}
               <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" icon="check" disabled={!canSave} loading={save.isPending} loadingLabel="Saving…" onClick={() => save.mutate()}>
+                <Button variant="primary" disabled={!canSave} loading={save.isPending} loadingLabel="Saving…" onClick={() => save.mutate()}>
                   {mode === "new" ? "Create timings" : `Change ${chosen?.name ?? "timings"}`}
                 </Button>
                 {save.isSuccess && (

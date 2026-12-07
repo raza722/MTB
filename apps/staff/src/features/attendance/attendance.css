@@ -3,67 +3,144 @@
  * inside are the design system's own classes. Motion is cut by the reduced-motion rule in @mtb/ui.
  */
 
+/*
+ * Module colours. Off day is teal and prep leave violet (the design system has no token for either); every other kind
+ * and mark takes the status tokens. --att-line is the light rule between rows and day cells. Set wherever a theme is,
+ * so the dark theme mixes its own surfaces.
+ */
+:root, [data-theme] {
+  --att-teal: #0e8f8f;
+  --att-violet: #7c5cd6;
+  --att-line: color-mix(in srgb, var(--border) 65%, var(--surface-raised));
+}
+
 /* ---------- KPI row ---------- */
 .att-kpis { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .att-kpis > * { animation: mtb-rise var(--motion-slow, 240ms) var(--ease-out, ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
+/* A tile whose figure is a name ("Next: Monthly Test 3"): smaller, on one line, the tile's height kept. */
+.att-stat-name { display: block; padding: 5px 0; font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.att-grid-2 { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 1100px) { .att-grid-2 { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.att-grid-2 { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1100px) { .att-grid-2 { grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); } }
+
+/* Class summary: the class, section and day in one card, fields up to 260px wide. */
+.att-pick-card { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 260px)); align-items: start; padding: var(--space-4) var(--space-5); }
+
+/* A banner whose title is a line of its own above the explanation (registers, fee alert). */
+.mtb-banner.att-banner > div > b:first-child { display: block; margin-bottom: 2px; font-size: 14px; line-height: 20px; }
+
+/* "‹ All registers for 07-Dec-2026": a quiet link under a page's title. */
+.att-back { display: inline-flex; align-items: center; gap: var(--space-1); height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: 13px; font-weight: 500; color: var(--brand-ink); text-decoration: none; }
+.att-back:first-child { margin-left: calc(-1 * var(--space-2)); }
+.att-back:hover { background: var(--brand-tint); }
+.att-back:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* "Open the register ›": a text link in a panel's header. */
+.att-open { display: inline-flex; align-items: center; gap: var(--space-1); font-size: 13px; line-height: 18px; font-weight: 500; color: var(--brand-ink); text-decoration: none; white-space: nowrap; }
+.att-open:hover { text-decoration: underline; text-underline-offset: 2px; }
+.att-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+/* Five tiles (Attended … Registers, Present … Attended): one row of five where they fit; on a narrower page each row
+   is filled edge to edge, so no tile sits beside an empty gap. */
+.att-kpis.att-kpis-5 { display: flex; flex-wrap: wrap; }
+.att-kpis.att-kpis-5 > * { flex: 1 1 170px; min-width: 0; }
 
 .att-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
 .att-filters > .att-f { min-width: 180px; }
 
+/*
+ * Controls in a page or panel header beside small buttons (Day on a register, Wing on the calendar): the field's label
+ * sits beside its box, and boxes and the view switch are 32px high like the small buttons, so the row is one height.
+ * A date that can't be read shows its message under the box.
+ */
+.att-inline .mtb-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-2); row-gap: 4px; }
+.att-inline .mtb-field > .mtb-label { font-size: 13px; line-height: 18px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.att-inline .mtb-field > :is(.mtb-help, .mtb-error) { grid-column: 2; }
+.att-inline :is(.mtb-input, .mtb-select) { height: 32px; font-size: 13px; }
+.att-inline .mtb-select { width: auto; max-width: 100%; }
+.att-inline .mtb-input-wrap.has-action .mtb-input { padding-right: 36px; }
+.att-inline .mtb-input-action { right: 3px; }
+.att-inline .mtb-input-action .mtb-btn { width: 26px; min-width: 26px; height: 26px; }
+@media (min-width: 40rem) { .att-inline .mtb-input-wrap { width: 148px; } }
+.att-inline .mtb-seg button { height: 28px; font-size: 13px; }
+
 /* ---------- Register ---------- */
+/* Each mark's colours (P, A, L, LT): the status tokens. */
+.is-P { --att-m: var(--status-present); --att-m-tint: var(--status-present-tint); --att-m-ink: var(--status-present-ink); }
+.is-A { --att-m: var(--status-absent); --att-m-tint: var(--status-absent-tint); --att-m-ink: var(--status-absent-ink); }
+.is-L { --att-m: var(--status-leave); --att-m-tint: var(--status-leave-tint); --att-m-ink: var(--status-leave-ink); }
+.is-LT { --att-m: var(--status-late); --att-m-tint: var(--status-late-tint); --att-m-ink: var(--status-late-ink); }
+
+/* The day's counts over the roster: the coloured bar, and under it "27 Present · 2 Late · 1 Leave · 2 Absent … of 32 students". */
+.att-tally-wrap { display: grid; gap: var(--space-2); margin: 0 var(--space-5) var(--space-3); }
+.att-tally { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--surface); font-size: 13px; line-height: 18px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.att-tally b { font-weight: 600; color: var(--att-m-ink, var(--ink)); }
+.att-tally-of { margin-left: auto; color: var(--ink-muted); }
+
 .att-register { list-style: none; margin: 0; padding: 0; display: grid; }
-.att-register > li { display: grid; grid-template-columns: 40px 36px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--border); }
-.att-register > li:first-child { border-top: 0; }
+.att-register > li { display: grid; grid-template-columns: 36px 36px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-5); border-top: 1px solid var(--att-line); }
 .att-register > li.is-absent { background: color-mix(in srgb, var(--status-absent-tint) 55%, transparent); }
+/* a change waiting for the principal wins over the absent tint */
 .att-register > li.is-pending { background: color-mix(in srgb, var(--warning-tint) 50%, transparent); }
 .att-roll { font-variant-numeric: tabular-nums; color: var(--ink-muted); font-size: 13px; text-align: right; }
+.att-register .att-roll { font-size: 14px; font-weight: 600; }
 
 /* ---------- Summary of the day: counts and names by mark ---------- */
-.att-sum { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; }
-.att-sum-col { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); min-width: 0; }
-.att-sum-col > header { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 500; color: var(--ink); }
-.att-sum-col > header b { margin-left: auto; font-size: 18px; }
-.att-sum-col > p { margin: 0; padding: var(--space-3); font-size: 13px; color: var(--ink-muted); }
-.att-sum-col > ol { list-style: none; margin: 0; padding: var(--space-1) 0; max-height: 300px; overflow: auto; }
-.att-sum-col > ol > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: var(--space-2); padding: 4px var(--space-3); font-size: 13px; line-height: 18px; }
+.att-sum { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: start; }
+.att-sum-col { min-width: 0; padding: var(--space-3) 14px; border: 1px solid var(--att-line); border-top: 3px solid var(--att-m, var(--border)); border-radius: 8px; background: var(--surface-raised); }
+.att-sum-col > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 6px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--att-line); font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink); }
+.att-sum-col > h3 b { font-size: 20px; line-height: 24px; font-weight: 600; color: var(--att-m-ink, var(--ink)); font-variant-numeric: tabular-nums; }
+.att-sum-col > p { margin: 0; font-size: 13px; line-height: 22px; color: var(--ink-muted); }
+.att-sum-col > ol { list-style: none; margin: 0; padding: 0; }
+.att-sum-col > ol > li { display: flex; gap: var(--space-2); min-width: 0; font-size: 13px; line-height: 22px; break-inside: avoid; }
+.att-sum-col > ol > li > span:first-child { width: 22px; flex: none; text-align: right; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.att-sum-col > ol > li > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-more { display: inline-flex; align-items: center; height: 26px; margin-top: var(--space-1); padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 500; color: var(--brand-ink); cursor: pointer; }
+.att-more:hover { text-decoration: underline; text-underline-offset: 2px; }
+.att-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+/* Class summary: Present twice as wide, its names in two columns. */
+.att-sum.is-wide > .is-P { grid-column: 1 / -1; }
+.att-sum.is-wide > .is-P > ol { columns: 2 160px; column-gap: var(--space-4); }
+@media (min-width: 1000px) {
+  .att-sum.is-wide { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }
+  .att-sum.is-wide > .is-P { grid-column: auto; }
+}
 .att-print-sum { margin-top: 10pt; }
 .att-print-sum p { margin: 0 0 4pt; text-align: left; }
 .att-name { display: grid; min-width: 0; }
 .att-name a, .att-name b { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .att-name a { text-decoration: none; }
 .att-name a:hover { text-decoration: underline; text-underline-offset: 2px; }
-.att-name small { font-size: 12px; color: var(--ink-muted); }
+.att-name small { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.att-name small .att-gr { font-family: var(--font-mono); font-size: 12.5px; }
 .att-row-actions { display: flex; align-items: center; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; }
 @media (max-width: 720px) {
-  .att-register > li { grid-template-columns: 32px minmax(0, 1fr); }
+  .att-tally-wrap { margin-inline: var(--space-4); }
+  .att-register > li { grid-template-columns: 32px minmax(0, 1fr); padding-inline: var(--space-4); }
   .att-register > li > .mtb-avatar { display: none; }
   .att-row-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
 
-/* The P / A / L / LT picker: each option takes its status tint when chosen. */
-.att-marks { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--radius-md); background: var(--surface-sunken); }
+/* The P / A / L / LT picker: separate keys; the chosen one takes its mark's tint, ink and edge. */
+.att-marks { display: inline-flex; gap: 4px; }
 .att-marks button {
-  min-width: 40px; height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted);
-  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background 120ms ease, color 120ms ease, transform 160ms var(--ease-out, ease);
+  min-width: 40px; height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-muted);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-.att-marks button:hover { color: var(--ink); background: var(--surface-hover); }
+.att-marks button:hover:not(:disabled) { color: var(--ink); border-color: var(--border-strong); }
+.att-marks button:disabled { opacity: 0.45; cursor: not-allowed; }
 .att-marks button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.att-marks button[aria-pressed="true"] { transform: scale(1.04); }
-.att-marks button[aria-pressed="true"].is-P { background: var(--status-present-tint); color: var(--status-present-ink); }
-.att-marks button[aria-pressed="true"].is-A { background: var(--status-absent-tint); color: var(--status-absent-ink); }
-.att-marks button[aria-pressed="true"].is-L { background: var(--status-leave-tint); color: var(--status-leave-ink); }
-.att-marks button[aria-pressed="true"].is-LT { background: var(--status-late-tint); color: var(--status-late-ink); }
+.att-marks button[aria-pressed="true"] { background: var(--att-m-tint); color: var(--att-m-ink); border-color: var(--att-m); }
 
-/* Sticky bar while the office marks a register. */
+/* The bar under a register being marked: the day's counts and Submit, across the foot of the window. */
 .att-submitbar {
-  position: sticky; bottom: var(--space-4); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
-  padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-md);
+  position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3) var(--space-4);
+  margin-inline: calc(-1 * var(--space-3)); padding: var(--space-3); border-top: 1px solid var(--border); background: var(--surface-raised);
+  box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06);
   animation: mtb-rise var(--motion-slow, 240ms) var(--ease-out, ease) both;
 }
-.att-counts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* as wide as the page: the main area's padding is 12px, 16px from 640px and 24px from 1024px */
+@media (min-width: 40rem) { .att-submitbar { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); } }
+@media (min-width: 64rem) { .att-submitbar { margin-inline: calc(-1 * var(--space-6)); padding-inline: var(--space-6); } }
 
 /* ---------- Monthly sheet ---------- */
 .att-sheet-wrap { overflow: auto; max-height: 640px; border-top: 1px solid var(--border); }
@@ -90,53 +167,73 @@
 .att-sheet .low { color: var(--danger-ink); }
 
 /* ---------- Calendar ---------- */
-.att-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.att-cal-wd { font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.02em; color: var(--ink-muted); text-align: center; padding-bottom: 2px; }
-.att-cal-day { min-height: 92px; display: grid; align-content: start; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); font-size: 12px; min-width: 0; }
-.att-cal-day .d { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.att-cal-day.is-pad { visibility: hidden; }
-.att-cal-day.is-sun { background: var(--surface-sunken); border-style: dashed; }
-.att-cal-day.is-today { box-shadow: inset 0 0 0 2px var(--brand); }
+/* Each kind's tint, ink and key colour; chips, date tiles, the year grid and the key read them. */
+.k-HOLIDAY { --att-k-tint: var(--danger-tint); --att-k-ink: var(--danger-ink); --att-k-dot: var(--danger); }
+.k-VACATION { --att-k-tint: var(--info-tint); --att-k-ink: var(--info-ink); --att-k-dot: var(--info); }
+.k-OFFDAY { --att-k-tint: color-mix(in srgb, var(--att-teal) 18%, var(--surface-raised)); --att-k-ink: color-mix(in srgb, var(--att-teal) 62%, var(--ink)); --att-k-dot: var(--att-teal); }
+.k-PREP { --att-k-tint: color-mix(in srgb, var(--att-violet) 18%, var(--surface-raised)); --att-k-ink: color-mix(in srgb, var(--att-violet) 62%, var(--ink)); --att-k-dot: var(--att-violet); }
+.k-EXAM { --att-k-tint: var(--warning-tint); --att-k-ink: var(--warning-ink); --att-k-dot: var(--warning); }
+.k-EVENT { --att-k-tint: var(--brand-tint); --att-k-ink: var(--brand-ink); --att-k-dot: var(--brand); }
+/* the weekly day off (Sunday) */
+.k-OFF { --att-k-tint: var(--surface-sunken); --att-k-ink: var(--ink-subtle); --att-k-dot: var(--surface-sunken); }
+
+/* The month: edge to edge in its panel, weeks ruled by light lines, Sundays shaded, today's date in a brand circle. */
+.att-month { overflow: hidden; border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px); }
+.att-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.att-cal > [role="row"] { display: contents; }
+.att-cal-wd { padding: var(--space-2); font-size: 12px; line-height: 16px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.02em; color: var(--ink-muted); text-align: left; }
+.att-cal-day { min-width: 0; min-height: 104px; display: flex; flex-direction: column; gap: 3px; padding: 6px; border-top: 1px solid var(--att-line); border-left: 1px solid var(--att-line); background: var(--surface-raised); }
+.att-cal [role="row"] > .att-cal-day:first-child { border-left: 0; }
+.att-cal-day .d { align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 3px; border-radius: var(--radius-full); font-size: 13px; line-height: 1; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.att-cal-day.is-sun { background: var(--surface); }
+.att-cal-day.is-sun .d { color: var(--danger-ink); }
+/* days of the months before and after */
+.att-cal-day.is-out { background: color-mix(in srgb, var(--surface) 55%, var(--surface-raised)); }
+.att-cal-day.is-out .d { color: color-mix(in srgb, var(--ink-muted) 55%, var(--surface-raised)); }
+/* a day without school for everyone on this calendar: hatched, over the board's look (chips and date stay on top) */
 .att-cal-day.is-closed { background-color: var(--status-holiday-tint);
   background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--status-holiday-ink) 14%, transparent) 6px 7px); }
-.att-chip { display: block; padding: 2px 6px; border-radius: var(--radius-sm); font-size: 11px; line-height: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; text-align: left; font-family: inherit; cursor: pointer; }
-.att-chip.k-HOLIDAY { background: var(--danger-tint); color: var(--danger-ink); }
-.att-chip.k-VACATION { background: var(--info-tint); color: var(--info-ink); }
-.att-chip.k-EXAM { background: var(--warning-tint); color: var(--warning-ink); }
-.att-chip.k-EVENT { background: var(--brand-tint); color: var(--brand-ink); }
-.att-chip.k-OFFDAY { background: color-mix(in srgb, #0e8f8f 18%, var(--surface-raised)); color: color-mix(in srgb, #0e8f8f 62%, var(--ink)); }
-.att-chip.k-PREP { background: color-mix(in srgb, #7c5cd6 18%, var(--surface-raised)); color: color-mix(in srgb, #7c5cd6 62%, var(--ink)); }
+.att-cal-day.is-today .d { background: var(--brand); color: var(--on-brand); font-weight: 600; }
+.att-chip { display: block; width: 100%; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: var(--att-k-tint, var(--surface-sunken)); color: var(--att-k-ink, var(--ink)); font: inherit; font-size: 11.5px; line-height: 16px; font-weight: 500; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background-color 120ms ease; }
+.att-chip:hover { background: color-mix(in srgb, var(--att-k-dot, var(--ink)) 12%, var(--att-k-tint, var(--surface-sunken))); }
 .att-chip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-@media (max-width: 720px) { .att-cal-day { min-height: 56px; } .att-chip { font-size: 0; padding: 0; height: 6px; } }
-.att-kind-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
-.att-kind-dot.k-HOLIDAY { background: var(--danger); }
-.att-kind-dot.k-VACATION { background: var(--info); }
-.att-kind-dot.k-EXAM { background: var(--warning); }
-.att-kind-dot.k-EVENT { background: var(--brand); }
-.att-kind-dot.k-OFFDAY { background: #0e8f8f; }
-.att-kind-dot.k-PREP { background: #7c5cd6; }
-.att-kind-dot.k-OFF { background: var(--surface-sunken); border: 1px dashed var(--border-strong, var(--border)); }
+@media (max-width: 720px) {
+  .att-cal-wd { padding: 6px 4px; font-size: 11px; }
+  .att-cal-day { min-height: 56px; padding: 4px; }
+  .att-chip { font-size: 0; padding: 0; height: 6px; }
+}
+.att-kind-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; background: var(--att-k-dot, var(--border)); }
+.att-kind-dot.k-OFF { border: 1px dashed var(--border-strong); }
 
 /* ---------- The year at a glance: every day coloured by what it is ---------- */
-.att-year { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+.att-year { display: grid; gap: var(--space-5) var(--space-4); grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
 .att-ym { display: grid; gap: 6px; align-content: start; min-width: 0; }
-.att-ym-title { font-size: 13px; font-weight: 600; color: var(--ink); text-align: left; border: 0; background: transparent; padding: 0; font-family: inherit; }
+.att-ym-title { justify-self: start; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--ink); text-align: left; border: 0; background: transparent; padding: 0; font-family: inherit; }
 button.att-ym-title { cursor: pointer; }
-button.att-ym-title:hover { color: var(--brand-ink); text-decoration: underline; }
+button.att-ym-title:hover { color: var(--brand-ink); text-decoration: underline; text-underline-offset: 2px; }
 button.att-ym-title:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
 .att-ym-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.att-yd { display: grid; place-items: center; height: 24px; border-radius: var(--radius-sm); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.att-yd { display: grid; place-items: center; height: 24px; border-radius: var(--radius-sm); font-size: 11px; font-variant-numeric: tabular-nums; background: var(--att-k-tint, transparent); color: var(--att-k-ink, var(--ink)); }
 .att-yd.is-head { height: 18px; font-size: 10px; font-weight: 500; color: var(--ink-muted); }
 .att-yd.is-pad { visibility: hidden; }
 .att-yd.is-today { box-shadow: inset 0 0 0 2px var(--brand); font-weight: 700; }
-.att-yd.k-OFF { background: var(--surface-sunken); color: var(--ink-subtle); }
-.att-yd.k-HOLIDAY { background: var(--danger-tint); color: var(--danger-ink); }
-.att-yd.k-VACATION { background: var(--info-tint); color: var(--info-ink); }
-.att-yd.k-EXAM { background: var(--warning-tint); color: var(--warning-ink); }
-.att-yd.k-EVENT { background: var(--brand-tint); color: var(--brand-ink); }
-.att-yd.k-OFFDAY { background: color-mix(in srgb, #0e8f8f 22%, var(--surface-raised)); color: color-mix(in srgb, #0e8f8f 62%, var(--ink)); }
-.att-yd.k-PREP { background: color-mix(in srgb, #7c5cd6 22%, var(--surface-raised)); color: color-mix(in srgb, #7c5cd6 62%, var(--ink)); }
-.att-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: 12px; color: var(--ink-muted); }
+/* The key under the year */
+.att-legend { list-style: none; margin: var(--space-1) 0 0; padding: 14px 0 0; border-top: 1px solid var(--att-line); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.att-legend > li { display: inline-flex; align-items: center; }
+
+/* ---------- Coming up: a date tile in the kind's colours, the day's name and what it means ---------- */
+.att-next { list-style: none; margin: 0; padding: 0; display: grid; }
+.att-next > li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: 10px 0; border-top: 1px solid var(--att-line); }
+.att-next button { display: grid; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.att-next button:hover .att-next-name { color: var(--brand-ink); text-decoration: underline; text-underline-offset: 2px; }
+.att-next button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+.att-next-name { font-weight: 500; }
+.att-next-line { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.att-day-tile { width: 44px; height: 48px; flex: none; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; background: var(--att-k-tint, var(--surface-sunken)); color: var(--att-k-ink, var(--ink)); }
+.att-day-tile b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.att-day-tile span { margin-top: 3px; font-size: 11px; font-weight: 500; text-transform: uppercase; }
+/* the kinds' key at the foot of the panel, ruled off across its full width */
+.att-next-key { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin: var(--space-2) calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding: 14px var(--space-5) 18px; border-top: 1px solid var(--att-line); font-size: 13px; line-height: 18px; color: var(--ink); }
 
 /* ---------- Lists inside panels ---------- */
 .att-list { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -204,29 +301,25 @@ button.att-ym-title:focus-visible { outline: 2px solid var(--focus-ring); outlin
 }
 
 /* ---------- Printing: the academic calendar (the year on one landscape page, colours kept, then the list) ---------- */
+/* Page 1: letterhead ruled off, the twelve months four to a row in the screen's colours, the key; page 2: the list. */
 @media print {
-  .att-print-only .att-year { grid-template-columns: repeat(4, 1fr); gap: 5mm 6mm; margin-top: 4mm; }
-  .att-print-only .att-ym { break-inside: avoid; gap: 1.5mm; }
-  .att-print-only .att-ym-title { font-size: 9.5pt; font-weight: 700; color: #000; }
-  .att-print-only .att-ym-grid { gap: 0.6mm; }
-  .att-print-only .att-yd { height: 5.4mm; font-size: 7.5pt; border-radius: 0.8mm; color: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .att-print-only .att-yd.is-head { height: 4mm; font-size: 6.5pt; color: #444; }
-  .att-print-only .att-yd.k-OFF { background: #e4e4e4; color: #555; }
-  .att-print-only .att-yd.k-HOLIDAY { background: #f6b9b4; }
-  .att-print-only .att-yd.k-VACATION { background: #b7d5f5; }
-  .att-print-only .att-yd.k-EXAM { background: #f7dd95; }
-  .att-print-only .att-yd.k-EVENT { background: #bfe5c8; }
-  .att-print-only .att-yd.k-OFFDAY { background: #a9dede; }
-  .att-print-only .att-yd.k-PREP { background: #d3c6f4; }
-  .att-print-only .att-legend { margin-top: 5mm; gap: 2mm 7mm; font-size: 8.5pt; color: #000; }
-  .att-print-only .att-kind-dot { width: 3.2mm; height: 3.2mm; border-radius: 0.6mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .att-print-only .att-kind-dot.k-HOLIDAY { background: #f6b9b4; }
-  .att-print-only .att-kind-dot.k-VACATION { background: #b7d5f5; }
-  .att-print-only .att-kind-dot.k-EXAM { background: #f7dd95; }
-  .att-print-only .att-kind-dot.k-EVENT { background: #bfe5c8; }
-  .att-print-only .att-kind-dot.k-OFFDAY { background: #a9dede; }
-  .att-print-only .att-kind-dot.k-PREP { background: #d3c6f4; }
-  .att-print-only .att-kind-dot.k-OFF { background: #e4e4e4; border: 0; }
-  .att-print-only .att-year-list { break-before: page; margin-top: 0; font-size: 9pt; }
-  .att-print-only .att-year-list th { font-weight: 700; }
-}
+  .att-print-only:has(> .att-year) > .mtb-lh { padding-bottom: 2mm; border-bottom: 1.1pt solid #111; }
+  .att-print-only:has(> .att-year) .mtb-lh-title { letter-spacing: 0.04em; }
+  .att-print-only .att-year { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3.7mm 6.3mm; margin-top: 3.7mm; }
+  .att-print-only .att-ym { break-inside: avoid; gap: 1mm; }
+  .att-print-only .att-ym-title { font-size: 9pt; line-height: 1.3; font-weight: 700; color: #111; }
+  .att-print-only .att-ym-grid { gap: 0.5mm; }
+  .att-print-only .att-yd { height: 5mm; font-size: 7.5pt; border-radius: 0.8mm; color: var(--att-k-ink, #111); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .att-print-only .att-yd.is-head { height: 4mm; font-size: 6.75pt; font-weight: 600; color: #555; }
+  .att-print-only .att-legend { margin-top: 3.7mm; padding-top: 2mm; border-top: 0.75pt solid #bbb; gap: 1.6mm 4.8mm; font-size: 8.25pt; line-height: 1.35; color: #333; }
+  .att-print-only .att-kind-dot { width: 2.6mm; height: 2.6mm; border-radius: 0.8mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .att-print-only .att-kind-dot.k-OFF { border: 0.75pt dashed #829088; }
+  .att-print-only .att-year-list { break-before: page; margin-top: 0; font-size: 8.25pt; }
+  .att-print-only .att-year-list :is(th, td) { padding: 0.8mm 1.3mm; border: 0.75px solid #888; text-align: left; }
+  .att-print-only .att-year-list th { font-weight: 700; background: #f1f1f1; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .att-print-only .att-year-list :is(th, td).c { text-align: center; }
+  .att-print-only .att-year-list td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .att-print-only .att-year-list th.w-dates { width: 50mm; }
+  .att-print-only .att-year-list :is(th.w-kind, th.w-for) { width: 40mm; }
+  .att-print-only .att-year-list th.w-reg { width: 24mm; }
+  .att-print-only .att-year-list th.w-days { width: 16mm; }}

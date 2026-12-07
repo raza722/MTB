@@ -800,7 +800,8 @@ function UniResults({ sem }: { sem: ExamsUniSemester }) {
     {
       key: "name",
       header: "Student",
-      width: 220,
+      // The name takes the spare width, so the grades stay under their headings (07-Dec-2026).
+      minWidth: 220,
       render: (r) => (
         <span className="grid">
           <span className="mtb-cell-primary">{r.name}</span>

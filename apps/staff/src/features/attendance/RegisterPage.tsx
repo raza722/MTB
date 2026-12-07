@@ -11,7 +11,7 @@ import {
   photoUrl,
 } from "@mtb/api";
 import { formatDate, formatDateTime, formatLongDate, formatSession, formatTime, type IsoDate } from "@mtb/domain";
-import { Avatar, Banner, Button, buttonClassName, ConfirmDialog, DatePicker, EmptyState, Input, Panel, SegmentedBar, SidePanel, Skeleton, StatusBadge, Textarea, useToast } from "@mtb/ui";
+import { Avatar, Banner, Button, buttonClassName, ConfirmDialog, DatePicker, EmptyState, Icon, IconButton, Input, Panel, SegmentedBar, SidePanel, Skeleton, StatusBadge, Textarea, useToast } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type CSSProperties } from "react";
@@ -42,9 +42,16 @@ const countsOf = (codes: Array<RegisterCode | null | undefined>) => ({
   LT: codes.filter((c) => c === "LT").length,
 });
 
+/** The order the day's counts are read in over the roster: attended first (present, late), then leave and absent. */
+const TALLY_ORDER: RegisterCode[] = ["P", "LT", "L", "A"];
+
+/**
+ * The day's counts over the roster: the coloured bar of present, late, leave and absent, and under it the counts strip
+ * ("27 Present  2 Late  1 Leave  2 Absent … of 32 students"), each figure in its mark's colour, both on the same edges.
+ */
 function CountsBar({ counts, total }: { counts: Record<RegisterCode, number>; total: number }) {
   return (
-    <div className="grid gap-3">
+    <div className="att-tally-wrap">
       <SegmentedBar
         label="Register"
         height={12}
@@ -55,17 +62,14 @@ function CountsBar({ counts, total }: { counts: Record<RegisterCode, number>; to
           { key: "A", label: "Absent", value: counts.A, color: "var(--status-absent)" },
         ]}
       />
-      <div className="att-counts">
-        {MARK_ORDER.map((c) => (
-          <span key={c} className="inline-flex items-center gap-1.5 text-small text-ink-muted">
-            <CodeBadge code={c} compact />
-            {REGISTER_CODE_LABEL[c]} <b className="mtb-num text-ink">{counts[c]}</b>
+      <p className="att-tally">
+        {TALLY_ORDER.map((c) => (
+          <span key={c}>
+            <b className={`is-${c}`}>{counts[c]}</b> {REGISTER_CODE_LABEL[c]}
           </span>
         ))}
-        <span className="text-small text-ink-muted">
-          of <b className="mtb-num text-ink">{total}</b> students
-        </span>
-      </div>
+        <span className="att-tally-of">of {total} students</span>
+      </p>
     </div>
   );
 }
@@ -73,32 +77,43 @@ function CountsBar({ counts, total }: { counts: Record<RegisterCode, number>; to
 export const SUMMARY_LABEL: Record<RegisterCode, string> = { P: "Present", A: "Absent", L: "On leave", LT: "Late" };
 
 /**
- * The class's day in one look (change request 03-Dec-2026): how many are present, absent, on leave and late, and who.
- * While the office is marking, it follows the marks as they are chosen.
+ * The class's day in one look (change request 03-Dec-2026): how many are present, absent, on leave and late, and who,
+ * a column a mark with its colour along the top. While the office is marking, it follows the marks as they are chosen.
+ * `limit`: names shown in a column before "and 21 more" (the register); `wide`: Present twice as wide with its names
+ * in two columns (Class summary).
  */
-export function DaySummary({ students, codeOf }: { students: AttendanceRegisterStudent[]; codeOf: (s: AttendanceRegisterStudent) => RegisterCode | null | undefined }) {
+export function DaySummary({ students, codeOf, limit, wide }: { students: AttendanceRegisterStudent[]; codeOf: (s: AttendanceRegisterStudent) => RegisterCode | null | undefined; limit?: number; wide?: boolean }) {
+  const [opened, setOpened] = useState<RegisterCode[]>([]);
   return (
-    <div className="att-sum">
+    <div className={`att-sum ${wide ? "is-wide" : ""}`}>
       {MARK_ORDER.map((c) => {
         const list = students.filter((s) => codeOf(s) === c);
+        // "and 1 more" would take a line too: show the name instead
+        const folds = limit !== undefined && list.length > limit + 1;
+        const open = opened.includes(c);
+        const shown = folds && !open ? list.slice(0, limit) : list;
         return (
-          <section key={c} className="att-sum-col" aria-label={`${SUMMARY_LABEL[c]}: ${list.length}`}>
-            <header>
-              <CodeBadge code={c} compact />
+          <section key={c} className={`att-sum-col is-${c}`} aria-label={`${SUMMARY_LABEL[c]}: ${list.length}`}>
+            <h3>
               <span>{SUMMARY_LABEL[c]}</span>
-              <b className="mtb-num">{list.length}</b>
-            </header>
+              <b>{list.length}</b>
+            </h3>
             {list.length === 0 ? (
               <p>Nobody</p>
             ) : (
               <ol>
-                {list.map((s) => (
+                {shown.map((s) => (
                   <li key={s.grNo}>
-                    <span className="att-roll">{s.rollNo || "—"}</span>
-                    <span>{s.name}</span>
+                    <span>{s.rollNo || "—"}</span>
+                    <span title={s.name}>{s.name}</span>
                   </li>
                 ))}
               </ol>
+            )}
+            {folds && (
+              <button type="button" className="att-more" aria-expanded={open} onClick={() => setOpened(open ? opened.filter((x) => x !== c) : [...opened, c])}>
+                {open ? "Show fewer" : `and ${list.length - (limit ?? 0)} more`}
+              </button>
             )}
           </section>
         );
@@ -296,11 +311,13 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
   const title = `${classSection} register`;
   // Moving between classes, days and printing are reading, so they stay available in an ended session.
   const actions = (
-    <div className="flex flex-wrap items-end gap-2">
-      <Button size="sm" variant="quiet" icon="chevronLeft" disabled={at <= 0} onClick={() => goto(list[at - 1]!.classSection)} aria-label="Previous class" />
-      <Button size="sm" variant="quiet" icon="chevronRight" disabled={at < 0 || at >= list.length - 1} onClick={() => goto(list[at + 1]!.classSection)} aria-label="Next class" />
-      <div className="w-full sm:w-44">
-        <DatePicker aria-label="Day" value={day} today={today} minDate={span.starts} maxDate={canDayOff ? span.sessionEnds : span.last} onValueChange={(d) => onDate(d && d !== defaultDay ? d : undefined)} />
+    <div className="att-inline flex flex-wrap items-start gap-2">
+      <span className="inline-flex gap-1">
+        <IconButton variant="secondary" size="sm" icon="chevronLeft" disabled={at <= 0} onClick={() => goto(list[at - 1]!.classSection)} label={at > 0 ? `Previous class, ${list[at - 1]!.classSection}` : "Previous class"} />
+        <IconButton variant="secondary" size="sm" icon="chevronRight" disabled={at < 0 || at >= list.length - 1} onClick={() => goto(list[at + 1]!.classSection)} label={at >= 0 && at < list.length - 1 ? `Next class, ${list[at + 1]!.classSection}` : "Next class"} />
+      </span>
+      <div className="w-full sm:w-auto">
+        <DatePicker label="Day" value={day} today={today} minDate={span.starts} maxDate={canDayOff ? span.sessionEnds : span.last} onValueChange={(d) => onDate(d && d !== defaultDay ? d : undefined)} />
       </div>
       <Button size="sm" icon="printer" disabled={!reg || !!reg.closed || (reg.status === "NOT_MARKED" && !marking)} onClick={() => window.print()}>
         Print
@@ -327,12 +344,14 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
       actions={actions}
       meta={
         readOnly ? (
-          <Link to="/attendance/monthly" search={{ cls: classSection, month: day.slice(0, 7) }} className="text-small font-medium text-brand-ink underline-offset-2 hover:underline">
-            ← Monthly sheet for {classSection}
+          <Link to="/attendance/monthly" search={{ cls: classSection, month: day.slice(0, 7) }} className="att-back">
+            <Icon name="chevronLeft" size={15} />
+            Monthly sheet for {classSection}
           </Link>
         ) : (
-          <Link to="/attendance" search={(p: Record<string, unknown>) => ({ ...p, date: day === today ? undefined : day })} className="text-small font-medium text-brand-ink underline-offset-2 hover:underline">
-            ← All registers for {formatDate(day)}
+          <Link to="/attendance" search={(p: Record<string, unknown>) => ({ ...p, date: day === today ? undefined : day })} className="att-back">
+            <Icon name="chevronLeft" size={15} />
+            All registers for {formatDate(day)}
           </Link>
         )
       }
@@ -387,27 +406,28 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
         {reg && !reg.closed && (
           <>
             {readOnly ? (
-              <Banner tone="neutral" icon="lock" title={`Session ${formatSession(ctx.session)} has ended: this register is read-only.`}>
+              <Banner className="att-banner" tone="neutral" icon="lock" title={`Session ${formatSession(ctx.session)} has ended: this register is read-only.`}>
                 {reg.status === "NOT_MARKED"
                   ? "This register was never submitted."
                   : `${reg.source === "Office" ? "Marked by the office" : reg.source ? "Submitted under Teaching" : "Carried over from the old software"} (${reg.students.length} students). It can be read and printed; marks can no longer be changed.`}
               </Banner>
             ) : marking ? (
-              <Banner tone="info" title={reg.classTeacher ? `${reg.classTeacher} hasn't marked this register yet.` : "This register hasn't been marked yet."}>
+              <Banner className="att-banner" tone="info" title={reg.classTeacher ? `${reg.classTeacher} hasn't marked this register yet.` : "This register hasn't been marked yet."}>
                 You can mark it for them. Everyone starts as present: change only the students who are absent, on leave or late, then submit. The register locks once it is submitted.
               </Banner>
             ) : day > today ? (
-              <Banner tone="info" icon="calendar" title="This day has not come yet.">
+              <Banner className="att-banner" tone="info" icon="calendar" title="This day has not come yet.">
                 The register opens on {formatLongDate(day)}. If {classSection} will not meet that day, use “No class…”.
               </Banner>
             ) : reg.status === "NOT_MARKED" ? (
-              <Banner tone="warning" title="Not marked yet.">
+              <Banner className="att-banner" tone="warning" title="Not marked yet.">
                 {day === today
                   ? `${reg.classTeacher ? `${reg.classTeacher} marks it` : "The class teacher marks it"} under Teaching › Registers. ${canMark ? "" : "Office staff can mark it for a teacher who is away."}`
                   : "This register was never submitted."}
               </Banner>
             ) : (
               <Banner
+                className="att-banner"
                 tone={reg.status === "CHANGE_PENDING" ? "warning" : "success"}
                 icon={reg.status === "CHANGE_PENDING" ? "clock" : "lock"}
                 title={reg.status === "CHANGE_PENDING" ? "Submitted, with a change waiting for the principal." : "Submitted and locked."}
@@ -432,15 +452,13 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
                   <Input aria-label="Search this register" icon="search" placeholder="Name, roll or G.R. no." value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
                 {marking && (
-                  <Button size="sm" variant="quiet" icon="checkSquare" onClick={() => setDraft(Object.fromEntries(reg.students.map((s) => [s.grNo, "P" as RegisterCode])))}>
+                  <Button onClick={() => setDraft(Object.fromEntries(reg.students.map((s) => [s.grNo, "P" as RegisterCode])))}>
                     All present
                   </Button>
                 )}
               </div>
             }>
-              <div className="px-4 pb-4 pt-1">
-                <CountsBar counts={counts} total={reg.students.length} />
-              </div>
+              <CountsBar counts={counts} total={reg.students.length} />
               {shown.length === 0 ? (
                 <EmptyState icon="search" title="No student matches" description="Check the spelling, or search by roll number." />
               ) : (
@@ -450,12 +468,14 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
                     return (
                       <li key={s.grNo} className={`mtb-slide-in ${code === "A" ? "is-absent" : ""} ${s.pending ? "is-pending" : ""}`} style={{ "--i": Math.min(i, 18) } as CSSProperties}>
                         <span className="att-roll">{s.rollNo || "—"}</span>
-                        <Avatar src={photoUrl.student(s.grNo)} name={s.name} size="sm" />
+                        <Avatar src={photoUrl.student(s.grNo)} name={s.name} />
                         <span className="att-name">
                           <Link to="/students/$grNo" params={{ grNo: s.grNo }}>
                             {s.name}
                           </Link>
-                          <small className="mtb-num">G.R. {s.grNo}</small>
+                          <small>
+                            G.R. <span className="att-gr">{s.grNo}</span>
+                          </small>
                         </span>
                         <span className="att-row-actions">
                           {marking ? (
@@ -485,16 +505,14 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
 
             {(marking || reg.status !== "NOT_MARKED") && (
               <Panel id="att-day-summary" rise={1} title="Summary of the day" description={`${classSection} on ${formatLongDate(day)}: who is present, absent, on leave and late.`}>
-                <DaySummary students={reg.students} codeOf={(s) => (marking ? (marks[s.grNo] ?? "P") : s.code)} />
+                <DaySummary students={reg.students} codeOf={(s) => (marking ? (marks[s.grNo] ?? "P") : s.code)} limit={6} />
               </Panel>
             )}
 
             {marking && (
               <div className="att-submitbar" role="region" aria-label="Submit the register">
-                <span className="text-body-strong">
-                  <span className="mtb-num">
-                    {counts.P} P · {counts.A} A · {counts.L} L · {counts.LT} LT
-                  </span>
+                <span className="text-body-strong mtb-num">
+                  {counts.P} P · {counts.A} A · {counts.L} L · {counts.LT} LT
                 </span>
                 <Button variant="primary" icon="check" onClick={() => setConfirm(true)}>
                   Submit register

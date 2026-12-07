@@ -64,7 +64,7 @@ export function SectionPicker({
   const work = rows.filter((r) => r.x.short > 0 || r.x.clashes > 0);
   const shown = filter === "work" ? work : rows;
   return (
-    <div className="mtb-card tt-picker p-0">
+    <div className="mtb-card tt-picker">
       <div className="tt-picker-head">
         <Select
           label="Class"
@@ -102,11 +102,15 @@ export function SectionPicker({
                   </small>
                 </span>
                 {x.clashes > 0 ? (
-                  <StatusBadge status="danger">{x.clashes === 1 ? "1 clash" : `${x.clashes} clashes`}</StatusBadge>
+                  <StatusBadge status="danger" dot={false}>
+                    {x.clashes === 1 ? "1 clash" : `${x.clashes} clashes`}
+                  </StatusBadge>
                 ) : x.short > 0 ? (
-                  <StatusBadge status="warning">{x.short} to place</StatusBadge>
+                  <StatusBadge status="warning" dot={false}>
+                    {x.short} to place
+                  </StatusBadge>
                 ) : (
-                  <Icon name="checkCircle" size={18} className="flex-none text-success" label="All periods placed" />
+                  <Icon name="check" size={18} className="flex-none text-success" label="All periods placed" />
                 )}
               </button>
             </li>
@@ -139,11 +143,17 @@ export function SectionSummary({ board, idx, section, st }: { board: TimetableBo
       <div className="tt-summary-top">
         <h2 id="tt-summary-title">{section.classSection}</h2>
         {st.clashes > 0 ? (
-          <StatusBadge status="danger">{st.clashes === 1 ? "1 clash to fix" : `${st.clashes} clashes to fix`}</StatusBadge>
+          <StatusBadge status="danger" dot={false}>
+            {st.clashes === 1 ? "1 clash to fix" : `${st.clashes} clashes to fix`}
+          </StatusBadge>
         ) : st.short > 0 ? (
-          <StatusBadge status="warning">{st.short === 1 ? "1 period to place" : `${st.short} periods to place`}</StatusBadge>
+          <StatusBadge status="warning" dot={false}>
+            {st.short === 1 ? "1 period to place" : `${st.short} periods to place`}
+          </StatusBadge>
         ) : (
-          <StatusBadge status="success">All {st.need} periods placed</StatusBadge>
+          <StatusBadge status="success" dot={false}>
+            All {st.need} periods placed
+          </StatusBadge>
         )}
       </div>
       <dl className="tt-facts">
@@ -151,7 +161,7 @@ export function SectionSummary({ board, idx, section, st }: { board: TimetableBo
           <dt>Class teacher</dt>
           <dd>
             {ct ? (
-              <span className="font-medium">{ct.name}</span>
+              ct.name
             ) : (
               <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="inline-flex items-center gap-1 font-medium text-warning-ink">
@@ -169,39 +179,39 @@ export function SectionSummary({ board, idx, section, st }: { board: TimetableBo
         </div>
         <div>
           <dt>Students</dt>
-          <dd className="mtb-num font-medium">{section.strength}</dd>
+          <dd className="mtb-num">{section.strength}</dd>
         </div>
         {section.room && (
           <div>
             <dt>Room</dt>
-            <dd className="font-medium">{section.room}</dd>
+            <dd>{section.room}</dd>
           </div>
         )}
         <div>
           <dt>Bell timings</dt>
           <dd>
-            <span className="font-medium">{timingsName(sc.name)}</span>
-            <span className="text-ink-muted"> · Friday closes {clockTime(days.friday.offTime)}</span>
+            {timingsName(sc.name)} · Friday closes {clockTime(days.friday.offTime)}
           </dd>
         </div>
         <div>
           <dt>Periods placed</dt>
+          {/* the count, the meter under it, then the free periods (board: one column, top to bottom) */}
           <dd className="tt-fact-meter">
-            <span className="mtb-num font-medium">
+            <span className="mtb-num">
               {st.have} of {st.need}
             </span>
             <span className={cx("mtb-meter", st.clashes > 0 ? "tone-danger" : st.short > 0 && "tone-warning")} role="img" aria-label={`${st.have} of ${st.need} periods placed`}>
               <span style={{ width: `${pct}%` }} />
             </span>
-          </dd>
-          <dd className="text-small text-ink-muted">
-            {week - used} free in {aPeriodWeek(week)}
+            <span className="text-small text-ink-muted">
+              {week - used} free in {aPeriodWeek(week)}
+            </span>
           </dd>
         </div>
         {section.streams.length > 0 && (
           <div>
             <dt>Groups</dt>
-            <dd className="font-medium">{section.streams.join(", ")}</dd>
+            <dd>{section.streams.join(", ")}</dd>
           </div>
         )}
       </dl>
@@ -341,8 +351,8 @@ export function ClassWeek({
   // 12 periods fit in about 930px: the week scrolls sideways only on a narrower screen.
   const stretch = (n: number) => `repeat(${n}, minmax(60px, 1fr))`;
   const spans = [...breaks, max].map((b, i, all) => b - (i === 0 ? 0 : all[i - 1]!));
-  const template = `104px ${groups.length ? "64px " : ""}${spans.map(stretch).join(" 24px ")}`;
-  const minWidth = 104 + (groups.length ? 70 : 0) + breaks.length * 30 + max * 66;
+  const template = `92px ${groups.length ? "64px " : ""}${spans.map(stretch).join(" 24px ")}`;
+  const minWidth = 92 + (groups.length ? 70 : 0) + breaks.length * 30 + max * 66;
   const planOf = (day: TimetableDay) => (isFriday(day) ? days.friday : days.normal);
   const timesOf = (c: Pick<WeekCell, "day" | "period" | "len">) => {
     const plan = planOf(c.day);
@@ -369,7 +379,7 @@ export function ClassWeek({
   return (
     <section className="mtb-card tt-week" aria-labelledby="tt-week-title">
       <div className="tt-week-head">
-        <div className="grid gap-0.5">
+        <div className="min-w-0">
           <h3 id="tt-week-title">Week</h3>
           <p className="text-small text-ink-muted">
             Monday to Saturday, {max} periods a day. Each Friday lesson shows its own time.
@@ -431,11 +441,11 @@ export function ClassWeek({
           {TIMETABLE_DAYS.map(({ day }) => {
             const today = day === todayDay;
             return (
-              <div key={day} className="tt-week-row" style={{ gridTemplateColumns: template, gridTemplateRows: `repeat(${rows}, minmax(60px, auto))` }}>
-                <div className={cx("tt-week-day", today && "is-today")} style={{ gridColumn: 1, gridRow: `1 / span ${rows}` }}>
+              <div key={day} className={cx("tt-week-row", today && "is-today")} style={{ gridTemplateColumns: template, gridTemplateRows: `repeat(${rows}, minmax(58px, auto))` }}>
+                <div className="tt-week-day" style={{ gridColumn: 1, gridRow: `1 / span ${rows}` }}>
                   <b>{dayLong(day)}</b>
                   {today && <span className="tt-week-today">Today</span>}
-                  {isFriday(day) && <span className="text-small text-ink-muted">Closes {clockTime(days.friday.offTime)}</span>}
+                  {isFriday(day) && <span className="tt-week-note">Closes {clockTime(days.friday.offTime)}</span>}
                 </div>
                 {groups.map((g, gi) => (
                   <span key={g} className="tt-week-group" style={{ gridColumn: 2, gridRow: gi + 1 }} title={g}>
@@ -480,12 +490,6 @@ export function ClassWeek({
                       onClick={select}
                       onDoubleClick={canEdit && c.kind === "lesson" ? () => onEdit(target(c)) : undefined}
                     >
-                      {isFriday(day) && start && end && (
-                        <span className="tt-wk-time mtb-num">
-                          {/* A one-period cell has room for the start only; a double shows from–to. */}
-                          {c.len > 1 ? `${clockTime(start).slice(0, 5)}–${clockTime(end).slice(0, 5)}` : clockTime(start).slice(0, 5)}
-                        </span>
-                      )}
                       {subj ? (
                         <>
                           {fullName ? (
@@ -503,6 +507,12 @@ export function ClassWeek({
                         <span className="tt-wk-free">
                           {canEdit && <Icon name="plus" size={14} />}
                           Free
+                        </span>
+                      )}
+                      {isFriday(day) && start && end && (
+                        <span className="tt-wk-time mtb-num">
+                          {/* A one-period cell has room for the start only; a double shows from–to. */}
+                          {c.len > 1 ? `${clockTime(start).slice(0, 5)}–${clockTime(end).slice(0, 5)}` : clockTime(start).slice(0, 5)}
                         </span>
                       )}
                       {flag && <Icon name={flag === "BLOCK" ? "alertCircle" : "alert"} size={14} className="tt-wk-flag" />}
@@ -550,17 +560,24 @@ function PickedBar({
   const issues = [...new Map(clashes.map((c) => [c.message, c])).values()].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "BLOCK" ? -1 : 1));
   const periods = Array.from({ length: cell.len }, (_, i) => cell.period + i);
   const head = `${dayLong(cell.day)} · ${cell.len > 1 ? `Periods ${cell.period}–${cell.period + cell.len - 1}` : `Period ${cell.period}`}${cell.stream ? ` · ${streamShort(cell.stream)} group` : ""}`;
+  // where the lesson is: its own room, else the class's room
+  const room = subj ? first?.room || section.room : "";
   return (
     <div className="tt-pick" aria-live="polite">
       <div className="tt-pick-item">
-        <span className="tt-week-cap">{head}</span>
-        <b className="mtb-num">{times?.start && times.end ? `${clockTime(times.start)} – ${clockTime(times.end)}` : "—"}</b>
+        <b>{head}</b>
+        <span className="mtb-num text-small text-ink-muted">{times?.start && times.end ? `${clockTime(times.start)} – ${clockTime(times.end)}` : "—"}</span>
       </div>
       <div className="tt-pick-item">
         <span className="tt-week-cap">Lesson</span>
-        <b>{subj ? `${subj.name} · ${teacher}` : "Free period"}</b>
-        {first?.room && first.room !== section.room && <span className="text-small text-ink-muted">In {first.room}</span>}
+        <span>{subj ? `${subj.name} · ${teacher}` : "Free period"}</span>
       </div>
+      {room && (
+        <div className="tt-pick-item">
+          <span className="tt-week-cap">Room</span>
+          <span>In {room}</span>
+        </div>
+      )}
       {issues.length > 0 && (
         <ul className="tt-pick-issues">
           {issues.slice(0, 3).map((c) => (
@@ -579,18 +596,18 @@ function PickedBar({
           {subj ? (
             <>
               {periods.map((p) => (
-                <Button key={p} variant={p === cell.period ? "primary" : "secondary"} icon="edit" onClick={() => onEdit(p)}>
+                <Button key={p} size="sm" onClick={() => onEdit(p)}>
                   {cell.len > 1 ? `Change period ${p}` : "Change lesson"}
                 </Button>
               ))}
               {onDelete && (
-                <Button variant="danger-quiet" icon="trash" onClick={() => onDelete(cell.period)}>
+                <Button size="sm" variant="danger-quiet" className="tt-btn-flat" onClick={() => onDelete(cell.period)}>
                   {cell.len > 1 ? `Delete period ${cell.period}` : "Delete lesson"}
                 </Button>
               )}
             </>
           ) : (
-            <Button variant="primary" icon="plus" onClick={() => onEdit(cell.period)}>
+            <Button size="sm" variant="primary" icon="plus" onClick={() => onEdit(cell.period)}>
               Add a lesson
             </Button>
           )}
@@ -606,7 +623,7 @@ export function SubjectsTable({ board, idx, section }: { board: TimetableBoard; 
   const placed = placedBySubject(board, section.classSection);
   return (
     <section className="mtb-card tt-side-card" aria-labelledby="tt-subjects-title">
-      <div className="grid gap-0.5">
+      <div className="tt-side-head">
         <h3 id="tt-subjects-title">Subjects and teachers</h3>
         <p className="text-small text-ink-muted">Periods this week against the class's subjects in Setup. The colours match the week above.</p>
       </div>
@@ -616,7 +633,7 @@ export function SubjectsTable({ board, idx, section }: { board: TimetableBoard; 
             <tr>
               <th scope="col">Subject</th>
               <th scope="col">Teacher</th>
-              <th scope="col" className="text-right">
+              <th scope="col" className="tt-num">
                 Periods a week
               </th>
             </tr>
@@ -630,22 +647,23 @@ export function SubjectsTable({ board, idx, section }: { board: TimetableBoard; 
               return (
                 <tr key={reqKey(r.subjectId, r.stream)}>
                   <td>
-                    <span className="flex items-center gap-2.5">
+                    <span className="flex items-center gap-2">
                       <span className={cx("tt-swatch", `tt-c${subj.tint}`)} aria-hidden="true" />
                       <span className="min-w-0">
-                        <span className="font-medium">{subj.name}</span>
+                        <span>{subj.name}</span>
                         {r.stream && <span className="block text-small text-ink-muted">{r.stream} group</span>}
                       </span>
                     </span>
                   </td>
                   <td>{teacher ?? <span className="text-ink-muted">No teacher allotted in Setup</span>}</td>
                   <td>
-                    <span className="flex items-center justify-end gap-2.5">
-                      <span className={cx("mtb-meter tt-subject-meter", tone === "danger" ? "tone-danger" : tone === "warning" && "tone-warning")} role="img" aria-label={`${n} of ${r.periodsPerWeek} periods`}>
-                        <span style={{ width: `${Math.min(100, (n / Math.max(1, r.periodsPerWeek)) * 100)}%` }} />
-                      </span>
-                      <span className={cx("mtb-num min-w-[52px] text-right font-medium", tone === "danger" ? "text-danger-ink" : tone === "warning" ? "text-warning-ink" : "text-success-ink")}>
+                    {/* the figure over its meter (board); short or over shows in amber or red */}
+                    <span className="tt-subject-count">
+                      <span className={cx("mtb-num text-small", tone === "danger" ? "font-medium text-danger-ink" : tone === "warning" && "font-medium text-warning-ink")}>
                         {n} / {r.periodsPerWeek}
+                      </span>
+                      <span className={cx("mtb-meter", tone === "danger" ? "tone-danger" : tone === "warning" && "tone-warning")} role="img" aria-label={`${n} of ${r.periodsPerWeek} periods`}>
+                        <span style={{ width: `${Math.min(100, (n / Math.max(1, r.periodsPerWeek)) * 100)}%` }} />
                       </span>
                     </span>
                   </td>
@@ -669,14 +687,15 @@ export function SectionChecks({ board, idx, section, onOpen }: { board: Timetabl
   const noTeacher = !idx.teacher(section.classTeacherId);
   return (
     <section className="mtb-card tt-side-card" aria-labelledby="tt-checks-title">
-      <div className="grid gap-0.5">
+      <div className="tt-side-head">
         <h3 id="tt-checks-title">Checks for this section</h3>
         <p className="text-small text-ink-muted">Run across the campus each time a period is saved.</p>
       </div>
-      <ul className="tt-list">
+      {/* one tinted line per check: green when all is well, red for a clash, amber for a warning */}
+      <ul className="tt-checks">
         {block.length === 0 ? (
-          <li>
-            <Icon name="checkCircle" size={20} className="flex-none text-success" />
+          <li className="is-ok">
+            <Icon name="check" size={18} className="text-success" />
             <span className="grid min-w-0">
               <b>No clashes</b>
               <span className="text-small text-ink-muted">No teacher or room of this section is booked twice.</span>
@@ -684,13 +703,13 @@ export function SectionChecks({ board, idx, section, onOpen }: { board: Timetabl
           </li>
         ) : (
           block.map((c, i) => (
-            <li key={`b${i}`}>
-              <Icon name="alertCircle" size={20} className="flex-none text-danger-ink" />
+            <li key={`b${i}`} className="is-danger">
+              <Icon name="alertCircle" size={18} className="text-danger-ink" />
               <button type="button" className="tt-link grid min-w-0" onClick={() => onOpen(c)}>
                 <b>{CLASH_LABEL[c.kind]}</b>
                 <span className="text-small text-ink-muted">{c.message}</span>
               </button>
-              <StatusBadge status="danger" className="ml-auto">
+              <StatusBadge status="danger" dot={false} className="tt-check-count">
                 Fix
               </StatusBadge>
             </li>
@@ -699,15 +718,10 @@ export function SectionChecks({ board, idx, section, onOpen }: { board: Timetabl
         {kinds.map((k) => {
           const list = warn.filter((c) => c.kind === k);
           return (
-            <li key={k}>
-              <Icon name="alert" size={20} className="flex-none text-warning-ink" />
-              <span className="grid min-w-0 gap-0.5">
-                <span className="flex flex-wrap items-center gap-2">
-                  <b>{CLASH_LABEL[k]}</b>
-                  <StatusBadge status="warning" dot={false}>
-                    {list.length}
-                  </StatusBadge>
-                </span>
+            <li key={k} className="is-warn">
+              <Icon name="alert" size={18} className="text-warning" />
+              <span className="grid min-w-0">
+                <b>{CLASH_LABEL[k]}</b>
                 <span className="text-small text-ink-muted">
                   {list
                     .slice(0, 2)
@@ -716,12 +730,15 @@ export function SectionChecks({ board, idx, section, onOpen }: { board: Timetabl
                   {list.length > 2 ? ` …and ${list.length - 2} more.` : ""}
                 </span>
               </span>
+              <StatusBadge status="warning" dot={false} className="tt-check-count">
+                {list.length}
+              </StatusBadge>
             </li>
           );
         })}
         {noTeacher && (
-          <li>
-            <Icon name="alert" size={20} className="flex-none text-warning-ink" />
+          <li className="is-warn">
+            <Icon name="alert" size={18} className="text-warning" />
             <span className="grid min-w-0 gap-0.5">
               <b>No class teacher</b>
               <span className="text-small text-ink-muted">This section has no class teacher yet.</span>

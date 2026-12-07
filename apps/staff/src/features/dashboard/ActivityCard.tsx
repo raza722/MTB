@@ -3,41 +3,46 @@ import { formatDate, formatRs, formatTime, type IsoDate, pakistanDate } from "@m
 import { cx, EmptyState, Icon, Skeleton, type IconName } from "@mtb/ui";
 import { Link } from "@tanstack/react-router";
 import { useCan } from "../../app/session";
-import { DashCard } from "./DashCard";
+import { CardLink, DashCard } from "./DashCard";
 import { fromToday, stagger } from "./format";
 
-const KIND: Record<DashboardActivityKind, { icon: IconName; tone: string }> = {
-  RECEIPT: { icon: "receipt", tone: "brand" },
-  CANCELLATION: { icon: "ban", tone: "danger" },
-  ATTENDANCE: { icon: "attendance", tone: "info" },
-  CORRECTION: { icon: "edit", tone: "warning" },
-  SMS: { icon: "sms", tone: "neutral" },
-  ADMISSION: { icon: "admissions", tone: "info" },
-  RESULT: { icon: "award", tone: "brand" },
+/** The icon for each kind of entry, on one quiet grey disc (the board's feed). */
+const KIND: Record<DashboardActivityKind, IconName> = {
+  RECEIPT: "receipt",
+  CANCELLATION: "ban",
+  ATTENDANCE: "attendance",
+  CORRECTION: "edit",
+  SMS: "sms",
+  ADMISSION: "admissions",
+  RESULT: "award",
 };
 
+/** "Today, 8:24 AM", "Yesterday, 1:40 PM", "04-Dec-2026, 9:10 AM". */
 function when(at: string, today: IsoDate) {
   const day = pakistanDate(at);
-  return day === today ? formatTime(at) : `${fromToday(day, today) === "Yesterday" ? "Yesterday" : formatDate(day)}, ${formatTime(at)}`;
+  const rel = fromToday(day, today);
+  return `${rel === "Today" || rel === "Yesterday" ? rel : formatDate(day)}, ${formatTime(at)}`;
 }
 
 function ActivityRow({ a, i, today }: { a: DashboardActivity; i: number; today: IsoDate }) {
-  const k = KIND[a.kind];
+  const more = [a.detail, a.by].filter(Boolean).join(" · ");
   const inner = (
     <>
-      <span className={cx("mtb-dash-feed-icon", `tone-${k.tone}`)}>
-        <Icon name={k.icon} size={16} />
+      <span className="mtb-dash-feed-icon" aria-hidden="true">
+        <Icon name={KIND[a.kind]} size={14} />
       </span>
-      <span className="grid min-w-0 gap-0.5">
-        <span className="line-clamp-2 font-medium text-ink">{a.title}</span>
-        <span className="truncate text-small text-ink-muted">
-          {a.detail}
-          {a.by ? ` · ${a.by}` : ""}
+      <span className="grid min-w-0">
+        <span className="mtb-dash-feed-text">
+          {a.title}
+          {a.amount !== undefined && (
+            <>
+              {" · "}
+              <span className="mtb-money tabular-nums">{formatRs(a.amount)}</span>
+            </>
+          )}
         </span>
-      </span>
-      <span className="grid justify-items-end gap-0.5 text-right">
-        {a.amount !== undefined && <span className="mtb-money font-medium tabular-nums">{formatRs(a.amount)}</span>}
-        <time dateTime={a.at} className="whitespace-nowrap text-small text-ink-muted">
+        {more && <span className="mtb-dash-feed-sub">{more}</span>}
+        <time dateTime={a.at} className="mtb-dash-feed-sub">
           {when(a.at, today)}
         </time>
       </span>
@@ -56,10 +61,13 @@ function ActivityRow({ a, i, today }: { a: DashboardActivity; i: number; today: 
   );
 }
 
-/** What happened on this campus today and yesterday: receipts, registers, corrections, SMS batches, admissions, results. */
+/**
+ * What happened on this campus today and yesterday: receipts, registers, corrections, SMS batches, admissions, results.
+ * `wide`: the card has the main column to itself (no approvals beside it), so the feed runs in two columns from 1024px.
+ */
 export function ActivityCard({ s, wide }: { s: DashboardSummary | undefined; wide?: boolean }) {
   return (
-    <DashCard id="activity" title="Recent activity" description="Today and yesterday, newest first" style={stagger(7)} className={wide ? "xl:col-span-2" : undefined}>
+    <DashCard id="activity" title="Recent activity" description="Today and yesterday, newest first" style={stagger(7)}>
       {!s ? (
         <div className="grid gap-3">
           {[0, 1, 2, 3].map((i) => (
@@ -105,13 +113,7 @@ export function UpcomingCard({ s }: { s: DashboardSummary | undefined }) {
       title="Upcoming events"
       description="From the school calendar, the next 60 days"
       style={stagger(4)}
-      actions={
-        canCalendar && (
-          <Link to="/attendance/calendar" className="text-small font-medium text-brand-ink underline-offset-2 hover:underline">
-            Calendar
-          </Link>
-        )
-      }
+      actions={canCalendar && <CardLink to="/attendance/calendar">Calendar</CardLink>}
     >
       {!s ? (
         <div className="grid gap-3">
@@ -127,19 +129,20 @@ export function UpcomingCard({ s }: { s: DashboardSummary | undefined }) {
             const k = EVENT[e.kind];
             const date = formatDate(e.date);
             const running = e.date < s.today;
+            const away = running ? "Now" : fromToday(e.date, s.today);
             return (
               <li key={e.id} className="mtb-dash-upcoming-row mtb-slide-in" style={stagger(i + 5)}>
                 <time dateTime={e.date} className={cx("mtb-dash-date", `tone-${k.tone}`)}>
                   <span className="mtb-dash-date-d">{date.slice(0, 2)}</span>
                   <span className="mtb-dash-date-m">{date.slice(3, 6)}</span>
                 </time>
-                <span className="grid min-w-0 gap-0.5">
-                  <span className="line-clamp-2 font-medium text-ink">{e.title}</span>
-                  <span className="line-clamp-2 text-small text-ink-muted">
-                    {[k.label, e.to ? `${dayMonth(e.date)} to ${dayMonth(e.to)}` : "", e.detail].filter(Boolean).join(" · ")}
+                <span className="grid min-w-0">
+                  <span className="mtb-dash-upcoming-title" title={e.title}>
+                    {e.title}
                   </span>
+                  <span className="mtb-dash-upcoming-line">{[k.label, e.to ? `${dayMonth(e.date)} to ${dayMonth(e.to)}` : dayMonth(e.date), e.detail].filter(Boolean).join(" · ")}</span>
                 </span>
-                <span className={cx("mtb-dash-when", running && "is-now")}>{running ? "Now" : fromToday(e.date, s.today)}</span>
+                <span className={cx("mtb-dash-when", (running || away === "Today") && "is-now")}>{away}</span>
               </li>
             );
           })}

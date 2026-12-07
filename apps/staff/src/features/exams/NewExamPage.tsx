@@ -6,10 +6,10 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
-import { Page, PageHeader, RequireSingleCampus } from "../../app/shell/page";
+import { PageHeader, RequireSingleCampus } from "../../app/shell/page";
 import { useCtx, useReadOnly } from "../../app/session";
 import { cycleDays } from "./CalendarPage";
-import { errorText, examsToday, LoadError } from "./shared";
+import { errorText, ExamsScreen, examsToday, LoadError } from "./shared";
 
 interface PaperDraft {
   id: string;
@@ -83,12 +83,12 @@ function groupDefaults(own: string[], present: string[]): Pick<PaperDraft, "grou
 /** New exam: type, class and sections; then papers with maximum marks and the date sheet; then a check before creating. */
 export function NewExamPage() {
   return (
-    <Page>
+    <ExamsScreen form>
       <PageHeader title="New exam" />
       <RequireSingleCampus action="set up an exam">
         <NewExamForm />
       </RequireSingleCampus>
-    </Page>
+    </ExamsScreen>
   );
 }
 
@@ -277,16 +277,21 @@ function NewExamForm() {
       </div>
 
       {step === 0 && (
-        <Panel id="new-exam" title="Exam and class" description={`${campusLabel(ctx.campus)} · Session ${formatSession(ctx.session)}. One exam covers one class; its sections sit the same papers.`} rise={0}>
+        <Panel id="new-exam" className="exm-panel-ruled" title="Exam and class" description={`${campusLabel(ctx.campus)} · Session ${formatSession(ctx.session)}. One exam covers one class; its sections sit the same papers.`} rise={0}>
           <div className="grid max-w-3xl gap-5">
+            {/* Every select of this step is one column of the two-column grid wide, like Exam type (07-Dec-2026). The
+                exam calendar, where the exam comes from, sits on a soft panel across the form as on the New exam board;
+                its select stays one column wide (exams.css) and its help runs across the panel. */}
             {planned.length > 0 && (
-              <Select
-                label="From the exam calendar"
-                value={cycleId}
-                onChange={(e) => chooseCycle(e.target.value)}
-                help={cycle ? `${cycleDays(cycle)}${cycle.levelName ? ` · ${cycle.levelName} wing` : ""}. Its first day is the first paper's date; date the papers inside these days to list the exam under it.` : "Choose an exam or test planned on the exam calendar, or set the type below."}
-                options={[{ value: "", label: "Not from the calendar" }, ...planned.map((c) => ({ value: c.id, label: `${c.name} · ${cycleDays(c)}${c.levelName ? ` · ${c.levelName}` : ""}` }))]}
-              />
+              <div className="exm-source">
+                <Select
+                  label="From the exam calendar"
+                  value={cycleId}
+                  onChange={(e) => chooseCycle(e.target.value)}
+                  help={cycle ? `${cycleDays(cycle)}${cycle.levelName ? ` · ${cycle.levelName} wing` : ""}. Its first day is the first paper's date; date the papers inside these days to list the exam under it.` : "Choose an exam or test planned on the exam calendar, or set the type below."}
+                  options={[{ value: "", label: "Not from the calendar" }, ...planned.map((c) => ({ value: c.id, label: `${c.name} · ${cycleDays(c)}${c.levelName ? ` · ${c.levelName}` : ""}` }))]}
+                />
+              </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Select
@@ -310,31 +315,33 @@ function NewExamForm() {
                 help="Parents see this name on result cards and in the portal."
               />
             </div>
-            {board && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {board && (
+                <Select
+                  label="Students who sat it in session"
+                  value={String(sourceSession)}
+                  onChange={(e) => chooseSource(Number(e.target.value))}
+                  help={
+                    fromPast
+                      ? `Last session's class, as it was then. Students promoted since are included; the exam is kept in ${formatSession(ctx.session)}.`
+                      : "This session's sections, as they are now."
+                  }
+                  options={[
+                    { value: String(lastSession), label: `${formatSession(lastSession)} (last session)` },
+                    { value: String(ctx.session), label: `${formatSession(ctx.session)} (this session)` },
+                  ]}
+                />
+              )}
               <Select
-                label="Students who sat it in session"
-                value={String(sourceSession)}
-                onChange={(e) => chooseSource(Number(e.target.value))}
-                help={
-                  fromPast
-                    ? `Last session's class, as it was then. Students promoted since are included; the exam is kept in ${formatSession(ctx.session)}.`
-                    : "This session's sections, as they are now."
-                }
-                options={[
-                  { value: String(lastSession), label: `${formatSession(lastSession)} (last session)` },
-                  { value: String(ctx.session), label: `${formatSession(ctx.session)} (this session)` },
-                ]}
+                label={fromPast ? `Class in ${formatSession(lastSession)}` : "Class"}
+                required
+                value={classShort}
+                onChange={(e) => chooseClass(e.target.value)}
+                error={show(0) ? step1Errors.classShort : undefined}
+                help={fromPast && (templates.data ?? []).length === 0 ? "No classes from last session can be found." : fromPast ? "Class 10 has left the school, so only classes with students still here are listed." : undefined}
+                options={[{ value: "", label: "Choose…" }, ...(templates.data ?? []).map((t) => ({ value: t.classShort, label: `${t.className} · ${t.sections.length} ${t.sections.length === 1 ? "section" : "sections"}` }))]}
               />
-            )}
-            <Select
-              label={fromPast ? `Class in ${formatSession(lastSession)}` : "Class"}
-              required
-              value={classShort}
-              onChange={(e) => chooseClass(e.target.value)}
-              error={show(0) ? step1Errors.classShort : undefined}
-              help={fromPast && (templates.data ?? []).length === 0 ? "No classes from last session can be found." : fromPast ? "Class 10 has left the school, so only classes with students still here are listed." : undefined}
-              options={[{ value: "", label: "Choose…" }, ...(templates.data ?? []).map((t) => ({ value: t.classShort, label: `${t.className} · ${t.sections.length} ${t.sections.length === 1 ? "section" : "sections"}` }))]}
-            />
+            </div>
             {template && (
               <fieldset className="m-0 grid gap-2 border-0 p-0">
                 <legend className="mb-2 text-small font-medium">{fromPast ? `Sections in ${formatSession(lastSession)}` : "Sections that sit this exam"}</legend>
@@ -352,7 +359,7 @@ function NewExamForm() {
                     </span>
                   </div>
                 )}
-                <div className="grid gap-x-6 gap-y-2 lg:grid-cols-2">
+                <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                   {template.sections.map((s) => (
                     <Checkbox
                       key={s.classSection}
@@ -372,6 +379,7 @@ function NewExamForm() {
       {step === 1 && (
         <Panel
           id="new-exam-papers"
+          className="exm-panel-ruled"
           title="Papers and date sheet"
           description={`Subjects and maximum marks come from the class's subject list in Setup. Change a paper's maximum for this exam only, untick a subject that isn't examined, and give each paper a date.${groups.length ? " “Sat by” limits a paper to some groups: other students don't take it." : ""}`}
           rise={0}
@@ -491,7 +499,7 @@ function NewExamForm() {
       )}
 
       {step === 2 && (
-        <Panel id="new-exam-review" title="Check and create" description="Nothing is visible to parents until the results are declared." rise={0}>
+        <Panel id="new-exam-review" className="exm-panel-ruled" title="Check and create" description="Nothing is visible to parents until the results are declared." rise={0}>
           <div className="grid max-w-3xl gap-5">
             <KeyValue
               items={[

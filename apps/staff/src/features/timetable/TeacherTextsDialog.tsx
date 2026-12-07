@@ -112,6 +112,7 @@ export function TeacherTextsDialog({ date: initialDate, preselect, onClose }: Te
     {
       key: "lessons",
       header: "Periods",
+      align: "right",
       width: 150,
       render: (r) => {
         const cover = r.lessons.filter((l) => l.cover).length;

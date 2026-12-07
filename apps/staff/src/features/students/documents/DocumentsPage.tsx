@@ -22,6 +22,7 @@ import {
   buttonClassName,
   Combobox,
   ConfirmDialog,
+  cx,
   DataTable,
   DatePicker,
   EmptyState,
@@ -57,7 +58,7 @@ import { DocumentView, docPaper, type DocInput } from "./templates";
 
 const ICON: Record<StudentDocType, IconName> = {
   ID_CARD: "idCard",
-  ADMISSION_SLIP: "receipt",
+  ADMISSION_SLIP: "file",
   LEAVING_CERT: "logout",
   CHARACTER_CERT: "award",
   DOB_CERT: "calendar",
@@ -65,6 +66,18 @@ const ICON: Record<StudentDocType, IconName> = {
   ROLL_NO_SLIP: "file",
   RESULT_CARD: "listChecks",
   BOARD_CERTIFICATE: "award",
+};
+/** Each document's colour on its tile in "Issue a document" (IdCards board); the board's documents share slate. */
+const TONE: Record<StudentDocType, string> = {
+  ID_CARD: "bg-brand-tint text-brand-ink",
+  ADMISSION_SLIP: "bg-info-tint text-info-ink",
+  LEAVING_CERT: "bg-warning-tint text-warning-ink",
+  CHARACTER_CERT: "bg-slate-tint text-slate-ink",
+  DOB_CERT: "bg-neutral-tint text-neutral-ink",
+  APPRECIATION_LETTER: "bg-success-tint text-success-ink",
+  ROLL_NO_SLIP: "bg-slate-tint text-slate-ink",
+  RESULT_CARD: "bg-slate-tint text-slate-ink",
+  BOARD_CERTIFICATE: "bg-slate-tint text-slate-ink",
 };
 const REPRINT_REASONS = ["Original lost by the family", "Extra copy requested", "Printer fault on the first copy", "Other"];
 
@@ -401,16 +414,16 @@ function ClassCardsPanel({ open, onClose }: { open: boolean; onClose: () => void
         ) : (
           <>
             <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" icon="idCard" disabled={!students} onClick={() => setConfirming(true)}>
-              Issue {students} cards and print
+            <Button variant="primary" disabled={!students} onClick={() => setConfirming(true)}>
+              Issue {formatCount(students)} cards and print
             </Button>
           </>
         )
       }
     >
-      <div className="grid gap-4">
+      <div className="grid gap-[18px]">
         {!issued && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Select
               label="Class"
               value={cls}
@@ -425,7 +438,7 @@ function ClassCardsPanel({ open, onClose }: { open: boolean; onClose: () => void
               value={section}
               disabled={!classInfo}
               onChange={(e) => setSection(e.target.value)}
-              options={[{ value: "", label: classInfo ? "Choose…" : "Choose the class first" }, ...(classInfo?.sections ?? []).map((x) => ({ value: x, label: x }))]}
+              options={[{ value: "", label: classInfo ? "Choose…" : "Choose the class first" }, ...(classInfo?.sections ?? []).map((x) => ({ value: x, label: `${cls}-${x}` }))]}
             />
           </div>
         )}
@@ -440,12 +453,10 @@ function ClassCardsPanel({ open, onClose }: { open: boolean; onClose: () => void
         {!issued && students > 0 && held.length > 0 && (
           <Banner
             tone="info"
-            icon="idCard"
-            title={`${held.length} of ${students} students of ${cs} already hold a card issued this session`}
+            className="mtb-idclass-held"
             actions={
               <Button
                 size="sm"
-                icon="printer"
                 onClick={() => {
                   setIssued(held);
                   setAgain(true);
@@ -455,7 +466,8 @@ function ClassCardsPanel({ open, onClose }: { open: boolean; onClose: () => void
               </Button>
             }
           >
-            Print them again, or save them as a PDF, with the same serial numbers. Issuing new cards cancels and replaces these.
+            <p className="mtb-idclass-held-title">{`${formatCount(held.length)} of ${formatCount(students)} students of ${cs} already hold a card issued this session`}</p>
+            <p className="m-0 mt-0.5">Print them again, or save them as a PDF, with the same serial numbers. Issuing new cards cancels and replaces these.</p>
           </Banner>
         )}
         {issued && again && (
@@ -520,12 +532,15 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
   const editable = canEdit && !readOnly;
   const studentOptions = roster.students.map((s) => ({ value: s.grNo, label: s.name, hint: `${s.grNo} · ${s.classSection}`, keywords: [s.grNo, s.father], classSection: s.classSection }));
 
+  // Columns, widths and badges as on the IdCards board: the document by its short name, the hand-over's receiver on
+  // the same line as the issuer, a board document's 0 prints, the status as a pill in its own colour.
   const columns: Array<Column<StudentDocIssued>> = [
-    { key: "serialNo", header: "Serial no.", width: 170, render: (d) => <span className="mtb-mono">{d.serialNo}</span> },
-    { key: "type", header: "Document", width: 220, render: (d) => <span className="flex items-center gap-2"><Icon name={ICON[d.type]} size={16} className="text-ink-muted" />{STUDENT_DOC_LABEL[d.type]}</span> },
+    { key: "serialNo", header: "Serial no.", width: 150, render: (d) => <span className="mtb-mono">{d.serialNo}</span> },
+    { key: "type", header: "Document", width: 150, render: (d) => DOC_SHORT[d.type] },
     {
       key: "studentName",
       header: "Student",
+      minWidth: 220,
       render: (d) => (
         <span className="grid">
           <span className="mtb-cell-primary">{d.studentName}</span>
@@ -539,33 +554,34 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
     {
       key: "issuedBy",
       header: "By",
-      width: 150,
-      render: (d) =>
-        isHandoverDoc(d.type) ? (
-          <span className="grid">
-            <span>{d.issuedBy}</span>
-            {d.details.receivedBy && <span className="mtb-cell-secondary">to {d.details.receivedBy}</span>}
-          </span>
-        ) : (
-          d.issuedBy
-        ),
+      minWidth: 140,
+      render: (d) => (isHandoverDoc(d.type) && d.details.receivedBy ? `${d.issuedBy} · to ${d.details.receivedBy}` : d.issuedBy),
     },
-    { key: "prints", header: "Prints", align: "right", width: 80, render: (d) => (isHandoverDoc(d.type) ? <span className="text-ink-subtle">—</span> : <span className="tabular-nums">{d.prints.length}</span>) },
+    // A board document is handed over, never printed by the school: none of its copies came off the printer.
+    { key: "prints", header: "Prints", align: "right", width: 70, render: (d) => <span className="tabular-nums">{isHandoverDoc(d.type) ? 0 : d.prints.length}</span> },
     {
       key: "status",
       header: "Status",
       width: 150,
       render: (d) =>
         d.status === "CANCELLED" ? (
-          <StatusBadge status="cancelled" />
+          <StatusBadge status="danger" dot={false}>
+            Cancelled
+          </StatusBadge>
         ) : isHandoverDoc(d.type) ? (
-          <StatusBadge status="success">{d.details.part ? `Handed over · ${d.details.part}` : "Handed over"}</StatusBadge>
+          <StatusBadge status="neutral" dot={false} className="mtb-docs-badge-slate">
+            {d.details.part ? `Handed over · Part-${d.details.part}` : "Handed over"}
+          </StatusBadge>
         ) : d.returnedOn ? (
-          <StatusBadge status="neutral">{`Returned ${formatDate(d.returnedOn)}`}</StatusBadge>
+          <StatusBadge status="neutral" dot={false}>{`Returned ${formatDate(d.returnedOn)}`}</StatusBadge>
         ) : d.prints.length > 1 ? (
-          <StatusBadge status="info">Reprinted</StatusBadge>
+          <StatusBadge status="info" dot={false}>
+            Reprinted
+          </StatusBadge>
         ) : (
-          <StatusBadge status="success">Issued</StatusBadge>
+          <StatusBadge status="success" dot={false}>
+            Issued
+          </StatusBadge>
         ),
     },
   ];
@@ -580,13 +596,13 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
           setPicking(t);
           setGrNo("");
         }}
-        className="grid h-full w-full gap-2 rounded-lg border border-border p-4 text-left hover:border-brand hover:bg-surface-hover"
+        className="mtb-doctile"
       >
-        <span className="grid h-9 w-9 place-content-center rounded-md bg-brand-tint text-brand-ink" aria-hidden="true">
-          <Icon name={ICON[t]} size={18} />
+        <span className={cx("mtb-doctile-icon", TONE[t])} aria-hidden="true">
+          <Icon name={ICON[t]} size={20} />
         </span>
-        <b className="font-medium text-ink">{STUDENT_DOC_LABEL[t]}</b>
-        <span className="text-small text-ink-muted">{STUDENT_DOC_PAPER[t]}</span>
+        <span className="mtb-doctile-name">{STUDENT_DOC_LABEL[t]}</span>
+        <span className="mtb-doctile-paper">{STUDENT_DOC_PAPER[t]}</span>
       </button>
     </li>
   );
@@ -594,133 +610,126 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
   return (
     <RequirePermission permission="students.view" page="ID cards and certificates">
       <Page>
-        <PageHeader
-          title="ID cards & certificates"
-          actions={
-            ctx.campus !== "ALL" ? (
-              <>
-                <Button icon="listChecks" onClick={() => setCollection(true)}>
-                  Collection sheet
-                </Button>
-                <Button icon="file" onClick={() => setForms(true)}>
-                  Admission forms for a class
-                </Button>
-                {editable && (
-                  <Button icon="receipt" onClick={() => setSlips(true)}>
-                    Admission slips for new admissions
-                  </Button>
-                )}
-                {editable && (
-                  <Button icon="star" onClick={() => setLetters(true)}>
-                    Letters for a class
-                  </Button>
-                )}
-                {editable && (
-                  <Button variant="primary" icon="idCard" onClick={() => setClassCards(true)}>
-                    ID cards for a class
-                  </Button>
-                )}
-              </>
-            ) : undefined
-          }
-        />
-        <StudentsSubNav />
-        {register.isError && <LoadError what="issue register" error={register.error} onRetry={() => void register.refetch()} />}
-        {readOnly && <Banner tone="info">{`Session ${formatSession(ctx.session)} is closed. Its register can be viewed; new documents are issued in the current session.`}</Banner>}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="mtb-rise" style={stagger(1)}>
-            <StatCard
-              label="Issued this session"
-              icon="file"
-              loading={!r}
-              value={r ? <AnimatedNumber value={Object.values(r.counts).reduce((a, n) => a + n, 0)} format={formatCount} /> : undefined}
-              foot={handedOver ? `each with a serial number · ${handedOver} board ${handedOver === 1 ? "document" : "documents"} handed over` : "each with a serial number"}
-            />
-          </div>
-          <div className="mtb-rise" style={stagger(2)}>
-            <StatCard label="ID cards" icon="idCard" tone="info" loading={!r} value={r ? <AnimatedNumber value={r.counts.ID_CARD} format={formatCount} /> : undefined} foot="replacements cancel the old card" onClick={() => setType("ID_CARD")} />
-          </div>
-          <div className="mtb-rise" style={stagger(3)}>
-            <StatCard label="Certificates" icon="award" loading={!r} value={r ? <AnimatedNumber value={r.counts.LEAVING_CERT + r.counts.CHARACTER_CERT} format={formatCount} /> : undefined} foot={r ? `${r.counts.LEAVING_CERT} leaving · ${r.counts.CHARACTER_CERT} character` : undefined} />
-          </div>
-          <div className="mtb-rise" style={stagger(4)}>
-            <StatCard label="Reprints" icon="printer" tone={r && r.reprints > 0 ? "warning" : "neutral"} loading={!r} value={r ? <AnimatedNumber value={r.reprints} format={formatCount} /> : undefined} foot="every copy logged with a reason" />
-          </div>
-        </div>
-
-        {editable && (
-          <Panel id="issue" rise={5} title="Issue a document" description="Choose the document, then the student. The live preview is exactly what prints.">
-            <RequireSingleCampus action="document issue">
-              <div className="grid gap-4">
-                <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-3 xl:grid-cols-6">{STUDENT_PRINTED_DOC_TYPES.map(tile)}</ul>
-                <div className="grid gap-2">
-                  <span className="mtb-label">Board documents · hand over and log who received them</span>
-                  <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-3 xl:grid-cols-6">{STUDENT_HANDOVER_DOC_TYPES.map((t, i) => tile(t, i + STUDENT_PRINTED_DOC_TYPES.length))}</ul>
+        {/* Laid out as on the IdCards board: 16px between the header, the tabs, the tiles and the two panels. */}
+        <div className="mtb-docs grid grid-cols-[minmax(0,1fr)] gap-4">
+          <PageHeader
+            title="ID cards & certificates"
+            actions={
+              ctx.campus !== "ALL" ? (
+                <div className="mtb-docs-actions flex max-w-[760px] flex-wrap justify-end gap-2">
+                  <Button onClick={() => setCollection(true)}>Collection sheet</Button>
+                  <Button onClick={() => setForms(true)}>Admission forms for a class</Button>
+                  {editable && <Button onClick={() => setSlips(true)}>Admission slips for new admissions</Button>}
+                  {editable && <Button onClick={() => setLetters(true)}>Letters for a class</Button>}
+                  {editable && (
+                    <Button variant="primary" icon="idCard" onClick={() => setClassCards(true)}>
+                      ID cards for a class
+                    </Button>
+                  )}
                 </div>
-              </div>
-            </RequireSingleCampus>
-          </Panel>
-        )}
-
-        <DataTable
-          caption="Issue register"
-          columns={columns}
-          rows={rows}
-          loading={register.isLoading}
-          onRowClick={setOpen}
-          rowClassName={(d) => (d.status === "CANCELLED" ? "is-muted" : undefined)}
-          empty={<EmptyState icon="file" title="Nothing issued yet" description="ID cards, admission slips, certificates and letters appear here with their serial numbers once issued." />}
-          toolbar={
-            <div className="flex w-full flex-wrap items-end gap-3">
-              <Segmented aria-label="Document" className="flex-wrap" value={type} onChange={(v) => setType(v as StudentDocType | "")} options={[{ value: "", label: "All" }, ...STUDENT_DOC_TYPES.map((t) => ({ value: t, label: `${DOC_SHORT[t]}${r ? ` · ${r.counts[t]}` : ""}` }))]} />
-              <div className="min-w-56 flex-1">
-                <Input label="Search" icon="search" placeholder="Student, G.R. or serial number" value={q} onChange={(e) => setQ(e.target.value)} />
-              </div>
+              ) : undefined
+            }
+          />
+          <StudentsSubNav />
+          {register.isError && <LoadError what="issue register" error={register.error} onRetry={() => void register.refetch()} />}
+          {readOnly && <Banner tone="info">{`Session ${formatSession(ctx.session)} is closed. Its register can be viewed; new documents are issued in the current session.`}</Banner>}
+          <div className="mtb-docs-stats grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
+            <div className="mtb-rise" style={stagger(1)}>
+              <StatCard
+                label="Issued this session"
+                icon="file"
+                loading={!r}
+                value={r ? <AnimatedNumber value={Object.values(r.counts).reduce((a, n) => a + n, 0)} format={formatCount} /> : undefined}
+                foot={handedOver ? `each with a serial number · ${formatCount(handedOver)} board ${handedOver === 1 ? "document" : "documents"} handed over` : "each with a serial number"}
+              />
             </div>
-          }
-        />
+            <div className="mtb-rise" style={stagger(2)}>
+              <StatCard label="ID cards" icon="idCard" loading={!r} value={r ? <AnimatedNumber value={r.counts.ID_CARD} format={formatCount} /> : undefined} foot="replacements cancel the old card" onClick={() => setType("ID_CARD")} />
+            </div>
+            <div className="mtb-rise" style={stagger(3)}>
+              <StatCard label="Certificates" icon="award" loading={!r} value={r ? <AnimatedNumber value={r.counts.LEAVING_CERT + r.counts.CHARACTER_CERT} format={formatCount} /> : undefined} foot={r ? `${formatCount(r.counts.LEAVING_CERT)} leaving · ${formatCount(r.counts.CHARACTER_CERT)} character` : undefined} />
+            </div>
+            <div className="mtb-rise" style={stagger(4)}>
+              <StatCard label="Reprints" icon="printer" loading={!r} value={r ? <AnimatedNumber value={r.reprints} format={formatCount} /> : undefined} foot="every copy logged with a reason" />
+            </div>
+          </div>
 
-        <Modal
-          open={picking !== null}
-          onClose={() => setPicking(null)}
-          title={picking ? STUDENT_DOC_LABEL[picking] : ""}
-          description="Choose the student"
-          footer={
-            <>
-              <Button onClick={() => setPicking(null)}>Cancel</Button>
-              <Button
-                variant="primary"
-                disabled={!grNo}
-                onClick={() => {
-                  setIssuing({ grNo, type: picking! });
-                  setPicking(null);
-                }}
-              >
-                Continue
-              </Button>
-            </>
-          }
-        >
-          <Combobox
-            label="Student"
-            required
-            options={pickOptions}
-            value={grNo || null}
-            onValueChange={(v) => {
-              roster.remember(v);
-              setGrNo(v);
-            }}
-            onSearchChange={roster.onSearchChange}
-            placeholder="Search by name or G.R. number" emptyText={picking && isHandoverDoc(picking) ? "No Class 9 or 10 student matches." : "No student matches."} />
-        </Modal>
+          {editable && (
+            <Panel id="issue" rise={5} title="Issue a document" description="Choose the document, then the student. The live preview is exactly what prints.">
+              <RequireSingleCampus action="document issue">
+                <div className="grid gap-5">
+                  <ul className="mtb-doctiles">{STUDENT_PRINTED_DOC_TYPES.map(tile)}</ul>
+                  <div className="grid gap-3">
+                    <span className="mtb-label">Board documents · hand over and log who received them</span>
+                    <ul className="mtb-doctiles">{STUDENT_HANDOVER_DOC_TYPES.map((t, i) => tile(t, i + STUDENT_PRINTED_DOC_TYPES.length))}</ul>
+                  </div>
+                </div>
+              </RequireSingleCampus>
+            </Panel>
+          )}
 
-        <DocumentPanel doc={open} open={open !== null} onClose={() => setOpen(null)} />
-        <IssueDocumentPanel open={issuing !== null} onClose={() => setIssuing(null)} grNo={issuing?.grNo ?? ""} {...(issuing ? { initialType: issuing.type } : {})} />
-        <ClassCardsPanel open={classCards} onClose={() => setClassCards(false)} />
-        <CollectionSheetPanel open={collection} onClose={() => setCollection(false)} />
-        <AdmissionSlipsPanel open={slips} onClose={() => setSlips(false)} />
-        <AdmissionFormsPanel open={forms} onClose={() => setForms(false)} />
-        <LettersPanel open={letters} onClose={() => setLetters(false)} />
+          <Panel id="register" rise={6} title="Issue register" flush>
+            <DataTable
+              caption="Issue register"
+              columns={columns}
+              rows={rows}
+              loading={register.isLoading}
+              onRowClick={setOpen}
+              rowClassName={(d) => (d.status === "CANCELLED" ? "is-muted" : undefined)}
+              empty={<EmptyState icon="file" title="Nothing issued yet" description="ID cards, admission slips, certificates and letters appear here with their serial numbers once issued." />}
+              toolbar={
+                <div className="flex w-full flex-wrap items-end justify-between gap-3">
+                  <Segmented aria-label="Document" className="flex-wrap" value={type} onChange={(v) => setType(v as StudentDocType | "")} options={[{ value: "", label: "All" }, ...STUDENT_DOC_TYPES.map((t) => ({ value: t, label: `${DOC_SHORT[t]}${r ? ` · ${formatCount(r.counts[t])}` : ""}` }))]} />
+                  <div className="w-[300px] max-w-full">
+                    <Input label="Search" icon="search" placeholder="Student, G.R. or serial number" value={q} onChange={(e) => setQ(e.target.value)} />
+                  </div>
+                </div>
+              }
+            />
+          </Panel>
+
+          <Modal
+            open={picking !== null}
+            onClose={() => setPicking(null)}
+            title={picking ? STUDENT_DOC_LABEL[picking] : ""}
+            description="Choose the student"
+            footer={
+              <>
+                <Button onClick={() => setPicking(null)}>Cancel</Button>
+                <Button
+                  variant="primary"
+                  disabled={!grNo}
+                  onClick={() => {
+                    setIssuing({ grNo, type: picking! });
+                    setPicking(null);
+                  }}
+                >
+                  Continue
+                </Button>
+              </>
+            }
+          >
+            <Combobox
+              label="Student"
+              required
+              options={pickOptions}
+              value={grNo || null}
+              onValueChange={(v) => {
+                roster.remember(v);
+                setGrNo(v);
+              }}
+              onSearchChange={roster.onSearchChange}
+              placeholder="Search by name or G.R. number" emptyText={picking && isHandoverDoc(picking) ? "No Class 9 or 10 student matches." : "No student matches."} />
+          </Modal>
+
+          <DocumentPanel doc={open} open={open !== null} onClose={() => setOpen(null)} />
+          <IssueDocumentPanel open={issuing !== null} onClose={() => setIssuing(null)} grNo={issuing?.grNo ?? ""} {...(issuing ? { initialType: issuing.type } : {})} />
+          <ClassCardsPanel open={classCards} onClose={() => setClassCards(false)} />
+          <CollectionSheetPanel open={collection} onClose={() => setCollection(false)} />
+          <AdmissionSlipsPanel open={slips} onClose={() => setSlips(false)} />
+          <AdmissionFormsPanel open={forms} onClose={() => setForms(false)} />
+          <LettersPanel open={letters} onClose={() => setLetters(false)} />
+        </div>
       </Page>
     </RequirePermission>
   );

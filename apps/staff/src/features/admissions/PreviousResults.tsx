@@ -1,7 +1,9 @@
 import type { AdmissionsPreviousResult } from "@mtb/api";
 import { formatPercent } from "@mtb/domain";
 import { Button, Input } from "@mtb/ui";
+import { useId } from "react";
 import { today } from "./shared";
+import "./new-application.css";
 
 /**
  * "Previous academic details" on the admission form (change request, 03-Dec-2026): the exams or classes the child
@@ -69,45 +71,57 @@ export function prevLine(r: AdmissionsPreviousResult): string {
 }
 
 export function PreviousResultsFields({ rows, onChange, error }: { rows: PrevRow[]; onChange: (rows: PrevRow[]) => void; error: (field: string) => string | undefined }) {
+  const uid = useId();
   // Errors are numbered over the lines that will be sent, so an empty line in between does not shift them.
   let sentIndex = -1;
   const set = (i: number, patch: Partial<PrevRow>) => onChange(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       {rows.map((r, i) => {
         const n = blank(r) ? -1 : ++sentIndex;
         const err = (f: string) => (n < 0 ? undefined : error(`previousResults.${n}.${f}`));
         const pct = prevPercent({ obtained: num(r.obtained), total: num(r.total) });
+        const legendId = `${uid}-result-${i}`;
         return (
-          <fieldset key={i} className="m-0 grid gap-3 rounded-lg border border-border p-3">
-            <legend className="mtb-label px-1">{rows.length > 1 ? `Result ${i + 1}` : "Last exam or class passed"}</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input label="Examination or class passed" placeholder="Matric (9th & 10th)" value={r.exam} error={err("exam")} onChange={(e) => set(i, { exam: e.target.value })} />
-              <Input label="Board, university or school" placeholder="BISE Bahawalpur" value={r.board} error={err("board")} onChange={(e) => set(i, { board: e.target.value })} />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Input label="Year" inputMode="numeric" placeholder={String(THIS_YEAR)} value={r.year} error={err("year")} onChange={(e) => set(i, { year: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
-              <Input label="Roll no." mono value={r.rollNo} error={err("rollNo")} onChange={(e) => set(i, { rollNo: e.target.value })} help={err("rollNo") ? undefined : "If the result has one."} />
-              <Input label="Marks obtained" inputMode="decimal" value={r.obtained} error={err("obtained")} onChange={(e) => set(i, { obtained: e.target.value.replace(/[^0-9.]/g, "") })} />
-              <Input label="Total marks" inputMode="numeric" value={r.total} error={err("total")} onChange={(e) => set(i, { total: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-small">
-              <span className="text-ink-muted" aria-live="polite">
-                Percentage: <b className="tabular-nums text-ink">{pct ?? "—"}</b>
+          // A light well inside the panel, not a second card (new-application.css, .adm-na-result). The legend is a row
+          // of its own (floated, so it sits inside the box): "Result 1", "Result 2"… always, the first with its hint,
+          // and the Remove (or Clear) button on the right in the danger ink. The group is named by the title alone.
+          <fieldset key={i} aria-labelledby={legendId} className="adm-na-result">
+            <legend className="float-left flex min-h-8 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 p-0">
+              <span id={legendId} className="font-semibold text-ink">
+                Result {i + 1}
+                {i === 0 && <span className="font-normal text-ink-muted"> · Last exam or class passed</span>}
               </span>
               {(rows.length > 1 || !blank(r)) && (
-                <Button size="sm" variant="quiet" icon="trash" onClick={() => onChange(rows.length > 1 ? rows.filter((_, k) => k !== i) : [EMPTY_PREV])}>
+                <Button size="sm" variant="quiet" icon="trash" className="text-danger-ink hover:bg-danger-tint" onClick={() => onChange(rows.length > 1 ? rows.filter((_, k) => k !== i) : [EMPTY_PREV])}>
                   {rows.length > 1 ? "Remove this result" : "Clear"}
                 </Button>
               )}
+            </legend>
+            <div className="grid items-start gap-x-4 gap-y-4.5 sm:grid-cols-2">
+              <Input label="Examination or class passed" placeholder="Matric (9th & 10th)" value={r.exam} error={err("exam")} onChange={(e) => set(i, { exam: e.target.value })} />
+              <Input label="Board, university or school" placeholder="BISE Bahawalpur" value={r.board} error={err("board")} onChange={(e) => set(i, { board: e.target.value })} />
             </div>
+            {/* As on the board: as many to a row as fit at 130px or more each, so all five sit on one line beside the side
+                panel at 1440px and wrap on narrower screens. Lined up at the top: only Roll no. has a line of help. */}
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] items-start gap-4">
+              <Input label="Year" inputMode="numeric" placeholder={String(THIS_YEAR)} value={r.year} error={err("year")} inputClassName="tabular-nums" onChange={(e) => set(i, { year: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+              <Input label="Roll no." mono value={r.rollNo} error={err("rollNo")} onChange={(e) => set(i, { rollNo: e.target.value })} help={err("rollNo") ? undefined : "If the result has one."} />
+              <Input label="Marks obtained" inputMode="decimal" value={r.obtained} error={err("obtained")} inputClassName="tabular-nums" onChange={(e) => set(i, { obtained: e.target.value.replace(/[^0-9.]/g, "") })} />
+              <Input label="Total marks" inputMode="numeric" value={r.total} error={err("total")} inputClassName="tabular-nums" onChange={(e) => set(i, { total: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+              {/* Worked out, not typed: a read-only box of the inputs' height, dashed and set in bold. */}
+              <Input label="Percentage" readOnly value={pct ?? "—"} inputClassName="adm-na-ro" />
+            </div>
+            <span className="mtb-sr-only" aria-live="polite">
+              {pct ? `Percentage: ${pct}` : ""}
+            </span>
           </fieldset>
         );
       })}
       {error("previousResults") && <p className="m-0 text-small text-danger-ink">{error("previousResults")}</p>}
       {rows.length < MAX_PREV && (
         <div>
-          <Button size="sm" icon="plus" onClick={() => onChange([...rows, EMPTY_PREV])}>
+          <Button icon="plus" onClick={() => onChange([...rows, EMPTY_PREV])}>
             Add another result
           </Button>
         </div>

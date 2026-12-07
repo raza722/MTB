@@ -10,10 +10,11 @@ import {
   type TimetableBoard,
   type TimetableTeacher,
   type TimetableVersion,
+  type TimetableVersionKind,
   type TimetableVersionSummary,
 } from "@mtb/api";
 import { formatCount, formatDate, formatDateTime } from "@mtb/domain";
-import { Banner, Button, ConfirmDialog, DataTable, EmptyState, Input, Modal, Panel, Select, Skeleton, StatCard, StatusBadge, useToast, type Column } from "@mtb/ui";
+import { Banner, Button, ConfirmDialog, DataTable, EmptyState, Input, Modal, Panel, Select, Skeleton, StatCard, StatusBadge, useToast, type Column, type Status } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type CSSProperties } from "react";
 import { RequireSingleCampus } from "../../app/shell/page";
@@ -48,6 +49,9 @@ function versionBoard(board: TimetableBoard, v: TimetableVersion): TimetableBoar
     updatedBy: v.savedBy,
   };
 }
+
+/** The tag of each kind of copy (History board): grey for the daily copy, amber before a timings change, blue before a restore, green when saved by hand. */
+const KIND_TONE: Record<TimetableVersionKind, Status> = { DAILY: "neutral", TIMINGS: "warning", RESTORE: "info", SAVED: "brand" };
 
 const inUse = (v: { inUseFrom: string | null; inUseTo?: string }) => (v.inUseFrom ? `${formatDate(v.inUseFrom)}${v.inUseTo ? ` to ${formatDate(v.inUseTo)}` : ""}` : "—");
 
@@ -88,7 +92,8 @@ function VersionView({ board, id, canEdit, onRestore, onClose }: { board: Timeta
           <>
             <div className="flex flex-wrap items-end gap-3">
               <Select label="Class" value={section?.classSection ?? ""} onChange={(e) => setCls(e.target.value)} options={withLessons.map((s) => ({ value: s.classSection, label: s.classSection }))} />
-              <span className="text-small text-ink-muted">Read-only: the class's week as it was. Restore the copy to use it again.</span>
+              {/* level with the box's text, not its bottom edge */}
+              <span className="pb-2.5 text-small text-ink-muted">Read-only: the class's week as it was. Restore the copy to use it again.</span>
             </div>
             {section && <ClassWeek key={section.classSection} board={vboard} idx={idx} section={section} canEdit={false} onEdit={() => undefined} />}
           </>
@@ -151,32 +156,45 @@ export function VersionsPage() {
     },
   });
 
+  // board: In use · Copy (its name over its kind's tag) · Saved · Lessons and Timings right-aligned · View / Restore
   const columns: Array<Column<TimetableVersionSummary>> = [
-    { key: "use", header: "In use", width: 220, render: (v) => <span className="mtb-num">{inUse(v)}</span> },
+    { key: "use", header: "In use", width: 190, render: (v) => <span className="mtb-num">{inUse(v)}</span> },
     {
       key: "what",
       header: "Copy",
+      minWidth: 240,
       render: (v) => (
-        <span className="grid">
-          <span className="mtb-cell-primary">{v.name ?? VERSION_KIND_LABEL[v.kind]}</span>
-          <span className="text-small text-ink-muted">{v.name ? VERSION_KIND_LABEL[v.kind] : `Saved ${formatDateTime(v.savedAt)}`}</span>
+        <span className="grid justify-items-start gap-0.5">
+          <span className="mtb-cell-primary">{v.name ?? "The timetable"}</span>
+          <StatusBadge status={KIND_TONE[v.kind]} dot={false}>
+            {VERSION_KIND_LABEL[v.kind]}
+          </StatusBadge>
         </span>
       ),
     },
-    { key: "by", header: "Saved", width: 220, render: (v) => <span className="text-small">{formatDateTime(v.savedAt)} · {v.savedBy}</span> },
+    {
+      key: "by",
+      header: "Saved",
+      minWidth: 200,
+      render: (v) => (
+        <span className="mtb-num text-small text-ink-muted">
+          {formatDateTime(v.savedAt)} · {v.savedBy}
+        </span>
+      ),
+    },
     { key: "lessons", header: "Lessons", align: "right", width: 90, render: (v) => <span className="mtb-num">{formatCount(v.lessons)}</span> },
-    { key: "timings", header: "Timings", align: "right", width: 80, render: (v) => <span className="mtb-num">{v.timings}</span> },
+    { key: "timings", header: "Timings", align: "right", width: 90, render: (v) => <span className="mtb-num">{v.timings}</span> },
     {
       key: "act",
-      header: "",
-      width: 200,
+      header: <span className="mtb-sr-only">Actions</span>,
+      width: 170,
       render: (v) => (
-        <span className="flex justify-end gap-2">
-          <Button size="sm" variant={open === v.id ? "secondary" : "quiet"} icon="eye" onClick={() => setOpen(v.id)}>
+        <span className="flex justify-end gap-1.5">
+          <Button size="sm" aria-pressed={open === v.id} onClick={() => setOpen(v.id)}>
             View
           </Button>
           {writable && (
-            <Button size="sm" variant="quiet" icon="refresh" onClick={() => setRestore({ id: v.id, label: inUse(v) })}>
+            <Button size="sm" onClick={() => setRestore({ id: v.id, label: inUse(v) })}>
               Restore
             </Button>
           )}
@@ -190,7 +208,7 @@ export function VersionsPage() {
       title="Timetable history"
       actions={
         writable ? (
-          <Button variant="primary" icon="download" onClick={() => setSaving(true)}>
+          <Button variant="primary" icon="copy" onClick={() => setSaving(true)}>
             Save a copy now
           </Button>
         ) : undefined
@@ -214,16 +232,23 @@ export function VersionsPage() {
               </div>
             </div>
             {open && board.data && <VersionView board={board.data} id={open} canEdit={writable} onRestore={(v) => setRestore({ id: v.id, label: inUse(v) })} onClose={() => setOpen(null)} />}
-            <Panel id="tt-history" rise={1} flush title="Saved copies, newest first" description="A copy is kept automatically before the first change of the day, before any change to the bell timings and before a restore. Nothing is overwritten without a copy.">
+            <Panel id="tt-history" rise={1} flush className="tt-history" title="Saved copies, newest first" description="A copy is kept automatically before the first change of the day, before any change to the bell timings and before a restore. Nothing is overwritten without a copy.">
               <DataTable
                 caption="Saved copies of the timetable"
                 columns={columns}
                 rows={data.versions}
                 rowKey="id"
                 onRowClick={(v) => setOpen(v.id)}
+                rowClassName={(v) => (open === v.id ? "is-selected" : undefined)}
                 maxHeight={560}
                 empty={<EmptyState icon="folder" title="No copies yet" description="The first copy is kept when the timetable or its timings are changed, or save one now." />}
               />
+              {/* who may restore, at the foot of the list it is about */}
+              {!data.readOnly && !canEdit && (
+                <p className="tt-panel-note">
+                  <StatusBadge status="neutral">View only</StatusBadge> The principal or an admin restores copies.
+                </p>
+              )}
             </Panel>
           </>
         )}
@@ -266,11 +291,6 @@ export function VersionsPage() {
             loadingLabel="Restoring…"
             error={put.isError ? errorText(put.error) : undefined}
           />
-        )}
-        {!data?.readOnly && !canEdit && data && (
-          <p className="m-0 text-small text-ink-muted">
-            <StatusBadge status="neutral">View only</StatusBadge> The principal or an admin restores copies.
-          </p>
         )}
       </RequireSingleCampus>
     </TimetableShell>

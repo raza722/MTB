@@ -77,12 +77,23 @@ function Table({ rows }: { rows: Array<[string, ReactNode]> }) {
  */
 function PreviousTable({ rows }: { rows: Array<AdmissionsPreviousResult | null> }) {
   const cell = "border border-border px-1 py-0.5";
+  // The marks and the percentage stand right, heading and figure alike. The short columns have a width, so on the blank
+  // form the spare room goes to the exam and the board, where there is the most to write.
+  const heads: Array<{ h: string; className: string }> = [
+    { h: "Examination passed", className: "text-left" },
+    { h: "Year", className: "w-[11mm] text-left" },
+    { h: "Board / university / school", className: "text-left" },
+    { h: "Roll no.", className: "w-[17mm] text-left" },
+    { h: "Obtained", className: "w-[15mm] text-right" },
+    { h: "Total", className: "w-[12mm] text-right" },
+    { h: "%", className: "w-[13mm] text-right" },
+  ];
   return (
-    <table className="w-full border-collapse text-[8.5pt]">
+    <table className="adm-prev w-full border-collapse text-[8.5pt]">
       <thead>
         <tr>
-          {["Examination passed", "Year", "Board / university / school", "Roll no.", "Obtained", "Total", "%"].map((h) => (
-            <th key={h} className={`${cell} text-left font-medium text-ink-muted`}>
+          {heads.map(({ h, className }) => (
+            <th key={h} className={`${cell} ${className} font-medium text-ink-muted`}>
               {h}
             </th>
           ))}
@@ -95,9 +106,9 @@ function PreviousTable({ rows }: { rows: Array<AdmissionsPreviousResult | null> 
             <td className={`${cell} tabular-nums`}>{r?.year}</td>
             <td className={cell}>{r?.board}</td>
             <td className={`${cell} mtb-mono`}>{r?.rollNo}</td>
-            <td className={`${cell} tabular-nums`}>{r?.obtained}</td>
-            <td className={`${cell} tabular-nums`}>{r?.total}</td>
-            <td className={`${cell} tabular-nums`}>{r ? (prevPercent(r) ?? "") : ""}</td>
+            <td className={`${cell} text-right tabular-nums`}>{r?.obtained}</td>
+            <td className={`${cell} text-right tabular-nums`}>{r?.total}</td>
+            <td className={`${cell} text-right tabular-nums`}>{r ? (prevPercent(r) ?? "") : ""}</td>
           </tr>
         ))}
       </tbody>
