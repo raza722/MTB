@@ -1,9 +1,9 @@
-import { ADMISSIONS_STAGE_LABEL, admissionsQueries, type AdmissionsApplicant, type AdmissionsStage, type AdmissionsTest } from "@mtb/api";
+import { ADMISSIONS_STAGE_LABEL, admissionsQueries, studentsQueries, type AdmissionsApplicant, type AdmissionsStage, type AdmissionsTest } from "@mtb/api";
 import { formatDate, formatMobile, formatRs, type IsoDate } from "@mtb/domain";
 import { StatusBadge, type Status } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { SubNav } from "../../app/shell/SubNav";
-import { useCtx } from "../../app/session";
+import { useCan, useCtx } from "../../app/session";
 import { today } from "../students/shared";
 
 export { dateOrBlank, today } from "../students/shared";
@@ -100,8 +100,13 @@ export function offerDeadline(until: IsoDate | undefined, on: IsoDate = today())
 /** Admissions pages as tabs under the page header. */
 export function AdmissionsSubNav() {
   const ctx = useCtx();
-  const dups = useQuery(admissionsQueries.duplicates(ctx));
-  const n = dups.data?.cases.length ?? 0;
+  // Only the tab's count is needed. The students' strength answer carries it (the same open cases as the review queue,
+  // adm.vw_DuplicateCase) without every pair and decision; a role that can't see students still reads the queue, at
+  // most every five minutes. Every Admissions page loaded the whole queue for this number (audit, 07-Dec-2026).
+  const canStudents = useCan("students.view");
+  const strength = useQuery({ ...studentsQueries.strength(ctx), enabled: canStudents, select: (s) => s.duplicatesToReview });
+  const queue = useQuery({ ...admissionsQueries.duplicates(ctx), enabled: !canStudents, staleTime: 5 * 60_000, select: (d) => d.cases.length });
+  const n = (canStudents ? strength.data : queue.data) ?? 0;
   return (
     <SubNav
       label="Admissions"

@@ -1,10 +1,11 @@
-import { admissionsApi, admissionsMatchLabel, admissionsQueries, ApiError, newIdempotencyKey, type AdmissionsApplicant, type AdmissionsApplicationInput, photoUrl } from "@mtb/api";
+import { admissionsApi, admissionsMatchLabel, admissionsQueries, ApiError, newIdempotencyKey, studentsQueries, type AdmissionsApplicant, type AdmissionsApplicationInput, photoUrl } from "@mtb/api";
 import { formatCnic, formatDate, formatRs, isValidCnic, normalizeMobile } from "@mtb/domain";
 import { Avatar, Banner, Button, buttonClassName, CnicInput, cx, DatePicker, EmptyState, Icon, Input, KeyValue, Modal, Panel, Radio, Select, Skeleton, StatusBadge, Stepper, Switch, Textarea, Urdu, useToast } from "@mtb/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
+import { useDebouncedValue } from "../../app/debounce";
 import { campusLabel } from "../../app/shell/campus";
 import { Page, PageHeader, RequireSingleCampus } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
@@ -134,7 +135,9 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
   const canManage = useCan("admissions.manage");
   const readOnly = useReadOnly();
   const setup = useQuery({ ...admissionsQueries.setup(ctx), enabled: ctx.campus !== "ALL" });
-  const enquiries = useQuery({ ...admissionsQueries.enquiries(ctx), enabled: Boolean(enquiryId) });
+  // Only the one enquiry is kept from the session's list (usually already loaded by Enquiries): there is no endpoint
+  // for a single enquiry yet (audit, 07-Dec-2026).
+  const fromEnquiry = useQuery({ ...admissionsQueries.enquiries(ctx), enabled: Boolean(enquiryId), select: (list) => list.find((x) => x.id === enquiryId) ?? null });
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<Form>(EMPTY);
   const [extras, setExtras] = useState<ExtrasForm>(EMPTY_EXTRAS);
@@ -149,12 +152,20 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
 
   // Start from the enquiry when there is one.
   useEffect(() => {
-    const e = enquiries.data?.find((x) => x.id === enquiryId);
+    const e = fromEnquiry.data;
     if (!e) return;
     setForm((f) => ({ ...f, name: e.childName, gender: e.gender, father: e.parentName, mobile: e.mobile, classApplied: e.classInterest, enquiryId: e.id }));
-  }, [enquiries.data, enquiryId]);
+  }, [fromEnquiry.data]);
 
-  const check = useQuery({ ...admissionsQueries.check(ctx, { name: form.name, father: form.father, fatherCnic: form.fatherCnic, dob: form.dob }), enabled: step >= 1 && (form.fatherCnic.length === 13 || (form.name.trim().length >= 3 && form.father.trim().length >= 3)) });
+  // The family and duplicate check goes out when typing pauses: with the typed text in its key it sent a
+  // POST /admissions/check on every keystroke (audit, 07-Dec-2026). The last answer stays up while the next one loads.
+  const checkName = useDebouncedValue(form.name, 400);
+  const checkFather = useDebouncedValue(form.father, 400);
+  const checkCnic = useDebouncedValue(form.fatherCnic, 400);
+  const checkDob = useDebouncedValue(form.dob, 400);
+  const checkOn = step >= 1 && (checkCnic.length === 13 || (checkName.trim().length >= 3 && checkFather.trim().length >= 3));
+  const check = useQuery({ ...admissionsQueries.check(ctx, { name: checkName, father: checkFather, fatherCnic: checkCnic, dob: checkDob }), enabled: checkOn, placeholderData: keepPreviousData });
+  const checked = checkOn ? check.data : undefined;
   const rule = setup.data?.classes.find((c) => c.classApplied === form.classApplied);
   const sittings = (setup.data?.tests ?? []).filter((t) => t.classApplied === form.classApplied && t.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
   const chosenTest = sittings.find((t) => t.id === form.testId);
@@ -167,6 +178,8 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
     onSuccess: (a) => {
       setDone(a);
       void queryClient.invalidateQueries({ queryKey: admissionsQueries.all() });
+      // A possible duplicate found on saving shows in the Possible duplicates tab's count, which comes from the strength.
+      void queryClient.invalidateQueries({ queryKey: studentsQueries.strength(ctx).queryKey });
       toast({ title: `Application ${a.applicationNo} saved`, message: a.testDate ? `Entrance test on ${formatDate(a.testDate)}${a.testRollNo ? ` · seat ${a.testRollNo}` : ""}` : a.directAdmission ? "No test for this class: the principal can offer a seat after the interview." : "Book the entrance test when the fee is paid." });
     },
     onError: (e) => {
@@ -224,8 +237,8 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
   };
 
   const classes = setup.data?.classes ?? [];
-  const family = check.data?.family;
-  const matches = (check.data?.matches ?? []).filter((m) => m.strength >= 60);
+  const family = checked?.family;
+  const matches = (checked?.matches ?? []).filter((m) => m.strength >= 60);
 
   /** The Review step, a row each as on the Review board: figures in tabular digits, the Urdu name in Nastaliq. */
   const reviewItems = (): Array<[string, ReactNode]> => {
@@ -272,7 +285,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
     if (extras.emergencyName) items.push(["Emergency contact", num(`${extras.emergencyName} · ${extras.emergencyMobile1}${extras.emergencyMobile2 ? ` / ${extras.emergencyMobile2}` : ""}`)]);
     if (extras.admissionReference) items.push(["Admission reference", extras.admissionReference]);
     items.push(["Entrance test", num(rule?.testRequired ? (chosenTest ? sittingWhen(chosenTest) : "Book later") : "None (interview)")]);
-    if (rule?.testRequired && rule.candidateFee > 0) items.push(["Candidate fee", num(form.feePaidNow ? `${formatRs(rule.candidateFee)} paid now` : `${formatRs(rule.candidateFee)} due`)]);
+    if (rule?.testRequired && rule.candidateFee > 0) items.push(["Test fee", num(form.feePaidNow ? `${formatRs(rule.candidateFee)} paid now` : `${formatRs(rule.candidateFee)} due`)]);
     if (family) items.push(["Family", `Joins ${family.fatherName}'s family (${family.children.length} at MTB)`]);
     return items;
   };
@@ -303,7 +316,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                   <span className="text-small text-success-ink">
                     {done.name} · {done.classApplied}
                     {done.testDate ? ` · entrance test ${formatDate(done.testDate)}${done.testRollNo ? `, seat ${done.testRollNo}` : ""}` : done.directAdmission ? " · admitted on interview, no test" : " · test not booked yet"}
-                    {done.fee ? ` · candidate fee ${done.fee.status === "PAID" ? `paid${done.fee.receiptNo ? ` (${done.fee.receiptNo})` : ""}` : "due"}` : ""}
+                    {done.fee ? ` · test fee ${done.fee.status === "PAID" ? `paid${done.fee.receiptNo ? ` (${done.fee.receiptNo})` : ""}` : "due"}` : ""}
                   </span>
                 </div>
               </div>
@@ -428,7 +441,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                     ) : rule.testRequired ? (
                       <>
                         <Banner tone="info" title={`${form.classApplied} admits through an entrance test`}>
-                          {`${rule.candidateFee > 0 ? `Candidate fee ${formatRs(rule.candidateFee)}.` : "No candidate fee."} ${rule.seatsOnMeritList > 0 ? `The merit list offers ${rule.seatsOnMeritList} seats` : "Seats on the merit list are set per list"}; ties go to the older child.`}
+                          {`${rule.candidateFee > 0 ? `Test fee ${formatRs(rule.candidateFee)}.` : "No test fee."} ${rule.seatsOnMeritList > 0 ? `The merit list offers ${rule.seatsOnMeritList} seats` : "Seats on the merit list are set per list"}; ties go to the older child.`}
                         </Banner>
                         <Select
                           label="Test sitting"
@@ -441,7 +454,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                             Papers: {chosenTest.subjects.filter((s) => !s.stream || !form.stream || s.stream === form.stream).map((s) => `${s.subject} (${s.max}${s.stream ? `, ${s.stream} only` : ""})`).join(", ")} · {chosenTest.max} marks in all.
                           </p>
                         )}
-                        {rule.candidateFee > 0 && <Switch label={`Candidate fee of ${formatRs(rule.candidateFee)} paid now at the desk`} checked={form.feePaidNow} onChange={(e) => set({ feePaidNow: e.target.checked })} />}
+                        {rule.candidateFee > 0 && <Switch label={`Test fee of ${formatRs(rule.candidateFee)} paid now at the desk`} checked={form.feePaidNow} onChange={(e) => set({ feePaidNow: e.target.checked })} />}
                         {rule.candidateFee > 0 && !form.feePaidNow && form.testId && <Banner tone="warning">The test is booked, but the slip is printed only after the fee is paid.</Banner>}
                       </>
                     ) : (
@@ -467,7 +480,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                   </span>
                   <p className="m-0 text-small text-ink-muted">On the next step, the father's CNIC finds brothers and sisters already at MTB, and the name and date of birth are checked against every student and applicant.</p>
                 </div>
-              ) : check.isFetching && !check.data ? (
+              ) : check.isFetching && !checked ? (
                 <Skeleton height={120} />
               ) : (
                 <div className="grid gap-3">
@@ -510,7 +523,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                       ))}
                     </div>
                   ) : (
-                    check.data && <EmptyState className="adm-na-clear" icon="checkCircle" title="No possible duplicates" description="Nobody on record has a matching name, date of birth and father." />
+                    checked && <EmptyState className="adm-na-clear" icon="checkCircle" title="No possible duplicates" description="Nobody on record has a matching name, date of birth and father." />
                   )}
                 </div>
               )}

@@ -87,11 +87,12 @@
 }
 
 /* ---------- Meters that grow in on first show ---------- */
-.setup-meter-grow > span, .setup-bar .mtb-meter > span, .setup-campus-card .mtb-meter > span { transform-origin: left center; animation: mtb-grow-x 900ms var(--ease-out, ease) 300ms both; }
+/* The table bars' fill carries this page's own class rather than restyling the shared meter (audit, 07-Dec-2026). */
+.setup-meter-grow > span, .setup-bar .setup-bar-fill { transform-origin: left center; animation: mtb-grow-x 900ms var(--ease-out, ease) 300ms both; }
 
 /* ---------- Inline load bar in tables ---------- */
 .setup-bar { display: grid; grid-template-columns: minmax(80px, 1fr) auto; align-items: center; gap: var(--space-2); }
-.setup-bar .mtb-meter > span { transition: width 600ms var(--ease-out, ease); }
+.setup-bar .setup-bar-fill { transition: width 600ms var(--ease-out, ease); }
 
 /* ---------- Roles matrix ---------- */
 .setup-matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }

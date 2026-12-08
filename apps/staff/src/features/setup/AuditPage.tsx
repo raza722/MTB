@@ -3,6 +3,7 @@ import { formatCount, formatDate, formatDateTime, formatTime, type IsoDate, paki
 import { AreaChart, Button, cx, DataTable, DatePicker, EmptyState, Icon, Input, KeyValue, Pagination, Panel, Segmented, Select, SidePanel, Skeleton, StatusBadge, type IconName } from "@mtb/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useDebouncedValue } from "../../app/debounce";
 import { useCtx } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
 import { QueryError, SetupPage } from "./shared";
@@ -164,7 +165,9 @@ export function AuditPage() {
   const [to, setTo] = useState<IsoDate | null>(null);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<SetupAuditEntry | null>(null);
-  const filters: SetupAuditFilters = { page, pageSize: 20, ...(q.trim() ? { q: q.trim() } : {}), ...(area ? { area } : {}), ...(actor ? { actor } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  // The search goes to the server once typing pauses, not on every key (audit, 07-Dec-2026).
+  const search = useDebouncedValue(q.trim());
+  const filters: SetupAuditFilters = { page, pageSize: 20, ...(search ? { q: search } : {}), ...(area ? { area } : {}), ...(actor ? { actor } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
   const list = useQuery({ ...setupQueries.audit(ctx, filters), placeholderData: keepPreviousData });
   const data = list.data;
   const filtered = Boolean(q || area || actor || from || to);

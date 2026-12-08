@@ -1,6 +1,6 @@
 // Exams › an exam › Analysis (user, 27-Nov-2026: a module page opens the report instead of drawing its own). Subject
 // averages and pass rates with grade counts and teachers, the top of the class and who needs a re-sit are reports.
-import { ReportLinks } from "../reports";
+import { ReportLinks } from "../reports/links";
 import { useExam } from "./shared";
 
 export function ExamAnalysis() {

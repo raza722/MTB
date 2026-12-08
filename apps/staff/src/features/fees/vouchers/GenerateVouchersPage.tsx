@@ -26,6 +26,7 @@ import { useMemo, useState } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../../app/shell/campus";
 import { Page, PageHeader, RequirePermission, RequireSingleCampus } from "../../../app/shell/page";
+import { useLakhFoot } from "../../../app/preferences";
 import { useCtx, useReadOnly } from "../../../app/session";
 import { addDaysIso, errorField, errorText, feeToday, FeesNav, monthEndIso, sessionMonthList, slide, useCanAny, useFeeClasses } from "../shared";
 import { VoucherSheet } from "./VoucherSheet";
@@ -65,6 +66,7 @@ function Form({ campus }: { campus: CampusCode }) {
 }
 
 function FormBody({ campus, structure }: { campus: CampusCode; structure: FeeStructure | undefined }) {
+  const lakh = useLakhFoot();
   const ctx = useCtx();
   const toast = useToast();
   const navigate = useNavigate();
@@ -232,7 +234,7 @@ function FormBody({ campus, structure }: { campus: CampusCode; structure: FeeStr
           ))}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Vouchers" icon="file" value={<AnimatedNumber value={preview.students} format={formatCount} />} foot={`${formatCount(preview.newCharges)} new charges go on the ledgers`} />
-            <StatCard label="Payable by the due date" icon="fees" value={<AnimatedNumber value={preview.total} format={formatRs} />} foot={`Due ${formatDate(preview.dueDate)}`} />
+            <StatCard label="Payable by the due date" icon="fees" value={<AnimatedNumber value={preview.total} format={formatRs} />} foot={lakh(preview.total, `Due ${formatDate(preview.dueDate)}`)} />
             <StatCard label="With arrears" icon="alertCircle" tone={preview.withArrears ? "warning" : "neutral"} value={<AnimatedNumber value={preview.withArrears} format={formatCount} />} foot={`${formatRs(preview.arrearsTotal)} carried from earlier months`} />
             <StatCard label="With a concession" icon="award" value={<AnimatedNumber value={preview.withConcession} format={formatCount} />} foot={`${formatRs(preview.concessionTotal)} off this month`} />
           </div>

@@ -2,7 +2,7 @@
 // month, class and day by day figures, the low-attendance list and the daily figures are reports now.
 import { campusLabel } from "../../app/shell/campus";
 import { useCtx } from "../../app/session";
-import { ReportLinks } from "../reports";
+import { ReportLinks } from "../reports/links";
 import { AttendanceShell } from "./shared";
 
 export function SummaryPage() {

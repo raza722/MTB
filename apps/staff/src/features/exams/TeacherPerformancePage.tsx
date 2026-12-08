@@ -62,7 +62,8 @@ export function TeacherPerformancePage() {
   const teacher = q.teacher ?? (rows[0] ? teacherOf(rows[0]) : undefined) ?? opts?.teachers[0];
   const subject = q.subject ?? rows[0]?.subjectId ?? opts?.subjects[0]?.id;
   const subjectName = opts?.subjects.find((s) => s.id === subject)?.name ?? "";
-  const campus: CampusCode = ctx.campus === "ALL" ? "KC" : ctx.campus;
+  // "All campuses" heads the printout with the school name alone, not Khalid Campus (audit, 07-Dec-2026)
+  const campus: CampusCode | "ALL" = ctx.campus;
   const filterText = [
     q.level ? EXAMS_LEVEL_LABEL[q.level] : "",
     q.examTypeId ? (opts?.examTypes.find((t) => t.id === q.examTypeId)?.name ?? "") : "",

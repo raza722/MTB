@@ -6,7 +6,7 @@ import { useState } from "react";
 import { AuthLayout } from "./AuthLayout";
 
 const RULES: Array<{ id: string; label: string; test: (p: string) => boolean }> = [
-  // Same rules as the server (and Setup → Users): 8 to 72 characters with a letter and a number, not containing the username.
+  // Same rules as the server (and Setup › Users): 8 to 72 characters with a letter and a number, not containing the username.
   { id: "len", label: "8 to 72 characters", test: (p) => p.length >= 8 && p.length <= 72 },
   { id: "letter", label: "At least one letter", test: (p) => /[A-Za-z]/.test(p) },
   { id: "num", label: "At least one number", test: (p) => /\d/.test(p) },

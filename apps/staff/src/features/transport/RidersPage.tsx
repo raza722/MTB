@@ -1,12 +1,12 @@
 import { TRANSPORT_DIRECTION_LABEL, transportApi, transportQueries, type OperationsPerson, type TransportDirection, type TransportRider, type TransportRoute } from "@mtb/api";
-import { formatCount, formatDate, formatMobile, formatRs } from "@mtb/domain";
+import { formatDate, formatMobile, formatRs, plural } from "@mtb/domain";
 import { Banner, Button, buttonClassName, ConfirmDialog, DataTable, DatePicker, EmptyState, Icon, Input, Modal, Segmented, Select, SidePanel, StatusBadge, Textarea, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { CampusNote, errorCode, errorText, LoadError, opsToday, PersonPicker, RequireSingleCampusOverlay } from "../library/common";
+import { CampusNote, errorCode, errorText, LoadError, opsToday, PersonPicker, RequireSingleCampusOverlay, usePaging } from "../library/common";
 import { Load, TransportShell } from "./shared";
 import { useIdempotencyKey } from "../../app/idempotency";
 
@@ -295,6 +295,8 @@ export function RidersPage({ assignOpen, setAssignOpen, routeId, setRouteId }: {
   const routes = useQuery(transportQueries.routes(ctx));
   const rows = (q.data ?? []).filter((r) => (!type || r.type === type) && (!search.trim() || `${r.name} ${r.personId} ${r.father} ${r.stopName}`.toLowerCase().includes(search.trim().toLowerCase())));
   const billed = rows.filter((r) => r.type === "STUDENT" && r.status === "ACTIVE").reduce((a, r) => a + r.monthlyFee, 0);
+  // 25 riders a page on screen; the footer keeps the full count and total (audit, 07-Dec-2026).
+  const riderPage = usePaging(rows, `${status}:${routeId}:${type}:${search}:${ctx.campus}:${ctx.session}`);
   const columns: Array<Column<TransportRider>> = [
     {
       key: "who",
@@ -362,7 +364,8 @@ export function RidersPage({ assignOpen, setAssignOpen, routeId, setRouteId }: {
       {q.isError && <LoadError what="Riders" error={q.error} onRetry={() => void q.refetch()} />}
       <DataTable
         caption="Students and staff on transport"
-        rows={rows}
+        rows={riderPage.rows}
+        pagination={riderPage.pagination}
         loading={q.isLoading}
         columns={columns}
         toolbar={
@@ -393,7 +396,7 @@ export function RidersPage({ assignOpen, setAssignOpen, routeId, setRouteId }: {
             </div>
           </div>
         }
-        footer={rows.length ? { who: <span className="font-semibold">{formatCount(rows.length)} riders</span>, fee: <span className="mtb-num font-semibold">{formatRs(billed)}</span> } : undefined}
+        footer={rows.length ? { who: <span className="font-semibold">{plural(rows.length, "rider")}</span>, fee: <span className="mtb-num font-semibold">{formatRs(billed)}</span> } : undefined}
         empty={<EmptyState icon="students" title={status === "ACTIVE" ? "Nobody on transport yet" : "No one matches"} description="Assign a student to a route and stop; the monthly fee goes to Fees." action={canManage && ctx.campus !== "ALL" ? <Button size="sm" variant="primary" icon="plus" onClick={() => setAssignOpen(true)}>Assign to a route</Button> : undefined} />}
       />
       <p className="m-0 flex items-center gap-2 text-small text-ink-muted">

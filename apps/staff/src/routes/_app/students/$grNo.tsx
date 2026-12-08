@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PROFILE_TABS, StudentProfilePage, type ProfileTab } from "../../../features/students/StudentProfilePage";
+import { StudentProfilePage } from "../../../features/students/StudentProfilePage";
+import { PROFILE_TABS, type ProfileTab } from "../../../features/students/profile-tabs";
 
 export const Route = createFileRoute("/_app/students/$grNo")({
   validateSearch: (s: Record<string, unknown>): { tab?: ProfileTab } => (PROFILE_TABS.includes(s.tab as ProfileTab) ? { tab: s.tab as ProfileTab } : {}),

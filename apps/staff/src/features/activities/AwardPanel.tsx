@@ -1,5 +1,5 @@
 import { activitiesApi, activitiesQueries, type ActivitiesAward, type ActivitiesCertificate } from "@mtb/api";
-import { formatDate, formatDateTime, formatRs, formatSession, pakistanDate } from "@mtb/domain";
+import { formatDate, formatDateTime, formatPercent, formatRs, formatSession, pakistanDate } from "@mtb/domain";
 import { Banner, Button, ConfirmDialog, DatePicker, EmptyState, Icon, KeyValue, Modal, SidePanel, Skeleton, Textarea, Timeline, useToast } from "@mtb/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -137,7 +137,7 @@ function AwardBody({ award: a }: { award: ActivitiesAward }) {
                   <Link key="t" to="/activities/tests/$testId" params={{ testId: a.testId! }} className="text-brand-ink underline">
                     {a.testTitle}
                     {a.rank ? ` · rank ${a.rank}` : ""}
-                    {a.percent !== undefined ? ` · ${a.percent.toFixed(1)}%` : ""}
+                    {a.percent !== undefined ? ` · ${formatPercent(a.percent)}` : ""}
                   </Link>,
                 ],
               ] as Array<[string, ReactNode]>)

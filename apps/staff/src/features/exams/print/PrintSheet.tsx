@@ -1,4 +1,5 @@
-import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useAppearance } from "../../../app/appearance";
 import { footerBoxes } from "../../../app/print/letterhead";
 import "../exams.css";
@@ -13,12 +14,28 @@ const SIZE: Record<ExamPaper, string> = { A4: "A4 portrait", A4L: "A4 landscape"
  * prints the old footer on every page: "Print DateTime …" bottom left and "Page No x of y" bottom right; documents the
  * old system printed without it (result cards, envelope tags, the two-copy script marking list) turn it off.
  * A table wider than its document is shrunk to the document's width (useFitTables).
+ * `more`: documents that print after `children` but are left out of the on-screen preview; they are mounted only while
+ * the browser prints, so a whole class of result cards isn't drawn again on every change of an option (audit, 07-Dec-2026).
  */
-export function PrintSheet({ paper, label, zoom, footer = true, children }: { paper: ExamPaper; label: string; zoom?: number; footer?: boolean; children: ReactNode }) {
+export function PrintSheet({
+  paper,
+  label,
+  zoom,
+  footer = true,
+  children,
+  more,
+}: {
+  paper: ExamPaper;
+  label: string;
+  zoom?: number;
+  footer?: boolean;
+  children: ReactNode;
+  more?: ReactNode;
+}) {
   const { accent } = useAppearance();
   const zoomRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
-  useFitTables(zoomRef, areaRef);
+  const printing = useFitTables(zoomRef, areaRef, Array.isArray(more) ? more.length > 0 : more != null && more !== false);
   const rule = `@page { size: ${SIZE[paper]}; margin: 8mm 8mm ${footer ? "11mm" : "8mm"};${footer ? footerBoxes() : ""} }`;
   return (
     <div className="exams-desk" aria-label={label}>
@@ -26,6 +43,7 @@ export function PrintSheet({ paper, label, zoom, footer = true, children }: { pa
       <div ref={zoomRef} className="exams-zoom" style={{ "--doc-zoom": zoom ?? (paper === "A4L" ? 0.52 : 0.66) } as CSSProperties}>
         <div ref={areaRef} data-theme="light" data-accent={accent} className="mtb-print-area">
           {children}
+          {printing && more}
         </div>
       </div>
     </div>
@@ -38,8 +56,13 @@ export function PrintSheet({ paper, label, zoom, footer = true, children }: { pa
  * table is now zoomed down to the document's width, so the preview shows what prints and Scale works on the whole
  * sheet. Measured with the preview's own zoom taken off, so the figures are the printed ones; re-run when the
  * documents change, when fonts arrive and before printing.
+ * The watchers are set up once: the effect used to run after every render, taking the zoom off and measuring every
+ * table each time even when nothing in the documents had changed (audit, 07-Dec-2026). Returns true while the browser
+ * prints when `expand` is on: the documents kept out of the preview are then mounted (synchronously, so the print
+ * includes them) and fitted before the page is laid out for paper.
  */
-function useFitTables(zoomRef: RefObject<HTMLDivElement | null>, areaRef: RefObject<HTMLDivElement | null>) {
+function useFitTables(zoomRef: RefObject<HTMLDivElement | null>, areaRef: RefObject<HTMLDivElement | null>, expand: boolean): boolean {
+  const [printing, setPrinting] = useState(false);
   useLayoutEffect(() => {
     const area = areaRef.current;
     const wrap = zoomRef.current;
@@ -71,17 +94,27 @@ function useFitTables(zoomRef: RefObject<HTMLDivElement | null>, areaRef: RefObj
     const later = () => {
       if (!frame) frame = requestAnimationFrame(fit);
     };
+    const before = () => {
+      if (expand) flushSync(() => setPrinting(true));
+      fit();
+    };
+    const after = () => setPrinting(false);
     fit();
+    // Content changes (another document, section or option) add, remove or retext nodes, or swap a document's class
+    // (A4 portrait or landscape). Only table styles are written by fit(), so it doesn't wake itself.
     const watch = new MutationObserver(later);
-    watch.observe(area, { childList: true, subtree: true, characterData: true });
+    watch.observe(area, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class"] });
     void document.fonts?.ready.then(later);
-    window.addEventListener("beforeprint", fit);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
     return () => {
       watch.disconnect();
-      window.removeEventListener("beforeprint", fit);
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
       if (frame) cancelAnimationFrame(frame);
     };
-  });
+  }, [zoomRef, areaRef, expand]);
+  return printing;
 }
 
 /** Prints after React has painted the document. */

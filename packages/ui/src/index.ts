@@ -32,13 +32,12 @@ export {
   AmountInput,
   CnicInput,
   Combobox,
-  DatePicker,
   type AmountInputProps,
   type CnicInputProps,
   type ComboboxOption,
   type ComboboxProps,
-  type DatePickerProps,
 } from "./components/special-inputs";
+export { DatePicker, type DatePickerProps } from "./components/date-picker";
 export { LONG_SELECT_FROM, Select } from "./components/select";
 export {
   ATTENDANCE_LETTER,

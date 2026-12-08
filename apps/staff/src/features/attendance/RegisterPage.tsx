@@ -23,6 +23,9 @@ import { AttendanceShell, CodeBadge, errorText, lastOpenDay, MARK_ORDER, PrintSh
 
 const MARK_HINT: Record<RegisterCode, string> = { P: "Present", A: "Absent", L: "On leave", LT: "Late (counts as attended)" };
 
+/** A register banner's title on a line of its own, from the page's own markup rather than the banner's insides (audit, 07-Dec-2026). */
+const bannerTitle = (text: string) => <span className="att-banner-title">{text}</span>;
+
 function MarkPicker({ value, onChange, name }: { value: RegisterCode; onChange: (c: RegisterCode) => void; name: string }) {
   return (
     <span className="att-marks" role="group" aria-label={`Mark for ${name}`}>
@@ -406,21 +409,21 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
         {reg && !reg.closed && (
           <>
             {readOnly ? (
-              <Banner className="att-banner" tone="neutral" icon="lock" title={`Session ${formatSession(ctx.session)} has ended: this register is read-only.`}>
+              <Banner className="att-banner" tone="neutral" icon="lock" title={bannerTitle(`Session ${formatSession(ctx.session)} has ended: this register is read-only.`)}>
                 {reg.status === "NOT_MARKED"
                   ? "This register was never submitted."
                   : `${reg.source === "Office" ? "Marked by the office" : reg.source ? "Submitted under Teaching" : "Carried over from the old software"} (${reg.students.length} students). It can be read and printed; marks can no longer be changed.`}
               </Banner>
             ) : marking ? (
-              <Banner className="att-banner" tone="info" title={reg.classTeacher ? `${reg.classTeacher} hasn't marked this register yet.` : "This register hasn't been marked yet."}>
+              <Banner className="att-banner" tone="info" title={bannerTitle(reg.classTeacher ? `${reg.classTeacher} hasn't marked this register yet.` : "This register hasn't been marked yet.")}>
                 You can mark it for them. Everyone starts as present: change only the students who are absent, on leave or late, then submit. The register locks once it is submitted.
               </Banner>
             ) : day > today ? (
-              <Banner className="att-banner" tone="info" icon="calendar" title="This day has not come yet.">
+              <Banner className="att-banner" tone="info" icon="calendar" title={bannerTitle("This day has not come yet.")}>
                 The register opens on {formatLongDate(day)}. If {classSection} will not meet that day, use “No class…”.
               </Banner>
             ) : reg.status === "NOT_MARKED" ? (
-              <Banner className="att-banner" tone="warning" title="Not marked yet.">
+              <Banner className="att-banner" tone="warning" title={bannerTitle("Not marked yet.")}>
                 {day === today
                   ? `${reg.classTeacher ? `${reg.classTeacher} marks it` : "The class teacher marks it"} under Teaching › Registers. ${canMark ? "" : "Office staff can mark it for a teacher who is away."}`
                   : "This register was never submitted."}
@@ -430,7 +433,7 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
                 className="att-banner"
                 tone={reg.status === "CHANGE_PENDING" ? "warning" : "success"}
                 icon={reg.status === "CHANGE_PENDING" ? "clock" : "lock"}
-                title={reg.status === "CHANGE_PENDING" ? "Submitted, with a change waiting for the principal." : "Submitted and locked."}
+                title={bannerTitle(reg.status === "CHANGE_PENDING" ? "Submitted, with a change waiting for the principal." : "Submitted and locked.")}
                 actions={
                   reg.status === "CHANGE_PENDING" && canApprove ? (
                     <Link to="/dashboard" hash="approvals" className={buttonClassName({ size: "sm" })}>

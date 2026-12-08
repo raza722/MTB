@@ -1,4 +1,4 @@
-import { describeDue, formatDate, formatRs } from "@mtb/domain";
+import { describeDue, formatDate, formatRs, plural } from "@mtb/domain";
 import { Button, Checkbox, cx, Money, StatusBadge, Switch, Tooltip } from "@mtb/ui";
 import { useRef, type KeyboardEvent } from "react";
 import type { FeeCounterState } from "./useFeeCounter";
@@ -109,7 +109,7 @@ export function ChargeTable({ state, onContinue, readOnly }: { state: FeeCounter
                     {l.charge.settledAmount > 0 && <span className="mtb-cell-secondary block">Part paid: {formatRs(l.charge.settledAmount)} of {formatRs(l.charge.amount)}</span>}
                   </td>
                   <td className="tabular-nums whitespace-nowrap">{formatDate(l.charge.dueDate)}</td>
-                  <td>{overdue ? <StatusBadge status="overdue">{describeDue(l.fine)} days</StatusBadge> : <StatusBadge status="unpaid">{describeDue(l.fine)}</StatusBadge>}</td>
+                  <td>{overdue ? <StatusBadge status="overdue">{plural(l.fine.daysOverdue, "day")}</StatusBadge> : <StatusBadge status="unpaid">{describeDue(l.fine)}</StatusBadge>}</td>
                   <td className="mtb-td-num">
                     <Money value={l.outstanding} />
                   </td>

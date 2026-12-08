@@ -6,6 +6,7 @@ import { MeritListPrint, meritRemark } from "./slips";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
+import { useDebouncedValue } from "../../app/debounce";
 import { useCan, useReadOnly } from "../../app/session";
 import { DiamondMindsBadge, relationName, scoreOf, scoreShare } from "./shared";
 
@@ -26,7 +27,9 @@ export function MeritListView({ ctx, cls, onClassChange }: { ctx: Ctx; cls: stri
   const [gender, setGender] = useState<"" | "F" | "M">("");
   const [seatsText, setSeatsText] = useState("");
   const seatsOk = seatsSchema.safeParse(seatsText);
-  const seats = seatsText && seatsOk.success ? Number(seatsText) : undefined;
+  // The list is fetched and ranked again when typing pauses, not for each digit typed in the seats box (audit, 07-Dec-2026).
+  const seatsSettled = useDebouncedValue(seatsText, 400);
+  const seats = seatsSettled && seatsSchema.safeParse(seatsSettled).success ? Number(seatsSettled) : undefined;
   const merit = useQuery({ ...admissionsQueries.merit(ctx, cls, { testId, gender, ...(seats !== undefined ? { seats } : {}) }), placeholderData: (prev) => (prev?.classApplied === cls || !cls ? prev : undefined) });
   const canManage = useCan("admissions.manage");
   const readOnly = useReadOnly();

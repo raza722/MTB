@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type RefObject } from "react";
 import { useCtx } from "../../../app/session";
+import { LoadError } from "../shared";
 
 export function StudentSearch({ inputRef, onPick }: { inputRef: RefObject<HTMLInputElement | null>; onPick: (grNo: string) => void }) {
   const ctx = useCtx();
@@ -50,7 +51,13 @@ export function StudentSearch({ inputRef, onPick }: { inputRef: RefObject<HTMLIn
               <Skeleton width="80%" />
             </li>
           )}
-          {!results.isLoading && items.length === 0 && <li className="p-3 text-small text-ink-muted">No student matches "{debounced}".</li>}
+          {/* A failed search says so, with Try again; it read "No student matches" (audit, 07-Dec-2026). */}
+          {results.isError && (
+            <li className="p-1">
+              <LoadError what="Matching students" error={results.error} onRetry={() => void results.refetch()} />
+            </li>
+          )}
+          {!results.isLoading && !results.isError && items.length === 0 && <li className="p-3 text-small text-ink-muted">No student matches "{debounced}".</li>}
           {items.map((s, i) => (
             <li key={s.grNo}>
               <button type="button" onClick={() => pick(s)} className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-surface-hover focus-visible:bg-surface-hover">
@@ -76,6 +83,8 @@ export function StudentSearch({ inputRef, onPick }: { inputRef: RefObject<HTMLIn
 export function StudentSummaryCard({ grNo, onSwitch, onAddCharge }: { grNo: string; onSwitch: (grNo: string) => void; onAddCharge?: () => void }) {
   const profile = useQuery(studentsQueries.profile(grNo));
   const p = profile.data;
+  // A failed load ends the skeleton with Try again; it stayed a skeleton for good (audit, 07-Dec-2026).
+  if (profile.isError && !p) return <LoadError what="This student's details" error={profile.error} onRetry={() => void profile.refetch()} />;
   if (profile.isLoading || !p) {
     return (
       <div className="mtb-card grid gap-3 p-4" aria-busy="true">

@@ -26,8 +26,9 @@
 /* Class summary: the class, section and day in one card, fields up to 260px wide. */
 .att-pick-card { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 260px)); align-items: start; padding: var(--space-4) var(--space-5); }
 
-/* A banner whose title is a line of its own above the explanation (registers, fee alert). */
-.mtb-banner.att-banner > div > b:first-child { display: block; margin-bottom: 2px; font-size: 14px; line-height: 20px; }
+/* A banner whose title is a line of its own above the explanation (registers): the page's own span inside the title,
+   not the banner's insides (audit, 07-Dec-2026). */
+.att-banner-title { display: block; margin-bottom: 2px; font-size: 14px; line-height: 20px; }
 
 /* "‹ All registers for 07-Dec-2026": a quiet link under a page's title. */
 .att-back { display: inline-flex; align-items: center; gap: var(--space-1); height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: 13px; font-weight: 500; color: var(--brand-ink); text-decoration: none; }
@@ -51,6 +52,8 @@
  * Controls in a page or panel header beside small buttons (Day on a register, Wing on the calendar): the field's label
  * sits beside its box, and boxes and the view switch are 32px high like the small buttons, so the row is one height.
  * A date that can't be read shows its message under the box.
+ * These reach inside the shared field, date, select and view-switch markup; they stay until @mtb/ui has a compact
+ * label-beside-box variant to use instead (audit, 07-Dec-2026).
  */
 .att-inline .mtb-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-2); row-gap: 4px; }
 .att-inline .mtb-field > .mtb-label { font-size: 13px; line-height: 18px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
@@ -152,7 +155,7 @@
 .att-sheet thead .att-sticky { z-index: 3; }
 .att-sheet .att-day { min-width: 28px; width: 28px; }
 .att-sheet .att-tot { min-width: 44px; padding: 0 6px; font-weight: 600; color: var(--ink); background: var(--surface-sunken); }
-.att-sheet tbody tr { animation: mtb-slide-in var(--motion-slow, 240ms) var(--ease-out, ease) both; animation-delay: calc(min(var(--i, 0), 20) * 25ms); }
+.att-sheet tbody tr { animation: mtb-row-in var(--motion-slow, 240ms) var(--ease-out, ease) both; animation-delay: calc(min(var(--i, 0), 20) * 25ms); }
 .att-sheet tbody tr:hover td { background-color: var(--surface-hover); }
 .att-sheet td.is-A { background: var(--status-absent-tint); color: var(--status-absent-ink); font-weight: 600; }
 .att-sheet td.is-L { background: var(--status-leave-tint); color: var(--status-leave-ink); font-weight: 600; }
@@ -271,9 +274,10 @@ button.att-ym-title:focus-visible { outline: 2px solid var(--focus-ring); outlin
 .att-print-kv dt { font-weight: 600; }
 .att-print-kv dd { margin: 0; border-bottom: 0.5pt solid CanvasText; }
 
-/* Table rows that need attention (below the attendance line). */
-.mtb-table tbody tr.att-low td { background: color-mix(in srgb, var(--danger-tint) 45%, transparent); }
-.mtb-table tbody tr.att-warn td { background: color-mix(in srgb, var(--warning-tint) 45%, transparent); }
+/* Table rows that need attention (below the attendance line): the page's own row classes, given by rowClassName. Page CSS
+   is outside the design system's layer, so the tint still wins over the shared hover and selected rows (audit, 07-Dec-2026). */
+tr.att-low > td { background: color-mix(in srgb, var(--danger-tint) 45%, transparent); }
+tr.att-warn > td { background: color-mix(in srgb, var(--warning-tint) 45%, transparent); }
 
 /* Monthly register: G.R. and father beside the name; the second header row carries the total labels. */
 .att-sheet .att-info { padding: 0 var(--space-2); text-align: left; color: var(--ink-muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; }

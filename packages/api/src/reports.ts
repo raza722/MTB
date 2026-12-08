@@ -310,7 +310,9 @@ export const notificationsApi = {
 };
 
 export const notificationsQueries = {
-  list: () => queryOptions({ queryKey: ["notifications"], queryFn: notificationsApi.list, refetchInterval: 15_000 }),
+  // Polled on every page for the bell: every 60 s (it was 15 s). The report centre refreshes it at once when one of the
+  // user's background reports finishes (audit, 07-Dec-2026).
+  list: () => queryOptions({ queryKey: ["notifications"], queryFn: notificationsApi.list, refetchInterval: 60_000 }),
 };
 
 /** "2026-11-01|2026-11-04" ↔ { from, to } for dateRange filters. */

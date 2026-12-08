@@ -33,9 +33,10 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { campusLabel } from "../../../app/shell/campus";
 import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
-import { ReportLinkButton } from "../../reports";
+import { ReportLinkButton } from "../../reports/links";
+import { useLakhFoot } from "../../../app/preferences";
 import { useCan, useCtx, useReadOnly } from "../../../app/session";
-import { addDaysIso, errorText, feeToday, FeesNav, FeesDocHead, HeadPicker, LoadError, PaperSize, sessionMonthList, useFeeClasses, type FeeClasses } from "../shared";
+import { addDaysIso, errorText, feeToday, FeesNav, FeesDocHead, HeadPicker, LoadError, PaperSize, sessionMonthList, useFeeClasses, usePrintOnDemand, type FeeClasses } from "../shared";
 import { useIdempotencyKey } from "../../../app/idempotency";
 
 /** Variables a fee reminder can carry (each family's own figures). */
@@ -240,6 +241,7 @@ function DefaulterPanel({ r, onClose }: { r: FeeDefaulter; onClose: () => void }
 }
 
 export function DefaultersPage() {
+  const lakh = useLakhFoot();
   const ctx = useCtx();
   const readOnly = useReadOnly();
   const canSms = useCan("sms.send");
@@ -277,9 +279,11 @@ export function DefaultersPage() {
   const today = feeToday();
   const monthOptions = monthsSoFar(ctx.session, today);
   const month = monthOptions.find((m) => dueFrom === `${m}-01` && dueTo === (monthEnd(m) > today ? today : monthEnd(m))) ?? "";
-  const headText = heads.map((h) => d?.heads.find((x) => x.code === h)?.title ?? h).join(", ");
+  // d first: the head names come from it (read before it was set, picking a fee head crashed the page; audit 07-Dec-2026).
   const d = q.data;
+  const headText = heads.map((h) => d?.heads.find((x) => x.code === h)?.title ?? h).join(", ");
   const rows = d?.rows ?? [];
+  const printOut = usePrintOnDemand();
   // Families ticked on any page are remembered (the reminder needs their figures).
   const seen = useRef(new Map<string, FeeDefaulter>());
   for (const r of rows) seen.current.set(r.grNo, r);
@@ -340,7 +344,7 @@ export function DefaultersPage() {
               <ReportLinkButton id="fee-defaulters" f={{ class: cls || undefined, minAmount: minAmount ? String(minAmount) : undefined }} className={buttonClassName({ variant: "secondary" })}>
                 Open as report
               </ReportLinkButton>
-              <Button icon="printer" onClick={() => window.print()} disabled={rows.length === 0}>
+              <Button icon="printer" onClick={printOut.print} disabled={rows.length === 0 || printOut.printing}>
                 {d && d.total > rows.length ? "Print this page" : "Print list"}
               </Button>
               {canSend && (
@@ -361,8 +365,8 @@ export function DefaultersPage() {
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Students with overdue fees" icon="students" tone="warning" loading={q.isLoading} value={<AnimatedNumber value={d?.summary.students ?? 0} format={formatCount} />} foot="Matching the filters" />
-          <StatCard label="Overdue fees" icon="fees" loading={q.isLoading} value={<AnimatedNumber value={d?.summary.outstanding ?? 0} format={formatRs} />} foot="Not counting late fine" />
-          <StatCard label="Late fine to today" icon="clock" loading={q.isLoading} value={<AnimatedNumber value={d?.summary.fine ?? 0} format={formatRs} />} foot="By each campus's rule" />
+          <StatCard label="Overdue fees" icon="fees" loading={q.isLoading} value={<AnimatedNumber value={d?.summary.outstanding ?? 0} format={formatRs} />} foot={lakh(d?.summary.outstanding ?? 0, "Not counting late fine")} />
+          <StatCard label="Late fine to today" icon="clock" loading={q.isLoading} value={<AnimatedNumber value={d?.summary.fine ?? 0} format={formatRs} />} foot={lakh(d?.summary.fine ?? 0, "By each campus's rule")} />
           <StatCard label="Three months or more" icon="alertCircle" tone={(d?.summary.threePlus ?? 0) > 0 ? "danger" : "neutral"} loading={q.isLoading} value={<AnimatedNumber value={d?.summary.threePlus ?? 0} format={formatCount} />} foot="Call the family" onClick={() => setMonths("3")} />
         </div>
 
@@ -430,74 +434,77 @@ export function DefaultersPage() {
           empty={<EmptyState icon="checkCircle" title={filtered ? "Nobody matches these filters" : "No overdue fees"} description={filtered ? "Loosen the filters to see more students." : "Every student is up to date. Nice."} />}
         />
 
-        <div className="fees-print-only mtb-print-area fees-print-a4">
-          <PaperSize size="A4" />
-          <div className="fees-doc" data-theme="light">
-            <FeesDocHead title={"Defaulters"} sub={<>{campusLabel(ctx.campus)} · Session {formatSession(ctx.session)}
-                  {cls && !sections.length ? ` · ${classList.nameOf(cls)}` : ""}
-                  {sections.length ? ` · ${sections.join(", ")}` : ""}
-                  {headText ? ` · ${headText}` : ""}
-                  {dueFrom || dueTo ? ` · due ${dueFrom ? formatDate(dueFrom) : "…"} to ${dueTo ? formatDate(dueTo) : "today"}` : ""}
-                  {months !== "0" ? ` · ${months}+ months overdue` : ""}
-                  {d && d.total > rows.length ? ` · ${formatCount(rows.length)} of ${formatCount(d.total)} students (page ${d.page})` : ""}</>} right={<>As of {formatDate(d?.today ?? today)}</>} />
-            <table>
-              <thead>
-                <tr>
-                  <th>Class</th>
-                  <th>G.R. no.</th>
-                  <th>Student</th>
-                  <th>Father · mobile</th>
-                  <th>Since</th>
-                  <th className="n">Session</th>
-                  <th className="n">Last session</th>
-                  <th className="n">Fees</th>
-                  <th className="n">Fine</th>
-                  <th className="n">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...rows]
-                  .sort((a, b) => a.classSection.localeCompare(b.classSection, "en", { numeric: true }))
-                  .map((r) => (
-                    <tr key={r.grNo}>
-                      <td>{r.classSection}</td>
-                      <td>{r.grNo}</td>
-                      <td>{r.studentName}</td>
-                      <td>
-                        {r.father} · {formatMobile(r.mobile)}
-                      </td>
-                      <td>{formatDate(r.oldestDue)}</td>
-                      <td className="n">{formatRs(r.sessionTotal)}</td>
-                      <td className="n">{r.previousSessionArrears ? formatRs(r.previousSessionArrears) : ""}</td>
-                      <td className="n">{formatRs(r.outstanding)}</td>
-                      <td className="n">{formatRs(r.fine)}</td>
-                      <td className="n">{formatRs(r.total)}</td>
-                    </tr>
-                  ))}
-                <tr>
-                  <td colSpan={5}>
-                    <strong>{formatCount(rows.length)} {rows.length === 1 ? "student" : "students"}</strong>
-                  </td>
-                  <td className="n">
-                    <strong>{formatRs(rows.reduce((a, r) => a + r.sessionTotal, 0))}</strong>
-                  </td>
-                  <td className="n">
-                    <strong>{formatRs(rows.reduce((a, r) => a + r.previousSessionArrears, 0))}</strong>
-                  </td>
-                  <td className="n">
-                    <strong>{formatRs(rows.reduce((a, r) => a + r.outstanding, 0))}</strong>
-                  </td>
-                  <td className="n">
-                    <strong>{formatRs(rows.reduce((a, r) => a + r.fine, 0))}</strong>
-                  </td>
-                  <td className="n">
-                    <strong>{formatRs(rows.reduce((a, r) => a + r.total, 0))}</strong>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+        {/* Built only while printing: it copied and sorted up to 500 rows on every render (audit, 07-Dec-2026). */}
+        {printOut.printing && (
+          <div className="fees-print-only mtb-print-area fees-print-a4">
+            <PaperSize size="A4" />
+            <div className="fees-doc" data-theme="light">
+              <FeesDocHead title={"Defaulters"} sub={<>{campusLabel(ctx.campus)} · Session {formatSession(ctx.session)}
+                    {cls && !sections.length ? ` · ${classList.nameOf(cls)}` : ""}
+                    {sections.length ? ` · ${sections.join(", ")}` : ""}
+                    {headText ? ` · ${headText}` : ""}
+                    {dueFrom || dueTo ? ` · due ${dueFrom ? formatDate(dueFrom) : "…"} to ${dueTo ? formatDate(dueTo) : "today"}` : ""}
+                    {months !== "0" ? ` · ${months}+ months overdue` : ""}
+                    {d && d.total > rows.length ? ` · ${formatCount(rows.length)} of ${formatCount(d.total)} students (page ${d.page})` : ""}</>} right={<>As of {formatDate(d?.today ?? today)}</>} />
+              <table>
+                <thead>
+                  <tr>
+                    <th>Class</th>
+                    <th>G.R. no.</th>
+                    <th>Student</th>
+                    <th>Father · mobile</th>
+                    <th>Since</th>
+                    <th className="n">Session</th>
+                    <th className="n">Last session</th>
+                    <th className="n">Fees</th>
+                    <th className="n">Fine</th>
+                    <th className="n">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...rows]
+                    .sort((a, b) => a.classSection.localeCompare(b.classSection, "en", { numeric: true }))
+                    .map((r) => (
+                      <tr key={r.grNo}>
+                        <td>{r.classSection}</td>
+                        <td>{r.grNo}</td>
+                        <td>{r.studentName}</td>
+                        <td>
+                          {r.father} · {formatMobile(r.mobile)}
+                        </td>
+                        <td>{formatDate(r.oldestDue)}</td>
+                        <td className="n">{formatRs(r.sessionTotal)}</td>
+                        <td className="n">{r.previousSessionArrears ? formatRs(r.previousSessionArrears) : ""}</td>
+                        <td className="n">{formatRs(r.outstanding)}</td>
+                        <td className="n">{formatRs(r.fine)}</td>
+                        <td className="n">{formatRs(r.total)}</td>
+                      </tr>
+                    ))}
+                  <tr>
+                    <td colSpan={5}>
+                      <strong>{formatCount(rows.length)} {rows.length === 1 ? "student" : "students"}</strong>
+                    </td>
+                    <td className="n">
+                      <strong>{formatRs(rows.reduce((a, r) => a + r.sessionTotal, 0))}</strong>
+                    </td>
+                    <td className="n">
+                      <strong>{formatRs(rows.reduce((a, r) => a + r.previousSessionArrears, 0))}</strong>
+                    </td>
+                    <td className="n">
+                      <strong>{formatRs(rows.reduce((a, r) => a + r.outstanding, 0))}</strong>
+                    </td>
+                    <td className="n">
+                      <strong>{formatRs(rows.reduce((a, r) => a + r.fine, 0))}</strong>
+                    </td>
+                    <td className="n">
+                      <strong>{formatRs(rows.reduce((a, r) => a + r.total, 0))}</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        )}
 
         {reminding && d && <ReminderModal rows={chosen} template={d.template} paused={d.smsPaused} onClose={() => setReminding(false)} onSent={() => { setReminding(false); setSelected(new Set()); }} />}
         {open && <DefaulterPanel r={open} onClose={() => setOpen(null)} />}

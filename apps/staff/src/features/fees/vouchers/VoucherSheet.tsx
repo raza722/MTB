@@ -26,7 +26,7 @@ function Copy({ v, label, n }: { v: FeeVoucher; label: string; n: number }) {
         <b className="fees-voucher-copyname">{label}</b>
       </header>
       <div className="fees-voucher-bank">
-        <strong className="fees-voucher-bankname">{v.bank.bankName || "Bank details not set: see Setup → Campus settings"}</strong>
+        <strong className="fees-voucher-bankname">{v.bank.bankName || "Bank details not set: see Setup › Campus settings"}</strong>
         <span className="tabular-nums">Account No. {v.bank.accountNo || "—"}</span>
         <span>{v.bank.accountTitle || ""}</span>
       </div>

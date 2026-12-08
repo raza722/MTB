@@ -1,5 +1,5 @@
 import { LIBRARY_COUNT_RESULT_LABEL, libraryApi, libraryQueries, type LibraryCountDetail, type LibraryCountResult, type LibraryCountRow, type LibraryCountSummary } from "@mtb/api";
-import { formatCount, formatDate, formatDateTime, formatSession } from "@mtb/domain";
+import { formatCount, formatDate, formatSession, formatTime, plural } from "@mtb/domain";
 import {
   AnimatedNumber,
   Banner,
@@ -28,7 +28,7 @@ import { useRef, useState } from "react";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
 import { RequireSingleCampus } from "../../app/shell/page";
-import { DocHead, errorText, LoadError, slide, Spine, usePrinter } from "./common";
+import { DocHead, errorText, LoadError, slide, Spine, usePaging, usePrinter } from "./common";
 import { LibraryShell } from "./shared";
 
 const RESULT_TONE: Record<LibraryCountResult, Status> = { FOUND: "paid", MISSING: "overdue", WRONG_SHELF: "warning", ON_LOAN_FOUND: "info", WRITTEN_OFF_FOUND: "info", UNKNOWN: "late", ON_LOAN: "neutral" };
@@ -45,7 +45,7 @@ function StartCount({ onClose }: { onClose: () => void }) {
   const m = useMutation({
     mutationFn: () => libraryApi.startCount(ctx, { name, cabinetIds: ids }),
     onSuccess: (d) => {
-      toast({ title: `Count started: ${d.name}`, message: `${d.expected} copies are expected on the shelves.` });
+      toast({ title: `Count started: ${d.name}`, message: `${plural(d.expected, "copy", "copies")} ${d.expected === 1 ? "is" : "are"} expected on the shelves.` });
       void qc.invalidateQueries({ queryKey: ["library"] });
       void navigate({ to: "/library/counts/$countId", params: { countId: d.id } } as never);
     },
@@ -77,7 +77,7 @@ function StartCount({ onClose }: { onClose: () => void }) {
         <fieldset className="m-0 grid gap-2 border-0 p-0">
           <legend className="mtb-label">Cabinets</legend>
           {(setup.data?.cabinets ?? []).map((c) => (
-            <Checkbox key={c.id} label={`${c.code} · ${c.title} (${c.copies} copies)`} checked={ids.includes(c.id)} onChange={(e) => setIds((x) => (e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id)))} />
+            <Checkbox key={c.id} label={`${c.code} · ${c.title} (${plural(c.copies, "copy", "copies")})`} checked={ids.includes(c.id)} onChange={(e) => setIds((x) => (e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id)))} />
           ))}
           {errors.cabinets && <span className="mtb-error">{errors.cabinets}</span>}
         </fieldset>
@@ -176,29 +176,9 @@ export function CountPage({ countId }: { countId: string }) {
   const canManage = useCan("library.manage") && !readOnly;
   const q = useQuery(libraryQueries.count(ctx, countId));
   const d = q.data;
-  const [shelfId, setShelfId] = useState("");
-  const [typed, setTyped] = useState("");
-  const [bulk, setBulk] = useState("");
-  const [showBulk, setShowBulk] = useState(false);
-  const [view, setView] = useState("issues");
   const [closing, setClosing] = useState(false);
-  const [flash, setFlash] = useState("");
-  const input = useRef<HTMLInputElement>(null);
   const printer = usePrinter();
-  const shelf = shelfId || d?.shelves[0]?.id || "";
   const set = (next: LibraryCountDetail) => qc.setQueryData(libraryQueries.count(ctx, countId).queryKey, next);
-  const scan = useMutation({
-    mutationFn: (nos: string[]) => libraryApi.scan(ctx, countId, { accessionNos: nos, shelfId: shelf }),
-    onSuccess: (next, nos) => {
-      set(next);
-      setFlash(nos[nos.length - 1] ?? "");
-      setTyped("");
-      setBulk("");
-      setShowBulk(false);
-      input.current?.focus();
-    },
-  });
-  const unscan = useMutation({ mutationFn: (no: string) => libraryApi.unscan(ctx, countId, no), onSuccess: set });
   const close = useMutation({
     mutationFn: () => libraryApi.closeCount(ctx, countId),
     onSuccess: (next) => {
@@ -213,16 +193,7 @@ export function CountPage({ countId }: { countId: string }) {
   if (!d) return <LibraryShell title="Stock count"><Skeleton height={320} /></LibraryShell>;
 
   const open = d.status === "OPEN";
-  const rows = view === "issues" ? d.rows.filter((r) => r.result !== "FOUND" && r.result !== "ON_LOAN") : d.rows;
   const pct = d.expected ? Math.min(100, Math.round((d.found / d.expected) * 100)) : 0;
-  const columns: Array<Column<LibraryCountRow>> = [
-    { key: "acc", header: "Accession", render: (r) => <Spine>{r.accessionNo}</Spine> },
-    { key: "title", header: "Title", render: (r) => r.title || <span className="text-ink-subtle">Not in the catalogue</span> },
-    { key: "rec", header: "Recorded shelf", render: (r) => r.recordedShelf || "—" },
-    { key: "found", header: "Found on", render: (r) => r.scannedShelf || "—" },
-    { key: "res", header: "Finding", render: (r) => <StatusBadge status={RESULT_TONE[r.result]}>{LIBRARY_COUNT_RESULT_LABEL[r.result]}</StatusBadge> },
-    { key: "act", header: open ? "When closed" : "Correction", render: (r) => <span className="text-small">{r.action}</span> },
-  ];
 
   return (
     <LibraryShell
@@ -266,73 +237,9 @@ export function CountPage({ countId }: { countId: string }) {
           </Banner>
         )}
 
-        {open && canManage && (
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <Panel id="count-scan" rise={1} title="Scan the shelf" description="Choose the shelf in front of you, then scan or type each accession number and press Enter.">
-              <form
-                className="grid gap-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const nos = showBulk ? bulk.split(/[\s,]+/).filter(Boolean) : [typed.trim()].filter(Boolean);
-                  if (nos.length) scan.mutate(nos);
-                }}
-              >
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Select label="Shelf" value={shelf} onChange={(e) => setShelfId(e.target.value)} options={d.shelves.map((s) => ({ value: s.id, label: `${s.fullLabel} (${s.copies} on record)` }))} />
-                  {!showBulk && <Input ref={input} label="Accession number" mono icon="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={`${d.campus}-L-00001 or 5210`} autoFocus />}
-                </div>
-                {showBulk && <Textarea label="Many accession numbers" rows={4} value={bulk} onChange={(e) => setBulk(e.target.value)} help="Paste from a scanner file: one per line, or separated by commas." />}
-                {scan.isError && <Banner tone="danger">{errorText(scan.error)}</Banner>}
-                <div className="flex flex-wrap gap-2">
-                  <Button type="submit" variant="primary" icon="plus" loading={scan.isPending}>
-                    {showBulk ? "Add all" : "Add"}
-                  </Button>
-                  <Button variant="quiet" onClick={() => setShowBulk((x) => !x)}>
-                    {showBulk ? "Scan one at a time" : "Paste many at once"}
-                  </Button>
-                </div>
-              </form>
-            </Panel>
-            <Panel id="count-recent" rise={2} title="Scanned so far" description={`${d.scanned} copies. Remove one scanned by mistake.`} flush>
-              {d.scans.length === 0 ? (
-                <EmptyState icon="checkSquare" title="Nothing scanned yet" />
-              ) : (
-                <ul className="m-0 max-h-[300px] list-none overflow-y-auto p-0">
-                  {d.scans.slice(0, 40).map((s) => (
-                    <li key={s.accessionNo} className={`flex items-center gap-3 border-b border-border px-5 py-2 last:border-b-0 ${s.accessionNo === flash ? "ops-scan-flash" : ""}`}>
-                      <Spine>{s.accessionNo}</Spine>
-                      <span className="flex-1 text-small text-ink-muted">
-                        {s.shelfLabel} · {formatDateTime(s.at).split(", ")[1] ?? ""}
-                      </span>
-                      <IconButton icon="x" label={`Remove ${s.accessionNo}`} size="sm" onClick={() => unscan.mutate(s.accessionNo)} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
-          </div>
-        )}
+        {open && canManage && <ScanPanels d={d} countId={countId} />}
 
-        <Panel
-          id="count-results"
-          rise={3}
-          title={open ? "What the count shows so far" : "Findings"}
-          description={open ? "Nothing changes in the catalogue until the count is closed." : d.closedOn ? `Closed on ${formatDate(d.closedOn)}${d.closedBy ? ` by ${d.closedBy}` : ""}.` : "Closed."}
-          actions={
-            <Segmented
-              aria-label="Rows to show"
-              value={view}
-              onChange={setView}
-              options={[
-                { value: "issues", label: `To correct (${d.discrepancies})` },
-                { value: "all", label: `Every copy (${d.rows.length})` },
-              ]}
-            />
-          }
-          flush
-        >
-          <DataTable searchable={false} caption="Stock count findings" rowKey="accessionNo" rows={rows} columns={columns} density="dense" empty={<EmptyState icon="checkCircle" title={view === "issues" ? "Nothing to correct" : "Nothing scanned yet"} description={view === "issues" ? "Every copy scanned is where the catalogue says." : undefined} />} />
-        </Panel>
+        <Findings d={d} open={open} />
       </RequireSingleCampus>
 
       <ConfirmDialog
@@ -341,7 +248,7 @@ export function CountPage({ countId }: { countId: string }) {
         onConfirm={() => close.mutate()}
         tone="warning"
         title="Close the count and correct the catalogue?"
-        message={`${d.missing} copies not found will be marked missing, and ${d.discrepancies - d.missing} other findings corrected. A closed count can't be scanned again.`}
+        message={`${plural(d.missing, "copy", "copies")} not found will be marked missing, and ${plural(d.discrepancies - d.missing, "other finding")} corrected. A closed count can't be scanned again.`}
         details={[
           ["Expected", formatCount(d.expected)],
           ["Scanned", formatCount(d.scanned)],
@@ -355,5 +262,130 @@ export function CountPage({ countId }: { countId: string }) {
       />
       {printer.element}
     </LibraryShell>
+  );
+}
+
+/**
+ * The scan form and the scans so far. Kept apart from the findings so typing an accession number re-renders only this
+ * part, not the findings table (audit, 07-Dec-2026).
+ */
+function ScanPanels({ d, countId }: { d: LibraryCountDetail; countId: string }) {
+  const ctx = useCtx();
+  const qc = useQueryClient();
+  const [shelfId, setShelfId] = useState("");
+  const [typed, setTyped] = useState("");
+  const [bulk, setBulk] = useState("");
+  const [showBulk, setShowBulk] = useState(false);
+  const [flash, setFlash] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const shelf = shelfId || d.shelves[0]?.id || "";
+  const set = (next: LibraryCountDetail) => qc.setQueryData(libraryQueries.count(ctx, countId).queryKey, next);
+  const scan = useMutation({
+    mutationFn: (nos: string[]) => libraryApi.scan(ctx, countId, { accessionNos: nos, shelfId: shelf }),
+    onSuccess: (next, nos) => {
+      set(next);
+      setFlash(nos[nos.length - 1] ?? "");
+      setTyped("");
+      setBulk("");
+      setShowBulk(false);
+      input.current?.focus();
+    },
+  });
+  const unscan = useMutation({ mutationFn: (no: string) => libraryApi.unscan(ctx, countId, no), onSuccess: set });
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <Panel id="count-scan" rise={1} title="Scan the shelf" description="Choose the shelf in front of you, then scan or type each accession number and press Enter.">
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const nos = showBulk ? bulk.split(/[\s,]+/).filter(Boolean) : [typed.trim()].filter(Boolean);
+            if (nos.length) scan.mutate(nos);
+          }}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select label="Shelf" value={shelf} onChange={(e) => setShelfId(e.target.value)} options={d.shelves.map((s) => ({ value: s.id, label: `${s.fullLabel} (${s.copies} on record)` }))} />
+            {!showBulk && <Input ref={input} label="Accession number" mono icon="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={`${d.campus}-L-00001 or 5210`} autoFocus />}
+          </div>
+          {showBulk && <Textarea label="Many accession numbers" rows={4} value={bulk} onChange={(e) => setBulk(e.target.value)} help="Paste from a scanner file: one per line, or separated by commas." />}
+          {scan.isError && <Banner tone="danger">{errorText(scan.error)}</Banner>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" variant="primary" icon="plus" loading={scan.isPending}>
+              {showBulk ? "Add all" : "Add"}
+            </Button>
+            <Button variant="quiet" onClick={() => setShowBulk((x) => !x)}>
+              {showBulk ? "Scan one at a time" : "Paste many at once"}
+            </Button>
+          </div>
+        </form>
+      </Panel>
+      <Panel id="count-recent" rise={2} title="Scanned so far" description={`${plural(d.scanned, "copy", "copies")}. Remove one scanned by mistake.`} flush>
+        {d.scans.length === 0 ? (
+          <EmptyState icon="checkSquare" title="Nothing scanned yet" />
+        ) : (
+          <ul className="m-0 max-h-[300px] list-none overflow-y-auto p-0">
+            {d.scans.slice(0, 40).map((s) => (
+              <li key={s.accessionNo} className={`flex items-center gap-3 border-b border-border px-5 py-2 last:border-b-0 ${s.accessionNo === flash ? "ops-scan-flash" : ""}`}>
+                <Spine>{s.accessionNo}</Spine>
+                <span className="flex-1 text-small text-ink-muted">
+                  {s.shelfLabel} · {formatTime(s.at)}
+                </span>
+                <IconButton icon="x" label={`Remove ${s.accessionNo}`} size="sm" onClick={() => unscan.mutate(s.accessionNo)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+/**
+ * What the count shows: "To correct" (at the start of a count, every copy not scanned yet) or every copy, 25 rows a
+ * page; the tab counts stay the full totals (audit, 07-Dec-2026).
+ */
+function Findings({ d, open }: { d: LibraryCountDetail; open: boolean }) {
+  const [view, setView] = useState("issues");
+  const rows = view === "issues" ? d.rows.filter((r) => r.result !== "FOUND" && r.result !== "ON_LOAN") : d.rows;
+  // A scan can take rows off "To correct": the paging then stays on the last page there is.
+  const paged = usePaging(rows, view);
+  const columns: Array<Column<LibraryCountRow>> = [
+    { key: "acc", header: "Accession", render: (r) => <Spine>{r.accessionNo}</Spine> },
+    { key: "title", header: "Title", render: (r) => r.title || <span className="text-ink-subtle">Not in the catalogue</span> },
+    { key: "rec", header: "Recorded shelf", render: (r) => r.recordedShelf || "—" },
+    { key: "found", header: "Found on", render: (r) => r.scannedShelf || "—" },
+    { key: "res", header: "Finding", render: (r) => <StatusBadge status={RESULT_TONE[r.result]}>{LIBRARY_COUNT_RESULT_LABEL[r.result]}</StatusBadge> },
+    { key: "act", header: open ? "When closed" : "Correction", render: (r) => <span className="text-small">{r.action}</span> },
+  ];
+  return (
+    <Panel
+      id="count-results"
+      rise={3}
+      title={open ? "What the count shows so far" : "Findings"}
+      description={open ? "Nothing changes in the catalogue until the count is closed." : d.closedOn ? `Closed on ${formatDate(d.closedOn)}${d.closedBy ? ` by ${d.closedBy}` : ""}.` : "Closed."}
+      actions={
+        <Segmented
+          aria-label="Rows to show"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "issues", label: `To correct (${d.discrepancies})` },
+            { value: "all", label: `Every copy (${d.rows.length})` },
+          ]}
+        />
+      }
+      flush
+    >
+      <DataTable
+        searchable={false}
+        caption="Stock count findings"
+        rowKey="accessionNo"
+        rows={paged.rows}
+        columns={columns}
+        density="dense"
+        empty={<EmptyState icon="checkCircle" title={view === "issues" ? "Nothing to correct" : "Nothing scanned yet"} description={view === "issues" ? "Every copy scanned is where the catalogue says." : undefined} />}
+        pagination={paged.pagination}
+      />
+    </Panel>
   );
 }

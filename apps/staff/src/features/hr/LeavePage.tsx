@@ -7,6 +7,7 @@ import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
 import { RequirePermission } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
+import { useClientPages } from "../fees/client-pages";
 import { ReportDoc } from "./print";
 import { issues, useHrSettings } from "./StaffPanels";
 import { campusHeading, DesignationSelect, errorField, errorText, filterNote, HrShell, LeaveBadge, LoadError, slide, staffOptions, today, useDesignationTitle, usePrint } from "./shared";
@@ -29,7 +30,7 @@ function NewLeavePanel({ campus, types, onClose }: { campus: CampusCode; types: 
   const [reason, setReason] = useState("");
   const [approved, setApproved] = useState(false);
   const [tried, setTried] = useState(false);
-  // The same leave for several staff (legacy Manual Attendance → Leaves & Holidays): one request per person.
+  // The same leave for several staff (legacy Manual Attendance › Leaves & Holidays): one request per person.
   const [several, setSeveral] = useState(false);
   const [many, setMany] = useState<string[]>([]);
   const [refused, setRefused] = useState<Array<{ staffId: string; name: string; message: string }>>([]);
@@ -372,6 +373,9 @@ export function LeavePage() {
     { key: "unpaid", header: "Unpaid taken", align: "right", render: (b) => <span className="mtb-num">{unpaidTaken(b)}</span> },
   ];
 
+  // The session's requests, 25 to a page (audit, 07-Dec-2026); the print-outs still list them all.
+  const pages = useClientPages(rows, columns, [status, type, query, des, from, to, ctx.campus, ctx.session]);
+
   return (
     <RequirePermission permission="hr.view" page="Leave">
       <HrShell
@@ -387,10 +391,10 @@ export function LeavePage() {
                 }
               >
                 <MenuItem icon="file" disabled={!rows.length} onSelect={() => printList(rows, false)}>
-                  Leave list as shown ({rows.length})
+                  Leave list as shown ({formatCount(rows.length)})
                 </MenuItem>
                 <MenuItem icon="checkCircle" disabled={!rows.some((r) => r.status === "APPROVED")} onSelect={() => printList(rows.filter((r) => r.status === "APPROVED"), true)}>
-                  Approved leave only ({rows.filter((r) => r.status === "APPROVED").length})
+                  Approved leave only ({formatCount(rows.filter((r) => r.status === "APPROVED").length)})
                 </MenuItem>
               </Menu>
             ) : (
@@ -429,8 +433,11 @@ export function LeavePage() {
         {view === "requests" ? (
           <DataTable
             caption="Leave requests"
-            columns={columns}
-            rows={rows}
+            columns={pages.columns}
+            rows={pages.rows}
+            sort={pages.sort}
+            onSortChange={pages.onSortChange}
+            pagination={pages.pagination}
             loading={q.isLoading}
             onRowClick={(r) => setOpenId(r.id)}
             rowClassName={(r) => (r.status === "PENDING" ? "mtb-slide-in" : undefined)}

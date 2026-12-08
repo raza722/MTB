@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { useCtx } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
 import { footerBoxes } from "../../app/print/letterhead";
-import { ReportLinkButton } from "../reports";
+import { ReportLinkButton } from "../reports/links";
 import { AccountsShell, accToday, asOfFor, DocHead, LoadError, monthShort, printAmt, sessionStartOf, slide } from "./shared";
 
 export interface MoneySummarySearch {

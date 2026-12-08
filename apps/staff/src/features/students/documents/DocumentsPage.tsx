@@ -30,6 +30,7 @@ import {
   Input,
   KeyValue,
   Modal,
+  Pagination,
   Panel,
   Segmented,
   Select,
@@ -42,7 +43,7 @@ import {
   type Column,
   type IconName,
 } from "@mtb/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
@@ -511,9 +512,13 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
   const ctx = useCtx();
   const canEdit = useCan("students.edit");
   const readOnly = useReadOnly();
-  const register = useQuery(studentDocsQueries.register(ctx, type));
+  // The previous tab's rows stay up while another document type loads, rather than dropping to skeletons (audit, 07-Dec-2026).
+  const register = useQuery({ ...studentDocsQueries.register(ctx, type), placeholderData: keepPreviousData });
   const classes = useQuery(metaQueries.classes(ctx.campus));
   const [q, setQ] = useState("");
+  // GET /documents has no paging: the session's whole register arrives, so the table shows 25 rows a page (audit, 07-Dec-2026).
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [q, type, ctx.campus, ctx.session]);
   const [open, setOpen] = useState<StudentDocIssued | null>(null);
   const [picking, setPicking] = useState<StudentDocType | null>(null);
   const [grNo, setGrNo] = useState("");
@@ -525,6 +530,9 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
   const [forms, setForms] = useState(false);
   const [letters, setLetters] = useState(false);
   const r = register.data;
+  // A failed load ends the figures' skeletons; the banner above them offers Try again.
+  const statsLoading = !r && !register.isError;
+  const none = register.isError && !r ? "—" : undefined;
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
     return (r?.items ?? []).filter((d) => !n || d.studentName.toLowerCase().includes(n) || d.grNo.toLowerCase().includes(n) || d.serialNo.toLowerCase().includes(n));
@@ -638,19 +646,19 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
               <StatCard
                 label="Issued this session"
                 icon="file"
-                loading={!r}
-                value={r ? <AnimatedNumber value={Object.values(r.counts).reduce((a, n) => a + n, 0)} format={formatCount} /> : undefined}
+                loading={statsLoading}
+                value={r ? <AnimatedNumber value={Object.values(r.counts).reduce((a, n) => a + n, 0)} format={formatCount} /> : none}
                 foot={handedOver ? `each with a serial number · ${formatCount(handedOver)} board ${handedOver === 1 ? "document" : "documents"} handed over` : "each with a serial number"}
               />
             </div>
             <div className="mtb-rise" style={stagger(2)}>
-              <StatCard label="ID cards" icon="idCard" loading={!r} value={r ? <AnimatedNumber value={r.counts.ID_CARD} format={formatCount} /> : undefined} foot="replacements cancel the old card" onClick={() => setType("ID_CARD")} />
+              <StatCard label="ID cards" icon="idCard" loading={statsLoading} value={r ? <AnimatedNumber value={r.counts.ID_CARD} format={formatCount} /> : none} foot="replacements cancel the old card" onClick={() => setType("ID_CARD")} />
             </div>
             <div className="mtb-rise" style={stagger(3)}>
-              <StatCard label="Certificates" icon="award" loading={!r} value={r ? <AnimatedNumber value={r.counts.LEAVING_CERT + r.counts.CHARACTER_CERT} format={formatCount} /> : undefined} foot={r ? `${formatCount(r.counts.LEAVING_CERT)} leaving · ${formatCount(r.counts.CHARACTER_CERT)} character` : undefined} />
+              <StatCard label="Certificates" icon="award" loading={statsLoading} value={r ? <AnimatedNumber value={r.counts.LEAVING_CERT + r.counts.CHARACTER_CERT} format={formatCount} /> : none} foot={r ? `${formatCount(r.counts.LEAVING_CERT)} leaving · ${formatCount(r.counts.CHARACTER_CERT)} character` : undefined} />
             </div>
             <div className="mtb-rise" style={stagger(4)}>
-              <StatCard label="Reprints" icon="printer" loading={!r} value={r ? <AnimatedNumber value={r.reprints} format={formatCount} /> : undefined} foot="every copy logged with a reason" />
+              <StatCard label="Reprints" icon="printer" loading={statsLoading} value={r ? <AnimatedNumber value={r.reprints} format={formatCount} /> : none} foot="every copy logged with a reason" />
             </div>
           </div>
 
@@ -672,11 +680,21 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
             <DataTable
               caption="Issue register"
               columns={columns}
-              rows={rows}
+              rows={rows.slice((page - 1) * 25, page * 25)}
               loading={register.isLoading}
               onRowClick={setOpen}
               rowClassName={(d) => (d.status === "CANCELLED" ? "is-muted" : undefined)}
-              empty={<EmptyState icon="file" title="Nothing issued yet" description="ID cards, admission slips, certificates and letters appear here with their serial numbers once issued." />}
+              empty={
+                // A failed load is not "nothing issued"; Try again is on the banner above the figures (audit, 07-Dec-2026).
+                register.isError ? (
+                  <EmptyState icon="file" title="The issue register couldn't be loaded" description="Use Try again at the top of the page." />
+                ) : q.trim() && r?.items.length ? (
+                  <EmptyState icon="search" title="Nothing matches the search" description="Check the spelling, or search by G.R. or serial number." />
+                ) : (
+                  <EmptyState icon="file" title="Nothing issued yet" description="ID cards, admission slips, certificates and letters appear here with their serial numbers once issued." />
+                )
+              }
+              pagination={rows.length > 25 ? <Pagination page={page} pageSize={25} total={rows.length} onPageChange={setPage} /> : undefined}
               toolbar={
                 <div className="flex w-full flex-wrap items-end justify-between gap-3">
                   <Segmented aria-label="Document" className="flex-wrap" value={type} onChange={(v) => setType(v as StudentDocType | "")} options={[{ value: "", label: "All" }, ...STUDENT_DOC_TYPES.map((t) => ({ value: t, label: `${DOC_SHORT[t]}${r ? ` · ${formatCount(r.counts[t])}` : ""}` }))]} />

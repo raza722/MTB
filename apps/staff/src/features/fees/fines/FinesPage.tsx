@@ -472,6 +472,42 @@ function RaiseFinePanel({ defaults, onClose }: { defaults: Record<FeeStudentFine
   );
 }
 
+/**
+ * "Waive this fine?" with its reason. The reason is kept here, not on the page: every keystroke in the box redrew the
+ * whole fines page and filtered and sorted every fine again (audit, 07-Dec-2026).
+ */
+function WaiveFineDialog({ fine, onClose }: { fine: FeeStudentFine | null; onClose: () => void }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [note, setNote] = useState("");
+  const key = useIdempotencyKey(fine);
+  const waive = useMutation({
+    mutationFn: () => feeSetupApi.waiveFine(fine!.id, note, key),
+    onSuccess: (f) => {
+      toast({ title: "Fine waived", message: `${f.studentName} · ${formatRs(f.amount)}` });
+      onClose();
+      setNote("");
+      void queryClient.invalidateQueries({ queryKey: ["fees", "setup"] });
+    },
+  });
+  return (
+    <ConfirmDialog
+      open={Boolean(fine)}
+      onClose={onClose}
+      onConfirm={() => note.trim() && waive.mutate()}
+      title="Waive this fine?"
+      message={fine ? `${fine.studentName} · ${FEE_STUDENT_FINE_LABEL[fine.kind]} · ${formatRs(fine.amount)}` : undefined}
+      confirmLabel="Waive fine"
+      tone="warning"
+      loading={waive.isPending}
+      loadingLabel="Waiving…"
+      {...(waive.error ? { error: errorText(waive.error) } : {})}
+    >
+      <Textarea label="Why" required rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: medical certificate submitted on 24-Oct." />
+    </ConfirmDialog>
+  );
+}
+
 /* ---------------------------------------------------------------- Page */
 
 export function FinesPage() {
@@ -494,7 +530,6 @@ export function FinesPage() {
   const [selected, setSelected] = useState<Set<unknown>>(new Set());
   const [charging, setCharging] = useState(false);
   const [waiving, setWaiving] = useState<FeeStudentFine | null>(null);
-  const [waiveNote, setWaiveNote] = useState("");
   const [fineCls, setFineCls] = useState("");
   const [fineSection, setFineSection] = useState("");
   const [finePage, setFinePage] = useState(1);
@@ -503,14 +538,15 @@ export function FinesPage() {
   const d = q.data;
   const single = ctx.campus !== "ALL";
   const chargeKey = useIdempotencyKey(selected, charging, fineDue);
-  const waiveKey = useIdempotencyKey(waiving);
   const pendingWaivers = d?.waivers.filter((w) => w.status === "PENDING").length ?? 0;
   const pendingFines = d?.fines.filter((f) => f.status === "PENDING") ?? [];
   const chosen = pendingFines.filter((f) => selected.has(f.id));
   // Class and section filters (legacy Student Fine Calculation).
   // Not yet charged first, then the charged ones; shown a page at a time (a campus has thousands of charged fines, and
-  // one table of them all froze the page).
-  const fineRows = (d?.fines ?? []).filter((f) => (!fineCls || f.classSection.split("-")[0] === fineCls) && (!fineSection || f.classSection.split("-")[1] === fineSection)).sort((a, b) => (a.status === "PENDING" ? 0 : 1) - (b.status === "PENDING" ? 0 : 1));
+  // one table of them all froze the page). Filtered and sorted only while the Student fines tab is open: the rules and
+  // waivers tabs redid it on every render (audit, 07-Dec-2026). The fines come in the same answer as the rules and
+  // waivers (GET /fee-setup/fines has no paging or separate list yet), so they still load with the page.
+  const fineRows = (tab !== "students" ? [] : (d?.fines ?? [])).filter((f) => (!fineCls || f.classSection.split("-")[0] === fineCls) && (!fineSection || f.classSection.split("-")[1] === fineSection)).sort((a, b) => (a.status === "PENDING" ? 0 : 1) - (b.status === "PENDING" ? 0 : 1));
   const FINE_PAGE = 100;
   const fineLast = Math.max(1, Math.ceil(fineRows.length / FINE_PAGE));
   const finePageNow = Math.min(finePage, fineLast);
@@ -535,15 +571,6 @@ export function FinesPage() {
       setCharging(false);
       setChargeTried(false);
       void queryClient.invalidateQueries({ queryKey: ["fees"] });
-    },
-  });
-  const waive = useMutation({
-    mutationFn: () => feeSetupApi.waiveFine(waiving!.id, waiveNote, waiveKey),
-    onSuccess: (f) => {
-      toast({ title: "Fine waived", message: `${f.studentName} · ${formatRs(f.amount)}` });
-      setWaiving(null);
-      setWaiveNote("");
-      void queryClient.invalidateQueries({ queryKey: ["fees", "setup"] });
     },
   });
 
@@ -748,20 +775,7 @@ export function FinesPage() {
         >
           <DatePicker label="Due date" required value={fineDue} onValueChange={setFineDue} today={feeToday()} minDate={feeToday()} maxDate={sessionEnd} error={chargeTried ? dueError : undefined} help="The late fine starts the day after it." />
         </ConfirmDialog>
-        <ConfirmDialog
-          open={Boolean(waiving)}
-          onClose={() => setWaiving(null)}
-          onConfirm={() => waiveNote.trim() && waive.mutate()}
-          title="Waive this fine?"
-          message={waiving ? `${waiving.studentName} · ${FEE_STUDENT_FINE_LABEL[waiving.kind]} · ${formatRs(waiving.amount)}` : undefined}
-          confirmLabel="Waive fine"
-          tone="warning"
-          loading={waive.isPending}
-          loadingLabel="Waiving…"
-          {...(waive.error ? { error: errorText(waive.error) } : {})}
-        >
-          <Textarea label="Why" required rows={3} value={waiveNote} onChange={(e) => setWaiveNote(e.target.value)} placeholder="For example: medical certificate submitted on 24-Oct." />
-        </ConfirmDialog>
+        <WaiveFineDialog fine={waiving} onClose={() => setWaiving(null)} />
       </Page>
     </RequirePermission>
   );

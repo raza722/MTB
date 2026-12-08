@@ -7,7 +7,7 @@ import { Fragment, useState } from "react";
 import { z } from "zod";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { CampusNote, DocHead, errorCode, errorField, errorText, LoadError, RequireSingleCampusOverlay, SignLines, StaleNote, usePrinter, validate } from "../library/common";
+import { CampusNote, DocHead, errorCode, errorField, errorText, LoadError, RequireSingleCampusOverlay, SignLines, StaleNote, usePaging, usePrinter, validate } from "../library/common";
 import { StockBadge, WarehouseShell } from "./shared";
 
 const itemSchema = (forSale: boolean, isNew: boolean) =>
@@ -342,6 +342,8 @@ export function ItemsPage() {
   const floors = [...new Set(departments.flatMap((d) => d.rooms.map((r) => r.floor)).filter((f): f is number => f !== null))].sort((a, b) => a - b);
   const depRows = departments.filter((d) => (!depFilter || d.id === depFilter) && (floorFilter === "" || d.rooms.some((r) => String(r.floor ?? "") === floorFilter)));
   const rows = (items.data ?? []).filter((i) => (showInactive || i.active) && (!cat || i.categoryId === cat) && (!search.trim() || `${i.name} ${i.code} ${i.group}`.toLowerCase().includes(search.trim().toLowerCase())));
+  // 25 items a page on screen; the tab count stays the full total (audit, 07-Dec-2026).
+  const itemPage = usePaging(rows, `${search}:${cat}:${showInactive}:${ctx.campus}:${ctx.session}`);
   const itemCols: Array<Column<WarehouseItem>> = [
     { key: "code", header: "Code", width: 90, render: (i) => <span className="mtb-mono">{i.code}</span> },
     { key: "name", header: "Item", render: (i) => <span className="grid"><span className="font-medium">{i.name}</span><span className="text-small text-ink-muted">{i.group} · {i.category}{ctx.campus === "ALL" ? ` · ${campusLabel(i.campus)}` : ""}</span></span> },
@@ -386,7 +388,8 @@ export function ItemsPage() {
       <TabPanel id="items" active={tab === "items"}>
         <DataTable
           caption="Warehouse items"
-          rows={rows}
+          rows={itemPage.rows}
+          pagination={itemPage.pagination}
           loading={items.isLoading}
           columns={itemCols}
           onRowClick={canManage ? (i) => setEditItem(i) : undefined}

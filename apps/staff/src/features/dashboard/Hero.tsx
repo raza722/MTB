@@ -1,7 +1,6 @@
-import { admissionsQueries, type DashboardSummary } from "@mtb/api";
-import { formatCount, formatLongDate, formatSession } from "@mtb/domain";
+import type { DashboardSummary } from "@mtb/api";
+import { formatCount, formatLongDate, formatSession, plural } from "@mtb/domain";
 import { buttonClassName, Crest, cx, Icon, Skeleton, type IconName } from "@mtb/ui";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { campusLabel } from "../../app/shell/campus";
 import { useCan, useCtx, useSessionUser } from "../../app/session";
@@ -58,20 +57,20 @@ export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approv
   const canAdmissions = useCan("admissions.view");
   const canSms = useCan("sms.view");
   const canApprove = useCan("approvals.decide");
-  // Admissions is real (module 3): the same figures as the Admissions page (admitted this session, this week), not the dashboard mock's.
-  const admissions = useQuery({ ...admissionsQueries.pipeline(ctx, { pageSize: 1 }), enabled: canAdmissions });
   const percent = s?.attendance.percent ?? null;
   const delta = s?.attendance.deltaPts ?? null;
 
   const glances: GlanceItem[] = [];
   if (s) {
-    if (canAdmissions && admissions.data) {
+    // The summary carries the Admissions page's own header figures (ADMITTED this session, admitted on or after today
+    // - 6), so no second request for the pipeline (audit, 07-Dec-2026).
+    if (canAdmissions && s.admissions) {
       glances.push({
         key: "admissions",
         icon: "admissions",
         tone: "brand",
-        title: `${formatCount(admissions.data.counts.ADMITTED)} admitted through Admissions`,
-        sub: `+${formatCount(admissions.data.admittedThisWeek)} this week`,
+        title: `${formatCount(s.admissions.session)} admitted through Admissions`,
+        sub: `+${formatCount(s.admissions.week)} this week`,
         link: { to: "/admissions" },
       });
     }
@@ -81,13 +80,15 @@ export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approv
         icon: "sms",
         tone: "info",
         title: `${formatCount(s.sms.delivered)} SMS delivered`,
-        sub: `${formatCount(s.sms.failed)} failed · ${formatCount(s.sms.queued)} queued`,
+        // "Held", as the SMS pages call messages waiting in the outbox (audit, 07-Dec-2026).
+        sub: `${formatCount(s.sms.failed)} failed · ${formatCount(s.sms.queued)} held`,
         ...(canSms ? { link: { to: "/sms" } } : {}),
       });
     }
     if (canApprove && approvals !== undefined) {
-      // The queue is on this page ("Pending approvals"): the row scrolls to it.
-      glances.push({ key: "approvals", icon: "checkCircle", tone: "warning", title: `${formatCount(approvals)} approvals waiting`, sub: "Attendance and receipts", link: { to: "/dashboard", hash: "approvals" } });
+      // The queue is on this page ("Pending approvals"): the row scrolls to it. It holds attendance corrections, receipt
+      // cancellations and charge cancellations, hence "Attendance and fees".
+      glances.push({ key: "approvals", icon: "checkCircle", tone: "warning", title: `${plural(approvals, "approval")} waiting`, sub: "Attendance and fees", link: { to: "/dashboard", hash: "approvals" } });
     }
   }
   // The column only stands when it has something to say (or while the figures load).
@@ -97,7 +98,7 @@ export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approv
     <section className="mtb-dash-hero mtb-rise" aria-labelledby="dash-greeting">
       <div className="mtb-dash-intro">
         <div className="mtb-dash-crest" aria-hidden="true">
-          <Crest size={88} />
+          <Crest size={88} className="mtb-dash-crest-img" />
         </div>
         <div className="mtb-dash-greet">
           <p className="mtb-dash-meta">

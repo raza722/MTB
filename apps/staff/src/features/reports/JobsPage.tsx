@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useCtx } from "../../app/session";
 import { downloadExcel } from "./export";
 import { ReportDocument } from "./ReportDocument";
-import { errorText, FormatIcon, formatLabel, JobStatus, LoadError, ReportsShell, rowsText, slide, timeText } from "./shell";
+import { anyJobRunning, errorText, FormatIcon, formatLabel, JOBS_IDLE_POLL_MS, JobStatus, LoadError, ReportsShell, rowsText, slide, timeText } from "./shell";
 
 /** /reports/jobs — reports prepared in the background and exports: progress, download, retry. Kept 7 days. */
 export function JobsPage() {
@@ -15,7 +15,7 @@ export function JobsPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const jobs = useQuery({ ...reportsQueries.jobs(ctx), refetchInterval: (q) => (q.state.data?.some((j) => j.status === "QUEUED" || j.status === "RUNNING") ? 1200 : 20_000) });
+  const jobs = useQuery({ ...reportsQueries.jobs(ctx), refetchInterval: (q) => (anyJobRunning(q.state.data) ? 1200 : JOBS_IDLE_POLL_MS) });
   const notes = useQuery(notificationsQueries.list());
   const [show, setShow] = useState<"all" | "ready" | "running">("all");
   const list = (jobs.data ?? []).filter((j) => show === "all" || (show === "ready" ? j.status === "READY" : j.status === "QUEUED" || j.status === "RUNNING"));
@@ -87,12 +87,15 @@ export function JobsPage() {
     {
       key: "report",
       header: "Report",
+      // Capped, so a long filter summary is cut with "…" instead of widening the table past a laptop screen (audit, 07-Dec-2026).
       render: (j) => (
-        <span className="grid min-w-0">
-          <Link to="/reports/$reportId" params={{ reportId: j.reportId }} className="mtb-cell-primary truncate text-brand-ink">
+        <span className="grid min-w-0 max-w-[28rem]">
+          <Link to="/reports/$reportId" params={{ reportId: j.reportId }} className="mtb-cell-primary truncate text-brand-ink" title={j.reportName}>
             {j.reportName}
           </Link>
-          <span className="mtb-cell-secondary truncate">{j.filterSummary}</span>
+          <span className="mtb-cell-secondary truncate" title={j.filterSummary}>
+            {j.filterSummary}
+          </span>
         </span>
       ),
     },

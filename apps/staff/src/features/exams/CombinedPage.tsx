@@ -125,7 +125,8 @@ export function CombinedPage() {
   const gender: ExamsGender | undefined = hasGender && (genderPick === "M" || genderPick === "F") ? genderPick : undefined;
   const sectionsOf = data ? [...new Set(data.rows.map((r) => r.classSection))].sort() : [];
   const visible = (data?.rows ?? []).filter((r) => (section === "ALL" || r.classSection === section) && examsOfGender(gender)(r) && (show === "ALL" || r.result === "FAIL"));
-  const campus: CampusCode = ctx.campus === "ALL" ? "KC" : ctx.campus;
+  // "All campuses" heads the printout with the school name alone, not Khalid Campus (audit, 07-Dec-2026)
+  const campus: CampusCode | "ALL" = ctx.campus;
 
   return (
     <ExamsScreen>
@@ -465,7 +466,7 @@ function CombinedTable({ data, rows: given, loading, section, failedOnly, toolba
   );
 }
 
-function CombinedDoc({ data, rows: given, section, gender, failedOnly, campus, session }: { data: ExamsCombined; rows: ExamsCombinedRow[]; section: string; gender: ExamsGender | undefined; failedOnly: boolean; campus: CampusCode; session: number }) {
+function CombinedDoc({ data, rows: given, section, gender, failedOnly, campus, session }: { data: ExamsCombined; rows: ExamsCombinedRow[]; section: string; gender: ExamsGender | undefined; failedOnly: boolean; campus: CampusCode | "ALL"; session: number }) {
   const rows = [...given].sort((a, b) => a.classSection.localeCompare(b.classSection) || a.rollNo - b.rollNo);
   const withLast = data.rows.some((r) => r.lastPercent !== undefined);
   const grouped = rows.some((r) => r.group);
@@ -546,7 +547,7 @@ const markCell = (m: ExamsMark | undefined) => (m === null || m === undefined ? 
  * Percentage, Grade, Position and Remarks, the class strength and two signature lines; or the "Class Test Report" with
  * Obt. Marks/Total and %age per test, the total and the no-signature note.
  */
-function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCombined; row: ExamsCombinedRow; strength: number; campus: CampusCode; session: number }) {
+function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCombined; row: ExamsCombinedRow; strength: number; campus: CampusCode | "ALL"; session: number }) {
   const tests = data.parts.every((p) => p.category === "TEST");
   const subjects = (data.subjects ?? []).filter((s) => row.bySubject?.[s.id]);
   const months = [...new Set(data.parts.map((p) => p.startDate?.slice(0, 7)).filter((m): m is string => Boolean(m)))];
@@ -645,7 +646,7 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
         </table>
         {data.mode !== "AVERAGE" && data.parts.length > 1 && <p className="exams-doc-key">The cumulative % is weighted: {partsTitle(data)}.</p>}
         <p className="m-0 mt-3" style={{ color: "#d00", fontFamily: "'Times New Roman', Times, serif", fontSize: "12pt" }}>
-          <b>Note:</b> It is a system generated report no signature required.
+          <b>Note:</b> This is a system-generated report; no signature is required.
         </p>
       </article>
     );
@@ -781,7 +782,7 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
 }
 
 /** Top N combined positions of each section, under section headings (the old consolidated position table). */
-function CombinedPositions({ data, rows, top, gender, campus, session }: { data: ExamsCombined; rows: ExamsCombinedRow[]; top: number; gender: ExamsGender | undefined; campus: CampusCode; session: number }) {
+function CombinedPositions({ data, rows, top, gender, campus, session }: { data: ExamsCombined; rows: ExamsCombinedRow[]; top: number; gender: ExamsGender | undefined; campus: CampusCode | "ALL"; session: number }) {
   const sections = [...new Set(rows.map((r) => r.classSection))].sort();
   // Positions 1 to N of each section (equal percentages share a position), like the old table.
   const cut = (list: ExamsCombinedRow[]) => [...list].filter((r) => r.position !== null && r.position <= top).sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || a.name.localeCompare(b.name));
@@ -803,7 +804,7 @@ function CombinedPositions({ data, rows, top, gender, campus, session }: { data:
 }
 
 /** Students who failed the combined result, by section (the old "Comulative Failed Students" list). */
-function CombinedFailed({ data, rows, gender, campus, session }: { data: ExamsCombined; rows: ExamsCombinedRow[]; gender: ExamsGender | undefined; campus: CampusCode; session: number }) {
+function CombinedFailed({ data, rows, gender, campus, session }: { data: ExamsCombined; rows: ExamsCombinedRow[]; gender: ExamsGender | undefined; campus: CampusCode | "ALL"; session: number }) {
   const sections = [...new Set(rows.map((r) => r.classSection))].sort();
   const grouped = rows.some((r) => r.group);
   return (

@@ -28,6 +28,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
+import { useLakhFoot } from "../../../app/preferences";
 import { useCtx, useReadOnly } from "../../../app/session";
 import { BANKS } from "../schemas";
 import { errorText, feeToday, FeesNav, LoadError } from "../shared";
@@ -296,6 +297,7 @@ function PasteBatch({ statement, open, onClose, onPosted }: { statement: Stateme
 
 /** The bank & online receipts of a day: entered on it, or deposited on it (to tick off a bank statement). */
 function DayList({ batch }: { batch: Posted[] }) {
+  const lakh = useLakhFoot();
   const ctx = useCtx();
   const [date, setDate] = useState<IsoDate>(feeToday());
   const [by, setBy] = useState<"entered" | "deposit">("entered");
@@ -328,7 +330,7 @@ function DayList({ batch }: { batch: Posted[] }) {
     <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="This batch" icon="listChecks" value={formatRs(batchTotal)} foot={`${formatCount(batch.length)} ${batch.length === 1 ? "payment" : "payments"} entered on this screen`} />
-        <StatCard label={by === "entered" ? `Entered ${date === feeToday() ? "today" : formatDate(date)}` : `Deposited ${formatDate(date)}`} icon="building" loading={q.isLoading} value={formatRs(d?.total.amount ?? 0)} foot={`${formatCount(d?.total.receipts ?? 0)} bank & online receipts`} />
+        <StatCard label={by === "entered" ? `Entered ${date === feeToday() ? "today" : formatDate(date)}` : `Deposited ${formatDate(date)}`} icon="building" loading={q.isLoading} value={formatRs(d?.total.amount ?? 0)} foot={lakh(d?.total.amount ?? 0, `${formatCount(d?.total.receipts ?? 0)} bank & online receipts`)} />
         <StatCard label="By you" icon="user" loading={q.isLoading} value={formatRs(d?.mine.amount ?? 0)} foot={`${formatCount(d?.mine.receipts ?? 0)} receipts`} />
         <StatCard
           label="By method"

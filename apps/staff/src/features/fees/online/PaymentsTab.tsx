@@ -181,12 +181,15 @@ export function PaymentsTab({ channels }: { channels: OnlineChannels | undefined
   const list = useQuery({ ...feesOnlineQueries.payments(ctx, { from, to, channel, status, q }), placeholderData: keepPreviousData });
   const d = list.data;
   const t = d?.totals;
+  // Channel and Receipt take the width their text needs and the others are trimmed: the fixed widths added up to 920px
+  // beside the 180px student column, so the table scrolled sideways on a 1280-1366px laptop (audit, 07-Dec-2026).
   const columns: Array<Column<OnlinePayment>> = [
     { key: "paidAt", header: "Paid", width: 150, render: (p) => <span className="mtb-num whitespace-nowrap">{formatDateTime(p.paidAt)}</span> },
-    { key: "channel", header: "Channel", width: 150, render: (p) => p.channelName },
+    { key: "channel", header: "Channel", minWidth: 0, render: (p) => p.channelName },
     {
       key: "student",
       header: "Student",
+      minWidth: 160,
       render: (p) => (
         <span className="grid">
           <span className="font-medium">{p.studentName}</span>
@@ -196,13 +199,13 @@ export function PaymentsTab({ channels }: { channels: OnlineChannels | undefined
         </span>
       ),
     },
-    { key: "txnRef", header: "Bank reference", width: 190, render: (p) => <span className="mtb-num">{p.txnRef}</span> },
+    { key: "txnRef", header: "Bank reference", width: 150, render: (p) => <span className="mtb-num">{p.txnRef}</span> },
     { key: "amount", header: "Amount", align: "right", width: 110, render: (p) => <span className="mtb-num">{formatRs(p.amount)}</span> },
-    { key: "receiptNo", header: "Receipt", width: 150, render: (p) => (p.receiptNo ? <span className="mtb-num">{p.receiptNo}</span> : <span className="text-ink-muted">None</span>) },
+    { key: "receiptNo", header: "Receipt", minWidth: 0, render: (p) => (p.receiptNo ? <span className="mtb-num">{p.receiptNo}</span> : <span className="text-ink-muted">None</span>) },
     {
       key: "status",
       header: "Status",
-      width: 170,
+      width: 150,
       render: (p) => (
         <span className="flex flex-wrap items-center gap-1">
           <OnlineStatusBadge status={p.status} />

@@ -1,6 +1,6 @@
 import { ApiError, CURRENT_SESSION, SMS_BATCH_STATUS_LABEL, SMS_CHANNEL_LABEL, smsStatusQueries, type SmsBatch, type SmsBatchStatus, type SmsChannel } from "@mtb/api";
-import { formatDate, formatSession, formatTime, pakistanToday, type IsoDate } from "@mtb/domain";
-import { Banner, Button, Icon, StatusBadge, type IconName } from "@mtb/ui";
+import { formatCount, formatDate, formatSession, formatTime, pakistanToday, type IsoDate } from "@mtb/domain";
+import { Banner, Icon, StatusBadge, type IconName } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
@@ -47,27 +47,17 @@ export function useGo() {
 
 export const slide = (i: number) => ({ "--i": Math.min(i, 12) }) as CSSProperties;
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.isNetwork ? "No response from the server; nothing was changed. Try again." : e.message;
-  return "Something went wrong. Try again.";
-}
-export const errorField = (e: unknown) => (e instanceof ApiError ? e.field : undefined);
+/**
+ * How often the overview and the outbox look again. Nothing sends from this system: a released batch stays "SENDING"
+ * with its messages held, and sent / delivered only occur on migrated history, so no batch ever makes progress worth a
+ * quick poll. A slow look picks up other users' sends and decisions (audit, 07-Dec-2026).
+ */
+export const SMS_POLL_MS = 60_000;
 
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} couldn't be loaded.`}
-      actions={
-        <Button size="sm" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
+/** One wording for failed requests in every module. */
+export { errorText, LoadError } from "../../app/shell/load-error";
+
+export const errorField = (e: unknown) => (e instanceof ApiError ? e.field : undefined);
 
 const STATUS_TONE: Record<SmsBatchStatus, "warning" | "info" | "brand" | "success" | "neutral" | "danger"> = {
   AWAITING_APPROVAL: "warning",
@@ -140,19 +130,19 @@ export function BatchProgress({ b }: { b: SmsBatch }) {
       <span className="text-small text-ink-muted">
         {c.delivered + c.sent + c.app ? (
           <>
-            <span className="mtb-num">{(c.delivered + c.sent + c.app).toLocaleString("en-PK")}</span> sent
+            <span className="mtb-num">{formatCount(c.delivered + c.sent + c.app)}</span> sent
           </>
         ) : null}
         {c.failed ? (
           <>
             {c.delivered + c.sent + c.app ? " · " : ""}
-            <span className="mtb-num text-danger-ink">{c.failed}</span> failed
+            <span className="mtb-num text-danger-ink">{formatCount(c.failed)}</span> failed
           </>
         ) : null}
         {c.queued ? (
           <>
             {c.delivered + c.sent + c.app + c.failed ? " · " : ""}
-            <span className="mtb-num">{c.queued.toLocaleString("en-PK")}</span> held in the outbox
+            <span className="mtb-num">{formatCount(c.queued)}</span> held in the outbox
           </>
         ) : null}
       </span>

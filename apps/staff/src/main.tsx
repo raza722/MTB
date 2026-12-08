@@ -11,6 +11,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { installPrintWhenReady } from "./app/print/ready";
 import { queryClient, sessionExpired } from "./app/query-client";
+import { RouteError, RoutePending } from "./app/shell/route-states";
 import { routeTree } from "./routeTree.gen";
 
 installPrintWhenReady();
@@ -58,10 +59,29 @@ const router = createRouter({
   scrollRestoration: true,
   // Page changes cross-fade the page area (styles in @mtb/ui motion.css). Filters and search params change in place;
   // the first load and a background tab skip it (a view transition waits for a frame, and a hidden document rejects it).
-  defaultViewTransition: {
-    types: ({ fromLocation, pathChanged }) => (fromLocation && pathChanged && document.visibilityState === "visible" ? ["mtb-page"] : false),
-  },
+  // Only where the browser knows view-transition types: elsewhere the router skips the `types` check and every filter,
+  // search and tab change cross-faded too (audit, 07-Dec-2026).
+  ...(supportsViewTransitionTypes()
+    ? {
+        defaultViewTransition: {
+          types: ({ fromLocation, pathChanged }: { fromLocation?: unknown; pathChanged: boolean }) => (fromLocation && pathChanged && document.visibilityState === "visible" ? ["mtb-page"] : false),
+        },
+      }
+    : {}),
+  // While a page's code or first data is on its way: a spinner in the page area after a moment (the top bar shows a
+  // progress line at once), and a plain error with Try again if it fails.
+  defaultPendingComponent: RoutePending,
+  defaultPendingMs: 600,
+  defaultErrorComponent: RouteError,
 });
+
+function supportsViewTransitionTypes(): boolean {
+  try {
+    return typeof document.startViewTransition === "function" && CSS.supports("selector(:active-view-transition-type(a))");
+  } catch {
+    return false;
+  }
+}
 
 declare module "@tanstack/react-router" {
   interface Register {
@@ -71,7 +91,8 @@ declare module "@tanstack/react-router" {
 
 sessionExpired.handle = () => {
   queryClient.removeQueries({ queryKey: authQueries.session().queryKey });
-  if (!router.state.location.pathname.startsWith("/login")) void router.navigate({ to: "/login" });
+  // Back to the same page after signing in again (it always landed on the dashboard; audit, 07-Dec-2026).
+  if (!router.state.location.pathname.startsWith("/login")) void router.navigate({ to: "/login", search: { redirect: router.state.location.href } as never });
 };
 
 async function start() {

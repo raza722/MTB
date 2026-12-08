@@ -16,7 +16,7 @@ import {
   type ImportRowAction,
 } from "@mtb/api";
 import { formatCount, formatDateTime } from "@mtb/domain";
-import { Banner, Button, Checkbox, cx, DataTable, EmptyState, Icon, Panel, Radio, Segmented, Skeleton, StatusBadge, Stepper, useToast, type Column } from "@mtb/ui";
+import { Banner, Button, Checkbox, cx, DataTable, EmptyState, Icon, Pagination, Panel, Radio, Segmented, Skeleton, StatusBadge, Stepper, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useIdempotencyKey } from "../../app/idempotency";
@@ -203,11 +203,19 @@ function Upload({ kind, onPreview }: { kind: ImportKind; onPreview: (d: ImportBa
 
 type RowFilter = "ALL" | ImportRowAction | "PROBLEM";
 
+const PREVIEW_PAGE = 25;
+
 function Preview({ kind, detail }: { kind: ImportKind; detail: ImportBatchDetail }) {
   const ctx = useCtx();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [filter, setFilter] = useState<RowFilter>(detail.errorRows > 0 && detail.status === "PREVIEW" ? "ERROR" : "ALL");
+  const [filter, setFilterState] = useState<RowFilter>(detail.errorRows > 0 && detail.status === "PREVIEW" ? "ERROR" : "ALL");
+  // A file can hold 2,000 rows: the preview shows them 25 a page, back to the first page when the filter changes (audit, 07-Dec-2026).
+  const [page, setPage] = useState(1);
+  const setFilter = (f: RowFilter) => {
+    setFilterState(f);
+    setPage(1);
+  };
   const [mode, setMode] = useState<ImportMode>("VALID");
   const key = useIdempotencyKey(detail.id, mode);
   const done = detail.status !== "PREVIEW";
@@ -345,7 +353,16 @@ function Preview({ kind, detail }: { kind: ImportKind; detail: ImportBatchDetail
           </Button>
         )}
       </div>
-      <DataTable caption="Rows of the file" rows={shown} rowKey="rowNo" columns={columns} density="dense" maxHeight={520} empty={<EmptyState icon="checkCircle" title="No rows here" />} />
+      <DataTable
+        caption="Rows of the file"
+        rows={shown.slice((page - 1) * PREVIEW_PAGE, page * PREVIEW_PAGE)}
+        rowKey="rowNo"
+        columns={columns}
+        density="dense"
+        maxHeight={520}
+        empty={<EmptyState icon="checkCircle" title="No rows here" />}
+        pagination={shown.length > PREVIEW_PAGE ? <Pagination page={page} pageSize={PREVIEW_PAGE} total={shown.length} onPageChange={setPage} /> : undefined}
+      />
       {anyway.error && <Banner tone="danger">{message(anyway.error)}</Banner>}
       {!done && (
         <div className="grid gap-3 rounded-md border border-border p-4">

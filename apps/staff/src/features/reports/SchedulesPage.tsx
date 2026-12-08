@@ -66,12 +66,13 @@ export function SchedulesPage() {
     {
       key: "report",
       header: "Report",
+      // Capped, so a long filter summary is cut with "…" instead of widening the table past a laptop screen (audit, 07-Dec-2026).
       render: (s) => (
-        <span className="grid min-w-0">
-          <Link to="/reports/$reportId" params={{ reportId: s.reportId }} className="mtb-cell-primary truncate text-brand-ink">
+        <span className="grid min-w-0 max-w-[28rem]">
+          <Link to="/reports/$reportId" params={{ reportId: s.reportId }} className="mtb-cell-primary truncate text-brand-ink" title={s.reportName}>
             {s.reportName}
           </Link>
-          <span className="mtb-cell-secondary truncate">
+          <span className="mtb-cell-secondary truncate" title={`${moduleLabel(s.module)} · ${campusLabel(s.campus)} · ${s.filterSummary}`}>
             {moduleLabel(s.module)} · {campusLabel(s.campus)} · {s.filterSummary}
           </span>
         </span>

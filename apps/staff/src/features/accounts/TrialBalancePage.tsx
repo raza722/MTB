@@ -1,6 +1,6 @@
 // Accounts › Trial balance (user, 27-Nov-2026: a module page opens the report instead of drawing its own): the report
 // acc-trial-balance, opened on this page's dates and level.
-import { ReportLinks } from "../reports";
+import { ReportLinks } from "../reports/links";
 import { AccountsShell } from "./shared";
 
 export type TrialDepth = "1" | "2" | "3" | "4" | "5" | "all";

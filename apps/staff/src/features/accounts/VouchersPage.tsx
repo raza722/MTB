@@ -137,31 +137,38 @@ export function VouchersPage({ search, setSearch }: { search: VouchersSearch; se
   const filtered = Boolean(search.from || search.to || search.q || search.account || (search.type && search.type !== "MANUAL"));
   const counts = q.data?.counts;
 
+  // Widths trimmed (All campuses added up to 924px before the narration) and the narration cut to one line with
+  // line-clamp (truncate's no-wrap made it as wide as its longest line), so the list fits a 1280-1366px laptop (audit, 07-Dec-2026).
   const columns: Array<Column<AccountsVoucherRow>> = [
     {
       key: "no",
       header: "Number",
-      width: 200,
+      width: 180,
       render: (v) => (v.voucherNo ? <span className="mtb-mono text-ink">{v.voucherNo}</span> : <span className="text-ink-muted">Not posted yet</span>),
     },
     { key: "type", header: "Type", width: 64, render: (v) => <TypeChip type={v.type} /> },
-    { key: "date", header: "Date", width: 120, render: (v) => <span className="mtb-num">{formatDate(v.date)}</span> },
-    ...(ctx.campus === "ALL" ? [{ key: "campus", header: "Campus", width: 150, render: (v: AccountsVoucherRow) => v.campusName }] : []),
+    { key: "date", header: "Date", width: 112, render: (v) => <span className="mtb-num">{formatDate(v.date)}</span> },
+    ...(ctx.campus === "ALL" ? [{ key: "campus", header: "Campus", width: 120, render: (v: AccountsVoucherRow) => v.campusName }] : []),
     {
       key: "narration",
       header: "Narration",
-      render: (v) => (
-        <span className="grid min-w-0">
-          <span className="mtb-cell-primary truncate">{v.narration || "No narration yet"}</span>
-          <span className="mtb-cell-secondary truncate">
-            {v.party ? `${v.party} · ` : ""}
-            {v.status === "POSTED" || v.status === "REVERSED" ? `posted by ${v.postedBy}` : `prepared by ${v.createdBy}`}
+      minWidth: 150,
+      render: (v) => {
+        const who = `${v.party ? `${v.party} · ` : ""}${v.status === "POSTED" || v.status === "REVERSED" ? `posted by ${v.postedBy}` : `prepared by ${v.createdBy}`}`;
+        return (
+          <span className="grid min-w-0">
+            <span className="mtb-cell-primary line-clamp-1 break-all" title={v.narration || undefined}>
+              {v.narration || "No narration yet"}
+            </span>
+            <span className="mtb-cell-secondary line-clamp-1 break-all" title={who}>
+              {who}
+            </span>
           </span>
-        </span>
-      ),
+        );
+      },
     },
-    { key: "amount", header: "Amount", align: "right", width: 140, render: (v) => <Money value={v.amount} /> },
-    { key: "status", header: "Status", width: 250, render: (v) => <VoucherStatus status={v.status} totalDebit={v.totalDebit} totalCredit={v.totalCredit} rejected={v.rejected} type={v.type} /> },
+    { key: "amount", header: "Amount", align: "right", width: 130, render: (v) => <Money value={v.amount} /> },
+    { key: "status", header: "Status", width: 190, render: (v) => <VoucherStatus status={v.status} totalDebit={v.totalDebit} totalCredit={v.totalCredit} rejected={v.rejected} type={v.type} /> },
   ];
 
   return (

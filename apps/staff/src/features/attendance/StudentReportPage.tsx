@@ -2,7 +2,7 @@
 // student's attendance and a class's students (below a percentage) are the reports att-student and att-class-period;
 // a link from a student's profile (?grNo=) or a class (?cls=) opens them on that student or class.
 import type { IsoDate } from "@mtb/domain";
-import { ReportLinks } from "../reports";
+import { ReportLinks } from "../reports/links";
 import { AttendanceShell } from "./shared";
 
 export interface StudentReportSearch {

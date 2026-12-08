@@ -288,7 +288,7 @@ function TeacherLoad({ data }: { data: SetupStaffing }) {
               return (
                 <span className="setup-bar">
                   <span className={cx("mtb-meter", t.periodsPerWeek > data.maxPeriods ? "tone-danger" : t.periodsPerWeek > data.maxPeriods - 6 && "tone-warning")} role="img" aria-label={`${t.periodsPerWeek} of ${data.maxPeriods} periods`}>
-                    <span style={{ width: `${pct}%` }} />
+                    <span className="setup-bar-fill" style={{ width: `${pct}%` }} />
                   </span>
                   <span className="w-10 text-right text-small tabular-nums">{t.periodsPerWeek}</span>
                 </span>

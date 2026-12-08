@@ -8,21 +8,19 @@ import { useCtx } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
 import { classLabel, classOf, ClassWeek, SectionChecks, SectionPicker, SectionSummary, SubjectsTable } from "./ClassWeek";
 import {
-  cellSlots,
   collapseDays,
   dayLong,
   errorText,
-  isSplit,
   PrintArea,
   PrintMatrix,
   PrintTimetable,
-  printSoon,
   QueryError,
   teacherShort,
   TimetableShell,
   useBoard,
   useBoardIndex,
   useCanEdit,
+  usePrintJob,
   useTodayDay,
   type BoardIndex,
   type PrintMatrixRow,
@@ -37,11 +35,12 @@ export interface ClassTimetableSearch {
   klass?: string;
 }
 
-function sectionStatus(board: TimetableBoard, idx: BoardIndex, s: TimetableSection) {
-  const placed = placedBySubject(board, s.classSection);
+function sectionStatus(idx: BoardIndex, s: TimetableSection) {
+  const own = idx.ofSection(s.classSection);
+  const placed = placedBySubject({ slots: own }, s.classSection);
   const need = s.requirements.reduce((a, r) => a + r.periodsPerWeek, 0);
   const have = s.requirements.reduce((a, r) => a + Math.min(placed.get(reqKey(r.subjectId, r.stream)) ?? 0, r.periodsPerWeek), 0);
-  const ids = new Set(board.slots.filter((x) => x.classSection === s.classSection).map((x) => x.id));
+  const ids = new Set(own.map((x) => x.id));
   const clashes = idx.clashes.filter((c) => c.severity === "BLOCK" && c.slotIds.some((id) => ids.has(id))).length;
   return { need, have, short: need - have, clashes };
 }
@@ -138,7 +137,7 @@ function DaySheet({ board, idx, day, sections, onPick, canEdit }: { board: Timet
                 </th>
                 {Array.from({ length: max }, (_, k) => k + 1).map((p) => {
                   if (p > n) return <td key={p} className="none" />;
-                  const list = cellSlots(board, s.classSection, day, p);
+                  const list = idx.cell(s.classSection, day, p);
                   const clash = list.some((x) => idx.clashOf(x.id).some((c) => c.severity === "BLOCK"));
                   const at = !own.main ? ownPlan.periods.find((x) => x.no === p)?.start : undefined;
                   const body = list.length ? (
@@ -176,11 +175,11 @@ function DaySheet({ board, idx, day, sections, onPick, canEdit }: { board: Timet
 }
 
 /** Master-sheet cells for one section across the week: "Teacher: Subject: Mon–Sat" per period. */
-function weekCells(board: TimetableBoard, idx: BoardIndex, cs: string, periods: number): string[] {
+function weekCells(idx: BoardIndex, cs: string, periods: number): string[] {
   return Array.from({ length: periods }, (_, k) => {
     const p = k + 1;
     const groups = new Map<string, TimetableDay[]>();
-    for (const s of board.slots.filter((x) => x.classSection === cs && x.period === p)) {
+    for (const s of idx.sectionPeriod(cs, p)) {
       const key = `${teacherShort(idx.teacher(s.teacherId)?.name ?? "No teacher")}: ${s.stream ? `${streamShort(s.stream)} ` : ""}${idx.subject(s.subjectId).short}`;
       groups.set(key, [...(groups.get(key) ?? []), s.day]);
     }
@@ -191,7 +190,7 @@ function weekCells(board: TimetableBoard, idx: BoardIndex, cs: string, periods: 
   });
 }
 
-function WeekSheet({ board, idx, sections, periods }: { board: TimetableBoard; idx: BoardIndex; sections: TimetableSection[]; periods: number }) {
+function WeekSheet({ idx, sections, periods }: { idx: BoardIndex; sections: TimetableSection[]; periods: number }) {
   return (
     <div className="tt-matrix-wrap">
       <table className="tt-matrix">
@@ -211,7 +210,7 @@ function WeekSheet({ board, idx, sections, periods }: { board: TimetableBoard; i
         </thead>
         <tbody>
           {sections.map((s, i) => {
-            const cells = weekCells(board, idx, s.classSection, periods);
+            const cells = weekCells(idx, s.classSection, periods);
             return (
               <tr key={s.classSection} style={{ "--i": i } as CSSProperties}>
                 <th scope="row" className="tt-sticky">
@@ -240,7 +239,9 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
   const idx = useBoardIndex(board);
   const canEdit = useCanEdit() && !!board && !board.readOnly;
   const [target, setTarget] = useState<SlotTarget | null>(null);
-  const [printAll, setPrintAll] = useState(false);
+  // set only while printing: one class or all of them; the print pages mount then and go after printing
+  const printJob = usePrintJob<boolean>(false);
+  const printAll = printJob.what === true;
   // change request 03-Dec-2026 (Module 05): delete a lesson straight from the week, clear a class's day or week
   const [deleting, setDeleting] = useState<SlotTarget | null>(null);
   const [clearing, setClearing] = useState(false);
@@ -268,7 +269,7 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
   const todayDay = useTodayDay();
   const day = (search.day && search.day >= 1 && search.day <= 6 ? search.day : (todayDay ?? 1)) as TimetableDay;
   const section = board?.sections.find((s) => s.classSection === search.cls) ?? board?.sections[0];
-  const st = board && idx && section ? sectionStatus(board, idx, section) : null;
+  const st = idx && section ? sectionStatus(idx, section) : null;
   const blockCount = idx?.clashes.filter((c) => c.severity === "BLOCK").length ?? 0;
   const classes = board ? [...new Set(board.sections.map((s) => classOf(s.classSection)))] : [];
   const klass = search.klass && classes.includes(search.klass) ? search.klass : (classes.find((c) => c === "9") ?? classes[0] ?? "");
@@ -283,15 +284,12 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
     if (sec && canEdit) setTarget({ section: sec, day: slot.day, period: slot.period, stream: slot.stream ?? null });
   };
 
-  const print = (all: boolean) => {
-    setPrintAll(all);
-    printSoon();
-  };
+  const print = (all: boolean) => printJob.print(all);
 
   const classGrid = (s: TimetableSection) => ({
     schedule: scheduleOf(board!, s.classSection),
     streams: s.streams,
-    split: (d: TimetableDay, p: number) => isSplit(board!, s.classSection, d, p),
+    split: (d: TimetableDay, p: number) => idx!.split(s.classSection, d, p),
   });
 
   return (
@@ -375,12 +373,12 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
                 description={`${classSections.length} ${classSections.length === 1 ? "section" : "sections"}. Each cell: teacher, subject and the days of that period. Print gives the section-wise master sheet.`}
                 actions={<Select aria-label="Class" value={klass} onChange={(e) => setSearch({ ...search, klass: e.target.value })} options={classes.map((c) => ({ value: c, label: classLabel(c) }))} />}
               >
-                {classSections.length === 0 ? <EmptyState icon="layers" title="No sections" description="This class has no sections at this campus." /> : <WeekSheet board={board} idx={idx} sections={classSections} periods={weekPeriods} />}
+                {classSections.length === 0 ? <EmptyState icon="layers" title="No sections" description="This class has no sections at this campus." /> : <WeekSheet idx={idx} sections={classSections} periods={weekPeriods} />}
               </Panel>
             ) : (
               <div className="tt-class-wrap">
                <div className="tt-class-layout">
-                <SectionPicker board={board} current={section?.classSection ?? ""} statusOf={(s) => sectionStatus(board, idx, s)} onPick={(cs) => setSearch({ ...search, cls: cs })} />
+                <SectionPicker board={board} current={section?.classSection ?? ""} statusOf={(s) => sectionStatus(idx, s)} onPick={(cs) => setSearch({ ...search, cls: cs })} />
                 {section && st && (
                   <div className="grid min-w-0 gap-4">
                     <SectionSummary board={board} idx={idx} section={section} st={st} />
@@ -397,8 +395,8 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
                       }}
                     />
                     <div className="tt-side-row">
-                      <SubjectsTable board={board} idx={idx} section={section} />
-                      <SectionChecks board={board} idx={idx} section={section} onOpen={openClash} />
+                      <SubjectsTable idx={idx} section={section} />
+                      <SectionChecks idx={idx} section={section} onOpen={openClash} />
                     </div>
                   </div>
                 )}
@@ -410,74 +408,76 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
               <ClashList idx={idx} onOpen={openClash} />
             </Panel>
 
-            <PrintArea>
-              {view === "day"
-                ? (() => {
-                    const max = Math.max(1, ...board.sections.map((s) => sectionPeriodsOn(board, s.classSection, day)));
-                    const plan = day === 5 ? board.friday : board.normal;
-                    const rows: PrintMatrixRow[] = board.sections.map((s) => {
-                      const own = scheduleOf(board, s.classSection);
-                      const ownPlan = dayPlanOf(board, s.classSection, day);
-                      return {
-                        key: s.classSection,
-                        label: s.classSection,
-                        ...(own.main ? {} : { sub: own.name }),
-                        cells: Array.from({ length: max }, (_, k) => {
-                          const list = cellSlots(board, s.classSection, day, k + 1);
-                          const at = !own.main && list.length ? ownPlan.periods.find((x) => x.no === k + 1)?.start : undefined;
-                          return [...lessonLines(idx, list), ...(at ? [clockTime(at).slice(0, 5)] : [])].join("\n");
-                        }),
-                      };
-                    });
-                    return (
-                      <PrintMatrix
-                        board={board}
-                        title="One Day Time Table"
-                        scope={`Day: ${dayLong(day)}`}
-                        right={`Total Sections: ${board.sections.length}`}
-                        rowHeader="Class"
-                        timingRow
-                        columns={Array.from({ length: max }, (_, k) => {
-                          const t = plan.periods.find((x) => x.no === k + 1);
-                          return { no: k + 1, ...(t ? { time: `${clockTime(t.start).slice(0, 5)}–${clockTime(t.end).slice(0, 5)}` } : {}) };
-                        })}
-                        rows={rows}
-                        note={board.schedules.length > 1 ? `Times in the heading are the ${board.schedule.name.toLowerCase()}; classes on other timings show their own start time.` : undefined}
-                      />
-                    );
-                  })()
-                : view === "week"
-                  ? (printAll ? classes : [klass]).map((k) => {
-                      const list = board.sections.filter((s) => classOf(s.classSection) === k);
-                      const max = Math.max(1, ...list.map((s) => { const sc = scheduleOf(board, s.classSection); return Math.max(sc.normal.periods, sc.friday.periods); }));
+            {printJob.printing && (
+              <PrintArea>
+                {view === "day"
+                  ? (() => {
+                      const max = Math.max(1, ...board.sections.map((s) => sectionPeriodsOn(board, s.classSection, day)));
+                      const plan = day === 5 ? board.friday : board.normal;
+                      const rows: PrintMatrixRow[] = board.sections.map((s) => {
+                        const own = scheduleOf(board, s.classSection);
+                        const ownPlan = dayPlanOf(board, s.classSection, day);
+                        return {
+                          key: s.classSection,
+                          label: s.classSection,
+                          ...(own.main ? {} : { sub: own.name }),
+                          cells: Array.from({ length: max }, (_, k) => {
+                            const list = idx.cell(s.classSection, day, k + 1);
+                            const at = !own.main && list.length ? ownPlan.periods.find((x) => x.no === k + 1)?.start : undefined;
+                            return [...lessonLines(idx, list), ...(at ? [clockTime(at).slice(0, 5)] : [])].join("\n");
+                          }),
+                        };
+                      });
                       return (
                         <PrintMatrix
-                          key={k}
                           board={board}
-                          title={`Section Wise Master Sheet for Class : ${classLabel(k)}`}
-                          scope=""
-                          right={`Total Sections: ${list.length}`}
-                          rowHeader="Section"
-                          columns={Array.from({ length: max }, (_, i) => ({ no: i + 1 }))}
-                          rows={list.map((s) => ({ key: s.classSection, label: s.classSection, sub: idx.teacher(s.classTeacherId)?.name ?? "", cells: weekCells(board, idx, s.classSection, max) }))}
+                          title="One Day Time Table"
+                          scope={`Day: ${dayLong(day)}`}
+                          right={`Total Sections: ${board.sections.length}`}
+                          rowHeader="Class"
+                          timingRow
+                          columns={Array.from({ length: max }, (_, k) => {
+                            const t = plan.periods.find((x) => x.no === k + 1);
+                            return { no: k + 1, ...(t ? { time: `${clockTime(t.start).slice(0, 5)}–${clockTime(t.end).slice(0, 5)}` } : {}) };
+                          })}
+                          rows={rows}
+                          note={board.schedules.length > 1 ? `Times in the heading are the ${board.schedule.name.toLowerCase()}; classes on other timings show their own start time.` : undefined}
                         />
                       );
-                    })
-                  : (printAll ? board.sections : section ? [section] : []).map((s) => (
-                      <PrintTimetable
-                        key={s.classSection}
-                        board={board}
-                        title={`Class timetable · ${s.classSection}`}
-                        scope={`Class teacher ${idx.teacher(s.classTeacherId)?.name ?? "—"} · ${s.room || "—"}`}
-                        {...classGrid(s)}
-                        cell={(d, p, stream) => {
-                          const list = cellSlots(board, s.classSection, d, p);
-                          const slot = stream ? list.find((x) => x.stream === stream) : list.find((x) => !x.stream);
-                          return slot ? { title: idx.subject(slot.subjectId).short, line: teacherShort(idx.teacher(slot.teacherId)?.name ?? "—") } : null;
-                        }}
-                      />
-                    ))}
-            </PrintArea>
+                    })()
+                  : view === "week"
+                    ? (printAll ? classes : [klass]).map((k) => {
+                        const list = board.sections.filter((s) => classOf(s.classSection) === k);
+                        const max = Math.max(1, ...list.map((s) => { const sc = scheduleOf(board, s.classSection); return Math.max(sc.normal.periods, sc.friday.periods); }));
+                        return (
+                          <PrintMatrix
+                            key={k}
+                            board={board}
+                            title={`Section Wise Master Sheet for Class : ${classLabel(k)}`}
+                            scope=""
+                            right={`Total Sections: ${list.length}`}
+                            rowHeader="Section"
+                            columns={Array.from({ length: max }, (_, i) => ({ no: i + 1 }))}
+                            rows={list.map((s) => ({ key: s.classSection, label: s.classSection, sub: idx.teacher(s.classTeacherId)?.name ?? "", cells: weekCells(idx, s.classSection, max) }))}
+                          />
+                        );
+                      })
+                    : (printAll ? board.sections : section ? [section] : []).map((s) => (
+                        <PrintTimetable
+                          key={s.classSection}
+                          board={board}
+                          title={`Class timetable · ${s.classSection}`}
+                          scope={`Class teacher ${idx.teacher(s.classTeacherId)?.name ?? "—"} · ${s.room || "—"}`}
+                          {...classGrid(s)}
+                          cell={(d, p, stream) => {
+                            const list = idx.cell(s.classSection, d, p);
+                            const slot = stream ? list.find((x) => x.stream === stream) : list.find((x) => !x.stream);
+                            return slot ? { title: idx.subject(slot.subjectId).short, line: teacherShort(idx.teacher(slot.teacherId)?.name ?? "—") } : null;
+                          }}
+                        />
+                      ))}
+              </PrintArea>
+            )}
 
             {target && <SlotEditor key={`${target.section.classSection}-${target.day}-${target.period}-${target.stream ?? ""}`} board={board} target={target} onClose={() => setTarget(null)} />}
             {deleting && (
@@ -488,7 +488,7 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
                 onConfirm={() => del.mutate(deleting)}
                 title={`Delete ${deleting.section.classSection}'s lesson on ${dayLong(deleting.day)}, period ${deleting.period}?`}
                 message={`${(() => {
-                  const s = cellSlots(board, deleting.section.classSection, deleting.day, deleting.period).find((x) => (x.stream ?? null) === (deleting.stream ?? null));
+                  const s = idx.cell(deleting.section.classSection, deleting.day, deleting.period).find((x) => (x.stream ?? null) === (deleting.stream ?? null));
                   return s ? `${idx.subject(s.subjectId).name} with ${idx.teacher(s.teacherId)?.name ?? "no teacher"}` : "The lesson";
                 })()} comes off the timetable; the period is free. Cover arranged for it from today goes too.`}
                 confirmLabel="Delete lesson"
@@ -519,7 +519,7 @@ export function ClassTimetablePage({ search, setSearch }: { search: ClassTimetab
                     value={clearDay}
                     onChange={(e) => setClearDay(e.target.value)}
                     options={[{ value: "", label: "The whole week" }, ...TIMETABLE_DAYS.map((d) => ({ value: String(d.day), label: d.long }))]}
-                    help={`${board.slots.filter((x) => x.classSection === section.classSection && (!clearDay || x.day === Number(clearDay))).length} periods with a lesson.`}
+                    help={`${idx.ofSection(section.classSection).filter((x) => !clearDay || x.day === Number(clearDay)).length} periods with a lesson.`}
                   />
                   {clear.isError && (
                     <Banner tone="danger" title="Not cleared.">

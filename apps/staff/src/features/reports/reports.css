@@ -79,7 +79,7 @@
 /* Background-job progress. */
 .rpt-progress { width: 180px; max-width: 100%; }
 .rpt-wait { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-8) var(--space-4); text-align: center; }
-.rpt-wait .mtb-meter { width: min(420px, 100%); }
+.rpt-wait-meter { width: min(420px, 100%); }
 .rpt-pulse { width: 56px; height: 56px; border-radius: 50%; display: grid; place-content: center; background: var(--brand-tint); color: var(--brand-ink); animation: rpt-pulse 1.6s var(--ease-in-out) infinite; }
 @keyframes rpt-pulse {
   0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 30%, transparent); }

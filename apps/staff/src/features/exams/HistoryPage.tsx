@@ -1,9 +1,10 @@
 import { EXAMS_CATEGORY_LABEL, EXAMS_RESULT_LABEL, examsQueries, type ExamsHistoryEntry, type ExamsMark, type ExamsPreviousResult, type ExamsStudentHistory, photoUrl } from "@mtb/api";
 import { formatDate, formatMobile, formatPercent, formatSession, type IsoDate } from "@mtb/domain";
 import { AreaChart, Avatar, Banner, Button, buttonClassName, Checkbox, DataTable, DatePicker, EmptyState, Icon, Input, Panel, Segmented, Select, Skeleton } from "@mtb/ui";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import { useDebouncedValue } from "../../app/debounce";
 import { campusLabel } from "../../app/shell/campus";
 import { PageHeader } from "../../app/shell/page";
 import { useCtx } from "../../app/session";
@@ -51,8 +52,8 @@ const previousPercent = (r: ExamsPreviousResult) => (r.obtained === null || !r.t
 export function HistoryPage({ id, onPick }: { id: string | undefined; onPick: (id: string | undefined) => void }) {
   const ctx = useCtx();
   const [q, setQ] = useState("");
-  const deferred = useDeferredValue(q);
-  const hits = useQuery(examsQueries.searchPeople(ctx, deferred));
+  const deferred = useDebouncedValue(q);
+  const hits = useQuery({ ...examsQueries.searchPeople(ctx, deferred), placeholderData: keepPreviousData });
   const history = useQuery(examsQueries.history(ctx, id ?? ""));
   const [view, setView] = useState("chart");
   const [printing, setPrinting] = useState<PrintKind | null>(null);

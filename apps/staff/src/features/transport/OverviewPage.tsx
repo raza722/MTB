@@ -1,5 +1,5 @@
 import { TRANSPORT_DOC_LABEL, transportQueries, type TransportOverview } from "@mtb/api";
-import { formatCount, formatDate, formatRs } from "@mtb/domain";
+import { formatCount, formatDate, formatRs, plural } from "@mtb/domain";
 import { AnimatedNumber, buttonClassName, ColumnChart, DataTable, EmptyState, Icon, Panel, Skeleton, StatCard } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -127,7 +127,7 @@ export function TransportOverviewPage() {
         </Panel>
       </div>
 
-      <Panel id="trn-fuel" rise={3} title="Fuel" description={o ? `${formatRs(o.fuelLast30)} in the last 30 days · ${o.tripsToday} trips logged today` : "Spending per month."}>
+      <Panel id="trn-fuel" rise={3} title="Fuel" description={o ? `${formatRs(o.fuelLast30)} in the last 30 days · ${plural(o.tripsToday, "trip")} logged today` : "Spending per month."}>
         {!o ? (
           <Skeleton height={120} />
         ) : (

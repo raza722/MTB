@@ -45,8 +45,9 @@ import {
   type Status,
 } from "@mtb/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
+import { useDebouncedValue } from "../../app/debounce";
 import { useCtx, useReadOnly, useSessionUser } from "../../app/session";
 import { CAMPUS_LABEL } from "../../app/shell/campus";
 import { apiFieldError, ConflictBanner, conflictOf, EditButton, err, errorText, PasswordRules, PrintSheet, QueryError, useReadOnlyText, SetupPage, suggestPassword, useReveal, whenText, zodErrors, type Conflict, type FieldErrors } from "./shared";
@@ -732,13 +733,46 @@ export function UsersPage({ filter, onFilter }: { filter: SetupUserFilter; onFil
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const roles = useQuery(setupQueries.roles(ctx)).data ?? [];
-  const list = useQuery({ ...setupQueries.users(ctx, { q: q.trim(), role, filter, page, pageSize }), placeholderData: keepPreviousData });
-  const everyone = useQuery(setupQueries.users(ctx, { filter: "ALL", page: 1, pageSize: 100 }));
+  // The search goes to the server once typing pauses, not on every key (audit, 07-Dec-2026).
+  const search = useDebouncedValue(q.trim());
+  const list = useQuery({ ...setupQueries.users(ctx, { q: search, role, filter, page, pageSize }), placeholderData: keepPreviousData });
   const data = list.data;
   const counts = data?.counts;
   const readOnly = useReadOnly();
   const toast = useToast();
   const qc = useQueryClient();
+  // The access review is fetched only when Print is clicked, every page of it (the server sends at most 100 accounts a
+  // page; it printed the first 100 under the full total), then laid out, printed and taken away (audit, 07-Dec-2026).
+  const [review, setReview] = useState<SetupUser[] | null>(null);
+  const prepareReview = useMutation({
+    mutationFn: async () => {
+      const first = await qc.fetchQuery(setupQueries.users(ctx, { filter: "ALL", page: 1, pageSize: 100 }));
+      const pages = Math.ceil(first.total / first.pageSize);
+      const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => qc.fetchQuery(setupQueries.users(ctx, { filter: "ALL", page: i + 2, pageSize: 100 }))));
+      return [first, ...rest].flatMap((p) => p.items);
+    },
+    onSuccess: setReview,
+    onError: (e) => toast({ tone: "danger", title: "Access review not printed", message: errorText(e) }),
+  });
+  useEffect(() => {
+    if (!review) return;
+    const done = () => setReview(null);
+    window.addEventListener("afterprint", done);
+    let fallback: number | undefined;
+    const t = window.setTimeout(() => {
+      try {
+        window.print();
+      } finally {
+        // browsers that return from print() before the dialog closes also fire afterprint; this is the fallback
+        fallback = window.setTimeout(done, 1000);
+      }
+    }, 80);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(fallback);
+      window.removeEventListener("afterprint", done);
+    };
+  }, [review]);
   // One click for accounts whose staff member has left (Staff & payroll); the reason is recorded in the audit log.
   const disable = useMutation({
     mutationFn: (u: SetupUser) => setupApi.userAction(ctx, u.id, { type: "DISABLE", reason: LEFT_REASON }, u.rowVer),
@@ -755,7 +789,7 @@ export function UsersPage({ filter, onFilter }: { filter: SetupUserFilter; onFil
       title="Users"
       actions={
         <>
-          <Button icon="printer" onClick={() => window.print()} disabled={!everyone.data}>
+          <Button icon="printer" onClick={() => prepareReview.mutate()} loading={prepareReview.isPending || review !== null} loadingLabel="Preparing…">
             Print access review
           </Button>
           <EditButton variant="primary" icon="plus" onClick={() => setAdding(true)}>
@@ -910,8 +944,8 @@ export function UsersPage({ filter, onFilter }: { filter: SetupUserFilter; onFil
           }
         />
       </Panel>
-      {everyone.data && (
-        <PrintSheet title="Access review: who can sign in and what they can do" scope={`${CAMPUS_LABEL[ctx.campus]} · ${formatCount(everyone.data.total)} accounts`}>
+      {review && (
+        <PrintSheet title="Access review: who can sign in and what they can do" scope={`${CAMPUS_LABEL[ctx.campus]} · ${formatCount(review.length)} accounts`}>
           <table>
             <thead>
               <tr>
@@ -925,7 +959,7 @@ export function UsersPage({ filter, onFilter }: { filter: SetupUserFilter; onFil
               </tr>
             </thead>
             <tbody>
-              {everyone.data.items.map((u) => (
+              {review.map((u) => (
                 <tr key={u.id}>
                   <td>{u.name}</td>
                   <td>{u.username}</td>

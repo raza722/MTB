@@ -450,7 +450,7 @@ function UniCourses({ sem, programme, locked }: { sem: ExamsUniSemester; program
     { key: "assess", header: "Internal assessment", width: 260, render: (c) => <span className="text-small">{c.components.map((x) => `${x.label} ${x.max}`).join(" · ")}</span> },
     { key: "papers", header: "Mid · final", width: 110, render: (c) => `${c.midMax} · ${c.finalMax}` },
     { key: "dates", header: "Paper dates", width: 190, render: (c) => <span className="text-small">{c.midDate ? formatDate(c.midDate) : "—"} · {c.finalDate ? formatDate(c.finalDate) : "—"}</span> },
-    { key: "sup", header: "Supervisor", width: 160, render: (c) => <span className="text-small">{c.supervisor ?? "—"}</span> },
+    { key: "sup", header: "Invigilator", width: 160, render: (c) => <span className="text-small">{c.supervisor ?? "—"}</span> },
   ];
   return (
     <div className="grid gap-3">
@@ -616,7 +616,7 @@ function CoursePanel({ sem, programme, course, onClose }: { sem: ExamsUniSemeste
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Course teacher (instructor)" required value={form.teacher} onChange={(e) => set({ teacher: e.target.value })} error={tried ? errs.teacher : undefined} />
-          <Input label="Exam supervisor" value={form.supervisor} onChange={(e) => set({ supervisor: e.target.value })} placeholder="Optional" />
+          <Input label="Invigilator" value={form.supervisor} onChange={(e) => set({ supervisor: e.target.value })} placeholder="Optional" />
         </div>
         <fieldset className="m-0 grid gap-2 rounded-md border border-border p-3">
           <legend className="px-1 text-small font-medium">Internal assessment · {sessional} marks</legend>
@@ -741,7 +741,7 @@ function UniMarks({ sem, courseId, locked, onCourse }: { sem: ExamsUniSemester; 
         )}
       </div>
       <p className="m-0 text-small text-ink-muted">
-        {course.supervisor ? `Supervisor ${course.supervisor} · ` : ""}
+        {course.supervisor ? `Invigilator ${course.supervisor} · ` : ""}
         Mid {course.midDate ? formatDate(course.midDate) : "date not set"} · Final {course.finalDate ? formatDate(course.finalDate) : "date not set"}
         {course.durationMins ? ` · ${course.durationMins} minutes` : ""}
       </p>

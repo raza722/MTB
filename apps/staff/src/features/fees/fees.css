@@ -37,7 +37,6 @@
 .fees-doc-head h1 { margin: 0; font-size: 13pt; }
 .fees-doc-head p { margin: 0; color: var(--ink-muted); font-size: 8.5pt; }
 .fees-doc-lh { margin-bottom: 4mm; }
-.fees-doc-lh .mtb-lh-sub { font-weight: 400; }
 .fees-doc-lh-right { font-size: 8.5pt; white-space: nowrap; }
 .fees-doc table { width: 100%; border-collapse: collapse; margin-bottom: 4mm; }
 .fees-doc th, .fees-doc td { border: 0.5pt solid var(--border-strong); padding: 1.2mm 1.8mm; text-align: left; }

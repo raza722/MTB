@@ -10,7 +10,7 @@ import {
   type AccountsVoucherType,
 } from "@mtb/api";
 import { formatDate, formatRs, formatSession, pakistanToday, type IsoDate } from "@mtb/domain";
-import { Banner, Button, cx, Icon, StatusBadge, Tooltip, type ComboboxOption, type IconName } from "@mtb/ui";
+import { Banner, cx, Icon, StatusBadge, Tooltip, type ComboboxOption, type IconName } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
@@ -123,28 +123,10 @@ export function AccLink({ to, search, params, className, children }: { to: strin
 
 /* ---------------------------------------------------------------- Errors */
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.isNetwork ? "No response from the server; nothing was changed. Try again." : e.message;
-  return "Something went wrong. Try again.";
-}
+/** One wording for failed requests in every module. */
+export { errorText, LoadError } from "../../app/shell/load-error";
 
 export const errorField = (e: unknown) => (e instanceof ApiError ? e.field : undefined);
-
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} couldn't be loaded.`}
-      actions={
-        <Button size="sm" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
 
 /* ---------------------------------------------------------------- Money and badges */
 
@@ -160,7 +142,7 @@ export function Bal({ value, strong, className }: { value: number; strong?: bool
 }
 
 /** Plain-language balance: "Rs 12,450 Dr" with a hint for screen readers. */
-/** "41,739,600.00" / "14,800": amounts as the old printouts showed them, without "Rs". */
+/** "41,739,600.00" / "14,800": amounts as the old printouts showed them, without "Rs" (kept apart from formatRs on purpose). */
 export const printAmt = (v: number, decimals = 0) => v.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
 /** A printed running balance: "12,500 Dr", "3,000 Cr", "0" (no "Rs", as the old ledger). */
@@ -265,7 +247,9 @@ export function DocHead({ title, subtitle, right }: { title: string; subtitle?: 
   const ctx = useCtx();
   return (
     <div className="acc-doc-head">
-      <Letterhead campus={ctx.campus} title={title} {...(subtitle ? { sub: subtitle } : {})} {...(right ? { right } : {})} />
+      {/* The title as written and the detail in regular weight, through the letterhead's own option and the page's own
+          text rather than by restyling .mtb-lh-title and .mtb-lh-sub (audit, 07-Dec-2026). */}
+      <Letterhead campus={ctx.campus} title={title} titleCase="as-is" {...(subtitle ? { sub: <span className="font-normal">{subtitle}</span> } : {})} {...(right ? { right } : {})} />
     </div>
   );
 }

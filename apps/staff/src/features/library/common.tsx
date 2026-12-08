@@ -2,7 +2,7 @@
 // the module page shell with sub-navigation, error banners, the person search, print layers and form validation.
 import { ApiError, CURRENT_SESSION, LIBRARY_LANGUAGE_LABEL, operationsQueries, type LibraryLanguage, type OperationsPerson, type OperationsPersonType, type CampusScope } from "@mtb/api";
 import { formatDate, formatSession, pakistanToday, type IsoDate } from "@mtb/domain";
-import { Banner, Button, cx, Icon, Input, Modal, Segmented, Spinner, StatusBadge } from "@mtb/ui";
+import { Banner, Button, cx, Icon, Input, Modal, Pagination, Segmented, Spinner, StatusBadge } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -13,6 +13,7 @@ import { CAMPUS_LABEL, campusLabel } from "../../app/shell/campus";
 import { footerBoxes, Letterhead } from "../../app/print/letterhead";
 import { Page, PageHeader, RequireSingleCampus } from "../../app/shell/page";
 import { SubNav, type SubNavItem } from "../../app/shell/SubNav";
+import { errorText } from "../../app/shell/load-error";
 import "./ops.css";
 
 /**
@@ -88,28 +89,11 @@ export function RequireSingleCampusOverlay({ children, onClose }: { children: Re
 
 /* ---------------------------------------------------------------- Errors */
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.isNetwork ? "No response from the server; nothing was changed. Try again." : e.message;
-  return "Something went wrong. Try again.";
-}
+/** One wording for failed requests in every module. */
+export { errorText, LoadError } from "../../app/shell/load-error";
+
 export const errorField = (e: unknown) => (e instanceof ApiError ? e.field : undefined);
 export const errorCode = (e: unknown) => (e instanceof ApiError ? e.code : undefined);
-
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} couldn't be loaded.`}
-      actions={
-        <Button size="sm" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
 
 /** Field errors from zod, keyed by path ("lines.0.qty"), in the schema's own plain words. */
 export function validate<T>(schema: ZodType<T>, value: unknown): { ok: true; data: T } | { ok: false; errors: Record<string, string> } {
@@ -353,6 +337,34 @@ export function periodText(from: IsoDate | null, to: IsoDate | null, session: nu
 
 /** True when the date is inside the optional range. */
 export const inRange = (d: IsoDate, from: IsoDate | null, to: IsoDate | null) => (!from || d >= from) && (!to || d <= to);
+
+/**
+ * A long register on screen, 25 rows a page (the page size can be changed): `rows` is the page to show and
+ * `pagination` goes to the DataTable (none while everything fits). Back to page 1 when `resetKey` changes (the
+ * filters), and never past the last page when rows go. Counts and printouts keep using the full list (audit, 07-Dec-2026).
+ */
+export function usePaging<T>(all: T[], resetKey: string): { rows: T[]; pagination: ReactNode } {
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(25);
+  useEffect(() => setPage(1), [resetKey]);
+  const current = Math.min(page, Math.max(1, Math.ceil(all.length / size)));
+  return {
+    rows: all.slice((current - 1) * size, current * size),
+    pagination:
+      all.length > size ? (
+        <Pagination
+          page={current}
+          pageSize={size}
+          total={all.length}
+          onPageChange={setPage}
+          onPageSizeChange={(s) => {
+            setSize(s);
+            setPage(1);
+          }}
+        />
+      ) : undefined,
+  };
+}
 
 /**
  * A save refused because someone else saved the record after the form was opened (409 CONCURRENCY).

@@ -1,12 +1,12 @@
 import { ApiError, attendanceApi, attendanceQueries, can, SCHOOL_EVENT_KIND_LABEL, type CalendarLevel, type CampusScope, type SchoolEvent, type SchoolEventBody, type SchoolEventKind } from "@mtb/api";
-import { daysBetween, formatCount, formatDate, formatLongDate } from "@mtb/domain";
+import { daysBetween, formatCount, formatDate, formatLongDate, formatSession } from "@mtb/domain";
 import { Banner, Button, ConfirmDialog, DataTable, DatePicker, EmptyState, IconButton, Input, Panel, Segmented, Select, SidePanel, Skeleton, StatCard, StatusBadge, Switch, Textarea, Urdu, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../app/shell/campus";
 import { useCan, useCtx, useReadOnly, useSessionUser } from "../../app/session";
-import { AttendanceShell, errorText, monthLabel, monthsBetween, PrintSheet, QueryError, useToday } from "./shared";
+import { AttendanceShell, errorText, KpiPlaceholders, monthLabel, monthsBetween, PrintSheet, QueryError, usePrintOnDemand, useToday } from "./shared";
 
 const KINDS: SchoolEventKind[] = ["HOLIDAY", "VACATION", "OFFDAY", "PREP", "EXAM", "EVENT"];
 /** Kinds that mean "no classes": chosen, they switch "close registers" on. */
@@ -412,7 +412,8 @@ export function CalendarPage() {
     return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
   };
   const closedDays = events.filter((e) => closesAll(e, wing) && e.kind !== "EXAM").reduce((a, e) => a + daysIn(e), 0);
-  const sessionText = data ? `${formatDate(data.starts).slice(-4)}–${formatDate(data.ends).slice(-2)}` : "";
+  const sessionText = data ? formatSession(ctx.session) : "";
+  const printer = usePrintOnDemand();
   const scopeText = `${ctx.campus === "ALL" ? "All campuses" : campusLabel(ctx.campus)} · ${wingName ? `${wingName} wing` : "All classes"}`;
 
   const columns: Array<Column<SchoolEvent>> = [
@@ -453,7 +454,7 @@ export function CalendarPage() {
       title="School calendar"
       actions={
         <>
-          <Button icon="printer" disabled={!data} onClick={() => window.print()}>
+          <Button icon="printer" disabled={!data} onClick={printer.print}>
             Print calendar
           </Button>
           {canManage && !readOnly && (
@@ -466,7 +467,9 @@ export function CalendarPage() {
     >
       {q.isError && <QueryError what="The school calendar" error={q.error} onRetry={() => void q.refetch()} />}
       <div className="att-kpis">
-        {!data ? (
+        {!data && q.isError ? (
+          <KpiPlaceholders labels={[readOnly ? "School days in the session" : "School days so far", "School days left", "Days without school", "Next"]} foot="Not loaded" />
+        ) : !data ? (
           [0, 1, 2, 3].map((i) => <StatCard key={i} label="" loading />)
         ) : (
           <>
@@ -536,7 +539,18 @@ export function CalendarPage() {
             </div>
           }
         >
-          {!data ? (
+          {!data && q.isError ? (
+            <EmptyState
+              icon="alertCircle"
+              title="The calendar couldn't be loaded"
+              description="The message at the top of the page says why."
+              action={
+                <Button size="sm" variant="secondary" icon="refresh" onClick={() => void q.refetch()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : !data ? (
             <Skeleton height={420} />
           ) : view === "month" ? (
             <MonthGrid month={month} events={events} wing={wing} weeklyOff={weeklyOff} today={today} onPick={setOpen} />
@@ -595,7 +609,7 @@ export function CalendarPage() {
         </Panel>
       </div>
       {open !== null && <EventForm key={open === "new" ? "new" : open.id} event={open} draftCampus={ctx.campus} draftLevel={wing} levels={levels} canAll={canAll} onClose={() => setOpen(null)} />}
-      {data && (
+      {data && printer.printing && (
         <PrintSheet landscape title={`Academic calendar ${sessionText}`} scope={scopeText} signatures={[]}>
           <YearGrid months={months} events={events} wing={wing} weeklyOff={weeklyOff} />
           <Legend weeklyOff={weeklyOff} />

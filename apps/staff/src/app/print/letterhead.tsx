@@ -1,4 +1,5 @@
 import type { CampusCode } from "@mtb/api";
+import { formatDate, formatTime } from "@mtb/domain";
 import "./letterhead.css";
 import type { ReactNode } from "react";
 import crest from "../../assets/mtb-crest.png";
@@ -33,9 +34,12 @@ export function schoolHeading(campus: CampusCode | string, campusName?: string):
   return campus === "ALL" ? SCHOOL_NAME : `${SCHOOL_NAME}, ${campusPlace(campus, campusName)}`;
 }
 
-/** "11/3/2026 4:28:21 PM", the old footer's date and time format (Pakistan time). */
+/**
+ * "03-Nov-2026 04:28 PM" (Pakistan time): the old footer's place on the page, in the app's date format. The old
+ * month-first "11/3/2026" read as 11 March here (audit, 07-Dec-2026).
+ */
 export function printStamp(d: Date = new Date()): string {
-  return d.toLocaleString("en-US", { timeZone: "Asia/Karachi", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true }).replace(",", "");
+  return `${formatDate(d)} ${formatTime(d)}`;
 }
 
 const cssText = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;

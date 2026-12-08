@@ -2,8 +2,9 @@ import { examsApi, examsQueries, type ExamsMeritList, type ExamsMeritRow } from 
 import { formatDateTime, formatPercent, formatSession } from "@mtb/domain";
 import { Banner, Button, Checkbox, DataTable, EmptyState, Input, Panel, Segmented, Select, SidePanel, Skeleton, useToast, type Column } from "@mtb/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { z } from "zod";
+import { useDebouncedValue } from "../../app/debounce";
 import { campusLabel } from "../../app/shell/campus";
 import { PageHeader } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
@@ -63,7 +64,7 @@ export function MeritPage() {
   const wide = useWideMerit(scope === "WING");
   // declared exams, newest first, 200 at a time (the server pages the list, contract change C9); the search narrows them
   const [examQuery, setExamQuery] = useState("");
-  const examQ = useDeferredValue(examQuery.trim());
+  const examQ = useDebouncedValue(examQuery.trim());
   const exams = useQuery({ ...examsQueries.list(ctx, { status: "DECLARED", q: examQ, pageSize: 200 }), placeholderData: keepPreviousData });
   const saved = useQuery(examsQueries.meritLists(ctx));
   const declared = (exams.data?.items ?? []).filter((e) => e.category !== "ENTRANCE");

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 /**
- * The staff bell's report items (GET /notifications, polled every 15 s): "… is ready", "… could not be prepared",
+ * The staff bell's report items (GET /notifications, polled every 60 s): "… is ready", "… could not be prepared",
  * "Scheduled report sent: …". Only for users who may open reports (`enabled`); nobody else gets report notifications.
  * Kept apart from the report centre's pages so the shell does not load their styles.
  */

@@ -1,5 +1,5 @@
 import { activitiesApi, ACTIVITIES_RENEWAL_DECISION_LABEL, type ActivitiesAward, type ActivitiesRenewalDecision } from "@mtb/api";
-import { formatCount, formatRs, formatSession } from "@mtb/domain";
+import { formatCount, formatPercent, formatRs, formatSession } from "@mtb/domain";
 import { AnimatedNumber, Banner, Button, ConfirmDialog, DataTable, EmptyState, Input, Modal, Segmented, StatCard, StatusBadge, Textarea, useToast, type Column } from "@mtb/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -80,14 +80,14 @@ export function RenewalsView({ awards, loading, onOpen }: { awards: ActivitiesAw
       render: (a) =>
         a.renewal?.latestResult ? (
           <span className="grid">
-            <span className="mtb-num">{a.renewal.latestResult.percent.toFixed(1)}%</span>
+            <span className="mtb-num">{formatPercent(a.renewal.latestResult.percent)}</span>
             <span className="mtb-cell-secondary truncate">{a.renewal.latestResult.exam}</span>
           </span>
         ) : (
           <span className="text-ink-muted">Not declared yet</span>
         ),
     },
-    { key: "att", header: "Attendance", align: "right", width: 110, render: (a) => (a.renewal?.attendancePercent !== null && a.renewal?.attendancePercent !== undefined ? <span className="mtb-num">{a.renewal.attendancePercent.toFixed(1)}%</span> : "—") },
+    { key: "att", header: "Attendance", align: "right", width: 110, render: (a) => (a.renewal?.attendancePercent !== null && a.renewal?.attendancePercent !== undefined ? <span className="mtb-num">{formatPercent(a.renewal.attendancePercent)}</span> : "—") },
     { key: "check", header: "Check", width: 180, render: (a) => <RenewalBadge outcome={a.renewal!.outcome} /> },
     {
       key: "decision",

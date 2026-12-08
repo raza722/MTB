@@ -1,5 +1,4 @@
 import {
-  ApiError,
   attendanceQueries,
   breaksAfter,
   clockTime,
@@ -23,9 +22,10 @@ import {
   type TimetableTeacher,
 } from "@mtb/api";
 import { formatSession, pakistanToday, type IsoDate } from "@mtb/domain";
-import { Banner, Button, Icon, Select } from "@mtb/ui";
+import { Icon, Select } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useMemo, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { footerBoxes, Letterhead } from "../../app/print/letterhead";
 import { Page, PageHeader } from "../../app/shell/page";
 import { SubNav, type SubNavItem } from "../../app/shell/SubNav";
@@ -91,26 +91,8 @@ export function TimetableShell({ title, context, actions, meta, children }: { ti
   );
 }
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.isNetwork ? "No response from the server. Check the connection and try again." : e.message;
-  return "Something went wrong. Try again.";
-}
-
-export function QueryError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} could not be loaded.`}
-      actions={
-        <Button size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
+/** One wording for failed requests in every module. */
+export { errorText, LoadError as QueryError } from "../../app/shell/load-error";
 
 /** The campus timetable (one query shared by every timetable page). */
 export function useBoard() {
@@ -146,7 +128,28 @@ export interface BoardIndex {
   maxPeriods: number;
   /** A period's time; pass the class to use its own bell timings (seniors run on their own). */
   timeOf: (day: TimetableDay, period: number, classSection?: string) => { start: string; end: string } | undefined;
+  /* The lessons, looked up by class and by teacher. Each list keeps the board's order; the lists are shared, so copy one before sorting it. */
+  /** Lessons of one class in one period (whole class, or one per group). */
+  cell: (classSection: string, day: TimetableDay, period: number) => TimetableSlot[];
+  /** The period is split between groups (some lesson is for one group only). */
+  split: (classSection: string, day: TimetableDay, period: number) => boolean;
+  /** Every lesson of one class. */
+  ofSection: (classSection: string) => TimetableSlot[];
+  /** One class's lessons in one period of the day, across the week (the master sheets). */
+  sectionPeriod: (classSection: string, period: number) => TimetableSlot[];
+  /** Every lesson of one teacher. */
+  ofTeacher: (teacherId: string) => TimetableSlot[];
+  /** One teacher's lessons on one day. */
+  teacherDay: (teacherId: string, day: TimetableDay) => TimetableSlot[];
+  /** One teacher's lessons in one period. */
+  teacherAt: (teacherId: string, day: TimetableDay, period: number) => TimetableSlot[];
+  /** One teacher's lessons in one period of the day, across the week (the master sheets and slips). */
+  teacherPeriod: (teacherId: string, period: number) => TimetableSlot[];
+  /** A teacher's periods a week (a combined class counts once). */
+  weekLoad: (teacherId: string) => number;
 }
+
+const NO_SLOTS: TimetableSlot[] = [];
 
 export function useBoardIndex(board: TimetableBoard | undefined): BoardIndex | null {
   return useMemo(() => {
@@ -157,6 +160,27 @@ export function useBoardIndex(board: TimetableBoard | undefined): BoardIndex | n
     const clashes = findTimetableClashes(board);
     const bySlot = new Map<string, TimetableClash[]>();
     for (const c of clashes) for (const id of c.slotIds) bySlot.set(id, [...(bySlot.get(id) ?? []), c]);
+    // Every slot filed once by class, teacher, day and period: the grids, master sheets and print pages read these
+    // instead of scanning the whole campus's slots for every cell (audit, 07-Dec-2026).
+    const lists = new Map<string, TimetableSlot[]>();
+    const file = (key: string, s: TimetableSlot) => {
+      const list = lists.get(key);
+      if (list) list.push(s);
+      else lists.set(key, [s]);
+    };
+    for (const s of board.slots) {
+      file(`c|${s.classSection}`, s);
+      file(`c|${s.classSection}|${s.day}|${s.period}`, s);
+      file(`cp|${s.classSection}|${s.period}`, s);
+      if (s.teacherId) {
+        file(`t|${s.teacherId}`, s);
+        file(`t|${s.teacherId}|${s.day}`, s);
+        file(`t|${s.teacherId}|${s.day}|${s.period}`, s);
+        file(`tp|${s.teacherId}|${s.period}`, s);
+      }
+    }
+    const get = (key: string) => lists.get(key) ?? NO_SLOTS;
+    const loads = new Map<string, number>();
     return {
       subject: (id: string) => subjects.get(id) ?? { name: id, short: id, tint: 0 },
       teacher: (id: string | null) => (id ? teachers.get(id) : undefined),
@@ -164,6 +188,22 @@ export function useBoardIndex(board: TimetableBoard | undefined): BoardIndex | n
       clashOf: (id: string) => bySlot.get(id) ?? [],
       maxPeriods: maxPeriodsOf(board),
       timeOf: (day: TimetableDay, period: number, classSection?: string) => (classSection ? periodTime(board, classSection, day, period) : (isFriday(day) ? board.friday : board.normal).periods.find((p) => p.no === period)),
+      cell: (cs: string, day: TimetableDay, period: number) => get(`c|${cs}|${day}|${period}`),
+      split: (cs: string, day: TimetableDay, period: number) => get(`c|${cs}|${day}|${period}`).some((s) => s.stream),
+      ofSection: (cs: string) => get(`c|${cs}`),
+      sectionPeriod: (cs: string, period: number) => get(`cp|${cs}|${period}`),
+      ofTeacher: (id: string) => get(`t|${id}`),
+      teacherDay: (id: string, day: TimetableDay) => get(`t|${id}|${day}`),
+      teacherAt: (id: string, day: TimetableDay, period: number) => get(`t|${id}|${day}|${period}`),
+      teacherPeriod: (id: string, period: number) => get(`tp|${id}|${period}`),
+      weekLoad: (id: string) => {
+        let n = loads.get(id);
+        if (n === undefined) {
+          n = countLessons(get(`t|${id}`));
+          loads.set(id, n);
+        }
+        return n;
+      },
     };
   }, [board]);
 }
@@ -392,7 +432,7 @@ export function LessonCell({ title, line, sub, flag }: { title: string; line?: s
 
 /**
  * The heading on every printed timetable page, as the old timetable reports had it: the letterhead with the title,
- * then the filter at the left and the count at the right in bold ("Class Level: Secondary" … "Total Staff: 19").
+ * then the filter at the left and the count at the right in bold ("Wing: Secondary" … "Total Staff: 19").
  * The session and bell season the timetable belongs to print small at the far right.
  */
 export function PrintHead({ board, title, scope, right }: { board: TimetableBoard; title: string; scope: ReactNode; right?: ReactNode }) {
@@ -608,6 +648,32 @@ export function printSoon() {
   window.setTimeout(() => window.print(), 80);
 }
 
+/**
+ * Print on demand: the print pages mount only while printing (`what` says what to print) and go after it, instead of
+ * a hidden copy of every timetable being rebuilt on every save (audit, 07-Dec-2026). The browser's own Print (Ctrl+P)
+ * still prints the page's view: the pages for `onBrowserPrint` mount just before it prints.
+ */
+export function usePrintJob<T extends string | boolean>(onBrowserPrint: T) {
+  const [job, setJob] = useState<{ what: T; fromButton: boolean } | null>(null);
+  useEffect(() => {
+    const before = () => flushSync(() => setJob((j) => j ?? { what: onBrowserPrint, fromButton: false }));
+    const after = () => setJob(null);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, [onBrowserPrint]);
+  useEffect(() => {
+    if (!job?.fromButton) return;
+    // print once React has drawn the pages
+    const t = window.setTimeout(() => window.print(), 80);
+    return () => window.clearTimeout(t);
+  }, [job]);
+  return { printing: job !== null, what: job ? job.what : null, print: (what: T) => setJob({ what, fromButton: true }) };
+}
+
 /** Who can take a period: not away, no lesson then (by clock time), no other cover then; qualified teachers and lighter days first. */
 export function freeTeachers(board: TimetableBoard, day: TimetableDay, period: number, opts: { subjectId?: string; away?: string[]; covers?: Array<{ substituteId: string; period: number; classSection?: string }>; classSection?: string } = {}) {
   const away = new Set(opts.away ?? []);
@@ -645,11 +711,11 @@ export interface StaffFilter {
  * of that wing on their staff record (change request 03-Dec-2026: staff lists by wing). Without a wing: every teacher
  * with lessons.
  */
-export function filterTeachers(board: TimetableBoard, f: StaffFilter): TimetableTeacher[] {
+export function filterTeachers(board: TimetableBoard, f: StaffFilter, idx?: Pick<BoardIndex, "ofTeacher"> | null): TimetableTeacher[] {
   const ok = new Set(board.sections.filter((s) => (!f.level || s.levelId === f.level) && (!f.shift || s.shift === f.shift)).map((s) => s.classSection));
-  return board.teachers.filter(
-    (t) => (!f.gender || t.gender === f.gender) && (board.slots.some((s) => s.teacherId === t.id && ok.has(s.classSection)) || (!!f.level && !f.shift && !!t.levelIds?.includes(f.level))),
-  );
+  // with the board's index, only the teacher's own lessons are looked at (audit, 07-Dec-2026)
+  const lessonsOf = (id: string) => (idx ? idx.ofTeacher(id) : board.slots.filter((s) => s.teacherId === id));
+  return board.teachers.filter((t) => (!f.gender || t.gender === f.gender) && (lessonsOf(t.id).some((s) => ok.has(s.classSection)) || (!!f.level && !f.shift && !!t.levelIds?.includes(f.level))));
 }
 
 /** Is the teacher of this wing (staff record or classes taught)? Every teacher is when the server sends no wings. */

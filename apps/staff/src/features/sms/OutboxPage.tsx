@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { BatchProgress, BatchStatus, ChannelLabel, errorField, errorText, isLaterThanNow, isoAt, LoadError, MessagesShell, pkDateOf, pkTimeOf, TIME_SLOTS, whenText } from "./shell";
+import { BatchProgress, BatchStatus, ChannelLabel, errorField, errorText, isLaterThanNow, isoAt, LoadError, MessagesShell, pkDateOf, pkTimeOf, SMS_POLL_MS, TIME_SLOTS, whenText } from "./shell";
 import { SmsBubble } from "./sms-text";
 
 export interface OutboxSearch {
@@ -19,8 +19,9 @@ const PAGE = 20;
 /** /sms/outbox — every send with its status: waiting for approval, scheduled, sending, sent, cancelled. */
 export function OutboxPage({ search, setSearch }: { search: OutboxSearch; setSearch: (next: OutboxSearch) => void }) {
   const ctx = useCtx();
-  // Nothing sends from this system (a released batch stays held), so there is no progress to follow closely.
-  const all = useQuery({ ...smsQueries.batches(ctx), refetchInterval: 15_000 });
+  // Nothing sends from this system (a released batch stays held), so there is no progress to follow closely: the full
+  // history was fetched again every 15 s (audit, 07-Dec-2026).
+  const all = useQuery({ ...smsQueries.batches(ctx), refetchInterval: SMS_POLL_MS });
   const [query, setQuery] = useState("");
   const [channel, setChannel] = useState<"" | SmsChannel>("");
   const [page, setPage] = useState(1);
@@ -45,10 +46,13 @@ export function OutboxPage({ search, setSearch }: { search: OutboxSearch; setSea
     {
       key: "message",
       header: "Message",
+      // Capped, so a long audience is cut with "…" instead of widening the table past a laptop screen (audit, 07-Dec-2026).
       render: (b) => (
-        <span className="grid min-w-0">
-          <span className="mtb-cell-primary truncate">{b.templateName}</span>
-          <span className="mtb-cell-secondary truncate">
+        <span className="grid min-w-0 max-w-[28rem]">
+          <span className="mtb-cell-primary truncate" title={b.templateName}>
+            {b.templateName}
+          </span>
+          <span className="mtb-cell-secondary truncate" title={`${b.audienceLabel}${ctx.campus === "ALL" ? ` · ${campusLabel(b.campus)}` : ""}`}>
             {b.audienceLabel}
             {ctx.campus === "ALL" ? ` · ${campusLabel(b.campus)}` : ""}
           </span>

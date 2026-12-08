@@ -225,7 +225,7 @@ function RuleFields({
         </legend>
         <BreaksTable label={`Breaks, ${title}`} columns={["After period", "Minutes"]} rows={rows} />
         {breakErrors.length > 0 && (
-          <div className="mtb-error" id={errId} role="alert">
+          <div className="mtb-error tt-breaks-error" id={errId} role="alert">
             <Icon name="alertCircle" />
             <span>{breakErrors.join(" ")}</span>
           </div>
@@ -243,7 +243,7 @@ function RuleFields({
       </fieldset>
       {!disabled && (
         <div className="tt-grp-wide tt-fit">
-          <Input label="Fit the periods to a closing time" type="time" value={close} onChange={(e) => setClose(e.target.value)} aria-describedby={`${id}-close-help`} />
+          <Input label="Fit the periods to a closing time" type="time" inputClassName="tt-fit-time" value={close} onChange={(e) => setClose(e.target.value)} aria-describedby={`${id}-close-help`} />
           <Button disabled={!fit} onClick={() => fit && onChange({ ...value, periodMins: fit })}>
             Use {fit ?? "—"} minutes
           </Button>

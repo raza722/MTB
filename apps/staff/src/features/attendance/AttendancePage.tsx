@@ -7,7 +7,7 @@ import { useState } from "react";
 import { campusLabel } from "../../app/shell/campus";
 import { RequireSingleCampus } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
-import { AttendanceShell, PastSessionNote, pctMeter, pctText, PctValue, QueryError, stagger, teacherText, useCanMark, useSessionSpan } from "./shared";
+import { AttendanceShell, KpiPlaceholders, PastSessionNote, pctMeter, pctText, PctValue, QueryError, stagger, teacherText, useCanMark, useSessionSpan } from "./shared";
 
 const pct = (attended: number, of: number) => (of === 0 ? null : Math.round((attended / of) * 1000) / 10);
 
@@ -170,7 +170,9 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
       ) : (
         <>
           <div className="att-kpis att-kpis-5">
-            {!t ? (
+            {!t && q.isError ? (
+              <KpiPlaceholders labels={[isToday ? "Attended today" : "Attended", "Absent", "On leave", "Late", "Registers"]} foot="Not loaded" />
+            ) : !t ? (
               [0, 1, 2, 3, 4].map((i) => <StatCard key={i} label="" loading />)
             ) : (
               <>
@@ -305,7 +307,23 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
                 maxHeight={620}
                 onRowClick={(r) => openRegister(r.classSection)}
                 rowClassName={(r) => (r.status === "NOT_MARKED" ? "is-muted" : undefined)}
-                empty={<EmptyState icon="attendance" title="No registers on this day" description="Registers appear here as teachers submit them." />}
+                empty={
+                  // A failed load is not an empty day: the message at the top says what went wrong (audit, 07-Dec-2026).
+                  q.isError ? (
+                    <EmptyState
+                      icon="alertCircle"
+                      title="The registers couldn't be loaded"
+                      description="The message at the top of the page says why."
+                      action={
+                        <Button size="sm" variant="secondary" icon="refresh" onClick={() => void q.refetch()}>
+                          Try again
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <EmptyState icon="attendance" title="No registers on this day" description="Registers appear here as teachers submit them." />
+                  )
+                }
                 footer={
                   t
                     ? {

@@ -109,28 +109,8 @@ export function EditButton({ reason, ...props }: ButtonProps & { reason?: string
 
 /* ------------------------------------------------------------------ Errors and conflicts */
 
-/** Plain-English message for any failed request. */
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.isNetwork ? "No response from the server. Check the connection and try again." : e.message;
-  return "Something went wrong. Try again.";
-}
-
-/** "The users could not be loaded." with the reason and a Try again button. */
-export function QueryError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} could not be loaded.`}
-      actions={
-        <Button size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
+/** One wording for failed requests in every module. */
+export { errorText, LoadError as QueryError } from "../../app/shell/load-error";
 
 export interface Conflict {
   by: string;

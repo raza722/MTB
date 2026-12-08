@@ -1,7 +1,7 @@
 import { ACCOUNTS_ALL_BANKS, ACCOUNTS_CONTROL_LABEL, accountsQueries, ApiError, type AccountsLedgerLine } from "@mtb/api";
 import { formatCount, formatDate, formatRs, formatWeekday } from "@mtb/domain";
 import { AnimatedNumber, AreaChart, Banner, Button, buttonClassName, Combobox, DataTable, DatePicker, EmptyState, Pagination, Panel, Segmented, Skeleton, StatCard, type Column } from "@mtb/ui";
-import { ReportLinkButton } from "../reports";
+import { ReportLinkButton } from "../reports/links";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useCtx } from "../../app/session";
@@ -72,12 +72,14 @@ export function LedgerPage({ search, setSearch }: { search: LedgerSearch; setSea
     </div>
   );
 
+  // Widths trimmed and long text cut to one line with line-clamp (truncate's no-wrap made the narration column as wide
+  // as its longest line), so one account's ledger fits a 1280-1366px laptop without scrolling sideways (audit, 07-Dec-2026).
   const columns: Array<Column<AccountsLedgerLine>> = [
-    { key: "date", header: "Date", width: 118, render: (r) => <span className="mtb-num">{formatDate(r.date)}</span> },
+    { key: "date", header: "Date", width: 112, render: (r) => <span className="mtb-num">{formatDate(r.date)}</span> },
     {
       key: "no",
       header: "Voucher",
-      width: 220,
+      width: 210,
       render: (r) => (
         <span className="flex items-center gap-2">
           <TypeChip type={r.type} />
@@ -85,17 +87,19 @@ export function LedgerPage({ search, setSearch }: { search: LedgerSearch; setSea
         </span>
       ),
     },
-    { key: "ref", header: "Bill / ref no.", width: 130, render: (r) => <span className="mtb-mono">{refOf(r)}</span> },
+    { key: "ref", header: "Bill / ref no.", width: 112, render: (r) => <span className="mtb-mono">{refOf(r)}</span> },
     ...(allBanks
       ? [
           {
             key: "account",
             header: "Bank account",
-            width: 190,
+            width: 160,
             render: (r: AccountsLedgerLine) => (
               <span className="grid min-w-0">
                 <span className="mtb-mono text-ink-muted">{r.accountCode}</span>
-                <span className="truncate">{(r.accountName ?? "").split(" — ")[0]}</span>
+                <span className="line-clamp-1 break-all" title={(r.accountName ?? "").split(" — ")[0]}>
+                  {(r.accountName ?? "").split(" — ")[0]}
+                </span>
               </span>
             ),
           },
@@ -105,18 +109,26 @@ export function LedgerPage({ search, setSearch }: { search: LedgerSearch; setSea
     {
       key: "narration",
       header: "Narration",
-      render: (r) => (
-        <span className="grid min-w-0">
-          <span className="mtb-cell-primary truncate">{r.narration}</span>
-          {(r.description || r.warehouseHead) && (
-            <span className="mtb-cell-secondary truncate">{[r.description, r.warehouseHead ? `Warehouse head: ${r.warehouseHead}` : ""].filter(Boolean).join(" · ")}</span>
-          )}
-        </span>
-      ),
+      minWidth: 140,
+      render: (r) => {
+        const more = [r.description, r.warehouseHead ? `Warehouse head: ${r.warehouseHead}` : ""].filter(Boolean).join(" · ");
+        return (
+          <span className="grid min-w-0">
+            <span className="mtb-cell-primary line-clamp-1 break-all" title={r.narration}>
+              {r.narration}
+            </span>
+            {more && (
+              <span className="mtb-cell-secondary line-clamp-1 break-all" title={more}>
+                {more}
+              </span>
+            )}
+          </span>
+        );
+      },
     },
-    { key: "debit", header: "Debit", align: "right", width: 130, render: (r) => (r.debit ? formatRs(r.debit) : "") },
-    { key: "credit", header: "Credit", align: "right", width: 130, render: (r) => (r.credit ? formatRs(r.credit) : "") },
-    { key: "balance", header: "Balance", align: "right", width: 170, render: (r) => <Bal value={r.balance} /> },
+    { key: "debit", header: "Debit", align: "right", width: 120, render: (r) => (r.debit ? formatRs(r.debit) : "") },
+    { key: "credit", header: "Credit", align: "right", width: 120, render: (r) => (r.credit ? formatRs(r.credit) : "") },
+    { key: "balance", header: "Balance", align: "right", width: 150, render: (r) => <Bal value={r.balance} /> },
   ];
 
   return (

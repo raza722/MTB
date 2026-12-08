@@ -12,11 +12,12 @@ import { formatCount, formatDate, normalizeMobile } from "@mtb/domain";
 import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, DatePicker, EmptyState, Input, KeyValue, Modal, Radio, Segmented, Select, SidePanel, StatCard, StatusBadge, Textarea, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Page, PageHeader } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { apiMessage, fieldError, LoadError, stagger } from "../students/shared";
+import { useClientPages } from "../fees/client-pages";
 import { AdmissionsSubNav, mobileOrDash, today } from "./shared";
 import { BlankFormModal } from "./NewApplicationPage";
 
@@ -222,8 +223,14 @@ export function EnquiriesPage({ openNew, setOpenNew }: { openNew: boolean; setOp
   const [blankForm, setBlankForm] = useState(false);
   const [filter, setFilter] = useState<"OPEN" | "CONVERTED" | "CLOSED" | "">("OPEN");
   const [open, setOpen] = useState<AdmissionsEnquiry | null>(null);
+  // The table's own search box: the status switch in its toolbar turned DataTable's built-in one off (audit, 07-Dec-2026).
+  const [q, setQ] = useState("");
   const items = list.data ?? [];
-  const rows = useMemo(() => items.filter((e) => !filter || e.status === filter), [items, filter]);
+  const needle = q.trim().toLowerCase();
+  const digits = needle.replace(/\D/g, "");
+  const matches = (e: AdmissionsEnquiry) =>
+    [e.enquiryNo, e.childName, e.parentName, e.classInterest].some((v) => v.toLowerCase().includes(needle)) || (digits.length >= 3 && e.mobile.replace(/\D/g, "").includes(digits));
+  const rows = items.filter((e) => (!filter || e.status === filter) && (!needle || matches(e)));
   const due = items.filter((e) => e.status === "OPEN" && e.followUpOn && e.followUpOn <= today()).length;
   const converted = items.filter((e) => e.status === "CONVERTED").length;
 
@@ -264,6 +271,9 @@ export function EnquiriesPage({ openNew, setOpenNew }: { openNew: boolean; setOp
     },
   ];
 
+  // The session's enquiries, 25 to a page (audit, 07-Dec-2026).
+  const pages = useClientPages(rows, columns, [filter, needle, ctx.campus, ctx.session]);
+
   return (
     <Page>
       <PageHeader
@@ -297,23 +307,42 @@ export function EnquiriesPage({ openNew, setOpenNew }: { openNew: boolean; setOp
       </div>
       <DataTable
         caption="Enquiries"
-        columns={columns}
-        rows={rows}
+        columns={pages.columns}
+        rows={pages.rows}
+        sort={pages.sort}
+        onSortChange={pages.onSortChange}
+        pagination={pages.pagination}
         loading={list.isLoading}
         onRowClick={setOpen}
-        empty={<EmptyState icon="phone" title="No enquiries here" description="Walk-ins, phone calls and website forms appear here until they become applications." />}
+        empty={
+          needle ? (
+            <EmptyState icon="search" title="No enquiry matches the search" description="Check the spelling, or search by the mobile or enquiry number." />
+          ) : (
+            <EmptyState icon="phone" title="No enquiries here" description="Walk-ins, phone calls and website forms appear here until they become applications." />
+          )
+        }
         toolbar={
-          <Segmented
-            aria-label="Status"
-            value={filter}
-            onChange={(v) => setFilter(v as typeof filter)}
-            options={[
-              { value: "OPEN", label: `Open · ${items.filter((e) => e.status === "OPEN").length}` },
-              { value: "CONVERTED", label: `Applied · ${converted}` },
-              { value: "CLOSED", label: `Closed · ${items.filter((e) => e.status === "CLOSED").length}` },
-              { value: "", label: "All" },
-            ]}
-          />
+          <div className="flex w-full flex-wrap items-center gap-3">
+            <Segmented
+              aria-label="Status"
+              value={filter}
+              onChange={(v) => setFilter(v as typeof filter)}
+              options={[
+                { value: "OPEN", label: `Open · ${formatCount(items.filter((e) => e.status === "OPEN").length)}` },
+                { value: "CONVERTED", label: `Applied · ${formatCount(converted)}` },
+                { value: "CLOSED", label: `Closed · ${formatCount(items.filter((e) => e.status === "CLOSED").length)}` },
+                { value: "", label: "All" },
+              ]}
+            />
+            <div className="w-full sm:w-72">
+              <Input aria-label="Search enquiries" type="search" icon="search" placeholder="Child, parent, mobile or enquiry no." value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            {needle && (
+              <span className="text-small text-ink-muted" aria-live="polite">
+                {formatCount(rows.length)} found
+              </span>
+            )}
+          </div>
         }
       />
       {ctx.campus !== "ALL" && <NewEnquiryPanel open={openNew} onClose={() => setOpenNew(false)} />}

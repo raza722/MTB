@@ -3,7 +3,8 @@ import { formatCount, formatDate, formatSession } from "@mtb/domain";
 import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, EmptyState, Icon, Input, Pagination, Panel, Segmented, Select, StatCard, type Column } from "@mtb/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useDeferredValue, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import { useDebouncedValue } from "../../app/debounce";
 import { campusLabel } from "../../app/shell/campus";
 import { PageHeader } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
@@ -50,7 +51,7 @@ export function ExamsPage() {
   const calendar = useQuery({ ...examsQueries.calendar(ctx), enabled: Boolean(search.cycle) });
   const cycle = search.cycle ? calendar.data?.cycles.find((c) => c.id === search.cycle) : undefined;
   const sections = classes.data?.find((c) => c.short === classShort)?.sections ?? [];
-  const q = useDeferredValue(query.trim());
+  const q = useDebouncedValue(query.trim());
   const exams = useQuery({
     ...examsQueries.list(ctx, { q, category, status, page, pageSize: PAGE, class: classShort, section, ...(search.cycle ? { cycle: search.cycle } : {}) }),
     placeholderData: keepPreviousData,

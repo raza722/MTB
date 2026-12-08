@@ -14,7 +14,7 @@ import { StaffPhoto } from "../../app/print/photo";
 export function DocHead({ campus, title, sub, right }: { campus: string; title: ReactNode; sub?: ReactNode; right?: ReactNode }) {
   return (
     <div className="hr-doc-head">
-      <Letterhead campus={campus === "All campuses" ? "ALL" : campus} title={title} sub={sub} right={right} titleCase="as-is" />
+      <Letterhead campus={campus === "All campuses" ? "ALL" : campus} title={title ? <span className="hr-doc-title">{title}</span> : title} sub={sub} right={right} titleCase="as-is" />
     </div>
   );
 }

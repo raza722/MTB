@@ -1,5 +1,5 @@
 import { HR_CATEGORY_LABEL, hrQueries, type CampusCode, type HrCategory, type HrGender, type HrStaffSummary, photoUrl } from "@mtb/api";
-import { formatCnic, formatCount, formatDate, formatMobile, formatRs } from "@mtb/domain";
+import { formatCnic, formatCount, formatDate, formatMobile, formatRs, plural } from "@mtb/domain";
 import { AnimatedNumber, Avatar, Banner, Button, DataTable, EmptyState, Input, Menu, MenuItem, Panel, SegmentedBar, Select, StatCard, type Column, type SortState } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -137,7 +137,7 @@ export function StaffDirectoryPage() {
       render: (s) => (
         <span className="flex flex-wrap items-center gap-1">
           <StaffStatusBadge s={s} />
-          {s.status === "ACTIVE" && s.missingDocuments > 0 && <span className="text-small text-warning-ink">{s.missingDocuments} doc missing</span>}
+          {s.status === "ACTIVE" && s.missingDocuments > 0 && <span className="text-small text-warning-ink">{plural(s.missingDocuments, "document")} missing</span>}
         </span>
       ),
     },
@@ -358,7 +358,7 @@ export function StaffDirectoryPage() {
             rows.length > PAGE ? (
               <div className="flex items-center justify-between gap-3 px-4 py-2 text-small text-ink-muted">
                 <span>
-                  Showing {(page - 1) * PAGE + 1}–{Math.min(page * PAGE, rows.length)} of {rows.length}
+                  Showing {formatCount((page - 1) * PAGE + 1)}–{formatCount(Math.min(page * PAGE, rows.length))} of {formatCount(rows.length)}
                 </span>
                 <span className="flex gap-2">
                   <Button size="sm" icon="chevronLeft" disabled={page === 1} onClick={() => setPage(page - 1)}>

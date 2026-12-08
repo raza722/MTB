@@ -12,7 +12,7 @@ import {
   type ExamsResultRow,
   type ExamsSubject,
 } from "@mtb/api";
-import { amountInWords, formatDate, formatPercent, formatSession, formatWeekday, pakistanToday } from "@mtb/domain";
+import { amountInWords, formatDate, formatPercent, formatRs, formatSession, formatWeekday, pakistanToday } from "@mtb/domain";
 import { Urdu } from "@mtb/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { Letterhead } from "../../../app/print/letterhead";
@@ -36,7 +36,7 @@ function L({ en, ur, urdu }: { en: string; ur: string; urdu: boolean | undefined
  * The old printed heading (shared letterhead): crest, "MTB-Madrasat-ul-Banat Schools and Colleges, Khalid Campus,
  * Sadikabad", the document's title (underlined where the old report underlined it) and an optional line under it.
  */
-export function DocHead({ campus, title, titleUr, sub, urdu, underline }: { campus: CampusCode; title: string; titleUr?: string; sub?: ReactNode; urdu?: boolean; underline?: boolean }) {
+export function DocHead({ campus, title, titleUr, sub, urdu, underline }: { campus: CampusCode | "ALL"; title: string; titleUr?: string; sub?: ReactNode; urdu?: boolean; underline?: boolean }) {
   return (
     <div className="exams-lh">
       <Letterhead
@@ -1161,7 +1161,7 @@ export function DateSheetDoc({ exam, urdu }: { exam: ExamDetail; urdu?: boolean 
       </table>
       <ul style={{ marginTop: "6mm", paddingInlineStart: "5mm", display: "grid", gap: "1mm" }}>
         <li>Students must reach school 15 minutes before each paper, in uniform, with their roll number slip.</li>
-        <li>A paper missed without approved leave is marked absent{exam.absenceFine ? ` and fined Rs ${exam.absenceFine}` : ""}.</li>
+        <li>A paper missed without approved leave is marked absent{exam.absenceFine ? ` and fined ${formatRs(exam.absenceFine)}` : ""}.</li>
         <li>Results are announced in the parent portal and by SMS once declared.</li>
       </ul>
       {urdu && (

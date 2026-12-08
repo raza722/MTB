@@ -26,7 +26,10 @@
 @keyframes mtb-draw {
   to { stroke-dashoffset: 0; }
 }
-@keyframes mtb-pop {
+/* mtb-scale-in and mtb-row-in were named mtb-pop and mtb-slide-in, the names bundle.css gives the modal's lift and the
+   side panel's slide from the right. The later definition won, so every dialog grew out of a dot and side panels came
+   in from the left (audit, 07-Dec-2026). Own names keep both looks. */
+@keyframes mtb-scale-in {
   from { transform: scale(0); }
   to { transform: scale(1); }
 }
@@ -38,20 +41,26 @@
   0% { transform: scale(1); opacity: 0.45; }
   70%, 100% { transform: scale(3); opacity: 0; }
 }
-@keyframes mtb-slide-in {
+@keyframes mtb-row-in {
   from { opacity: 0; translate: -8px 0; }
   to { opacity: 1; translate: none; }
 }
 
-/* Entrance: add .mtb-rise and set --i (0, 1, 2 …) to stagger siblings by 60ms. */
+/* Entrance: add .mtb-rise and set --i (0, 1, 2 …) to stagger siblings by 60ms. The stagger stops growing after a
+   dozen or so items, so the last rows of a long list do not stay blank for seconds (a 40-student section waited 2 s
+   for its last row; audit, 07-Dec-2026). */
 .mtb-rise {
   animation: mtb-rise var(--motion-slow) var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 60ms);
+  animation-delay: calc(min(var(--i, 0), 12) * 60ms);
 }
 .mtb-slide-in {
-  animation: mtb-slide-in var(--motion-slow) var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 50ms);
+  animation: mtb-row-in var(--motion-slow) var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 18) * 50ms);
 }
+
+/* A meter's fill grows in. Shared, so Attendance, Students and Admissions animate without the dashboard's styles
+   having loaded first (it lived in dashboard.css). */
+.mtb-meter-animate > span { transform-origin: left center; animation: mtb-grow-x 1000ms var(--ease-out) 450ms both; }
 
 /* Page change: TanStack Router's view transition. Only the page area moves; the sidebar and top bar stay put. */
 ::view-transition-old(mtb-page) {

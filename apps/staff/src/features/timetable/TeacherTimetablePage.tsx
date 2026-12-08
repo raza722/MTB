@@ -18,7 +18,6 @@ import {
   PrintHead,
   PrintMatrix,
   PrintTimetable,
-  printSoon,
   QueryError,
   StaffFilters,
   teacherShort,
@@ -27,6 +26,7 @@ import {
   useBoard,
   useBoardIndex,
   useCanEdit,
+  usePrintJob,
   useToday,
   weekdayOfDate,
   type BoardIndex,
@@ -38,7 +38,7 @@ export interface TeacherTimetableSearch {
   teacher?: string;
   view?: "teacher" | "day" | "week";
   day?: number;
-  /** Class level id for the all-teachers views and slips. */
+  /** Wing (class level id) for the all-teachers views and slips. */
   level?: string;
   gender?: "F" | "M";
 }
@@ -56,10 +56,10 @@ function sameTime(board: TimetableBoard, a: Pick<TimetableSlot, "classSection" |
 const ownTime = (board: TimetableBoard, s: TimetableSlot) => (scheduleOf(board, s.classSection).main ? undefined : periodTime(board, s.classSection, s.day, s.period)?.start);
 
 /** Master-sheet cells for one teacher: "7-B: Maths: Mon–Sat" per period. */
-function teacherWeekCells(board: TimetableBoard, idx: BoardIndex, teacherId: string, periods: number): string[] {
+function teacherWeekCells(idx: BoardIndex, teacherId: string, periods: number): string[] {
   return Array.from({ length: periods }, (_, k) => {
     const groups = new Map<string, TimetableDay[]>();
-    for (const s of board.slots.filter((x) => x.teacherId === teacherId && x.period === k + 1)) {
+    for (const s of idx.teacherPeriod(teacherId, k + 1)) {
       const key = `${lessonClass(s)}: ${idx.subject(s.subjectId).short}`;
       groups.set(key, [...(groups.get(key) ?? []), s.day]);
     }
@@ -73,8 +73,8 @@ function teacherWeekCells(board: TimetableBoard, idx: BoardIndex, teacherId: str
 /** Day-sheet cells for one teacher: "Maths – 7-B" per period (with the class's own time when it runs on other timings). */
 function teacherDayCells(board: TimetableBoard, idx: BoardIndex, teacherId: string, day: TimetableDay, periods: number): string[] {
   return Array.from({ length: periods }, (_, k) =>
-    board.slots
-      .filter((s) => s.teacherId === teacherId && s.day === day && s.period === k + 1)
+    idx
+      .teacherAt(teacherId, day, k + 1)
       .map((s) => {
         const at = ownTime(board, s);
         return `${idx.subject(s.subjectId).short} – ${lessonClass(s)}${at ? ` (${clockTime(at).slice(0, 5)})` : ""}`;
@@ -88,19 +88,20 @@ function HandOver({ board, idx, fromId, onClose }: { board: TimetableBoard; idx:
   const toast = useToast();
   const qc = useQueryClient();
   const from = idx.teacher(fromId)!;
-  const mine = board.slots.filter((s) => s.teacherId === fromId).sort((a, b) => a.day - b.day || a.period - b.period);
+  const mine = [...idx.ofTeacher(fromId)].sort((a, b) => a.day - b.day || a.period - b.period);
   const [picked, setPicked] = useState<Set<string>>(new Set(mine.map((s) => s.id)));
   const [to, setTo] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [override, setOverride] = useState("");
   const [needOverride, setNeedOverride] = useState(false);
-  const busyAt = (tid: string, m: TimetableSlot) => board.slots.find((s) => s.teacherId === tid && sameTime(board, s, m));
+  // only the other teacher's lessons that day can overlap, so only those are compared (audit, 07-Dec-2026)
+  const busyAt = (tid: string, m: TimetableSlot) => idx.teacherDay(tid, m.day).find((s) => sameTime(board, s, m));
   const conflicts = to ? mine.filter((s) => picked.has(s.id) && busyAt(to, s)) : [];
   const options = board.teachers
     .filter((t) => t.id !== fromId)
     .map((t) => {
       const c = mine.filter((s) => picked.has(s.id) && busyAt(t.id, s)).length;
-      const load = countLessons(board.slots.filter((s) => s.teacherId === t.id));
+      const load = idx.weekLoad(t.id);
       return { t, c, load, hint: c ? `${c} clash${c === 1 ? "" : "es"}` : `${load} a week now` };
     })
     .sort((a, b) => a.c - b.c || a.load - b.load)
@@ -238,7 +239,9 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
   const canText = useCan("sms.send") && !!board && !board.readOnly;
   const [handOver, setHandOver] = useState(false);
   const [texting, setTexting] = useState(false);
-  const [printWhat, setPrintWhat] = useState<"view" | "slips">("view");
+  // set only while printing: the page's view or every teacher's slip; the print pages mount then and go after printing
+  const printJob = usePrintJob<"view" | "slips">("view");
+  const printWhat = printJob.what ?? "view";
   const [compact, setCompact] = useState(true);
   const [shift, setShift] = useState<StaffFilter["shift"]>("");
   const view = search.view ?? "teacher";
@@ -246,10 +249,10 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
   const todayDay = weekdayOfDate(today);
   const day = (search.day && search.day >= 1 && search.day <= 6 ? search.day : (todayDay ?? 1)) as TimetableDay;
   const filter: StaffFilter = { level: search.level ?? "", gender: search.gender ?? "", shift };
-  const filtered = board ? filterTeachers(board, filter) : [];
+  const filtered = board ? filterTeachers(board, filter, idx) : [];
   const filtering = Boolean(filter.level || filter.gender || filter.shift);
   const teacher = board?.teachers.find((t) => t.id === search.teacher) ?? board?.teachers[0];
-  const mine = board && teacher ? board.slots.filter((s) => s.teacherId === teacher.id) : [];
+  const mine = idx && teacher ? idx.ofTeacher(teacher.id) : [];
   /** Periods a week: lessons (a combined class counts once). */
   const load = countLessons(mine);
   const perDay = TIMETABLE_DAYS.map((d) => ({ ...d, n: countLessons(mine.filter((s) => s.day === d.day)) }));
@@ -260,17 +263,14 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
   const firstSlot = [...mine].sort((a, b) => a.day * 100 + a.period - (b.day * 100 + b.period))[0];
   const totalPeriods = board ? periodsInWeek(firstSlot ? scheduleOf(board, firstSlot.classSection) : board.schedule) : 0;
   const weekOf = firstSlot ? `a week of ${firstSlot.classSection}'s timings` : "the school day's week";
-  const levelName = board && filter.level ? (boardLevels(board).levels.find((l) => l.value === filter.level)?.label ?? "") : "All levels";
+  const wingName = board && filter.level ? (boardLevels(board).levels.find((l) => l.value === filter.level)?.label ?? "") : "All wings";
   const genderName = filter.gender === "F" ? "women" : filter.gender === "M" ? "men" : "";
   const setFilter = (f: StaffFilter) => {
     setShift(f.shift);
     setSearch({ ...search, ...(f.level ? { level: f.level } : { level: undefined }), ...(f.gender ? { gender: f.gender } : { gender: undefined }) } as TeacherTimetableSearch);
   };
 
-  const print = (what: "view" | "slips") => {
-    setPrintWhat(what);
-    printSoon();
-  };
+  const print = (what: "view" | "slips") => printJob.print(what);
 
   const dayPlan = board ? (day === 5 ? board.friday : board.normal) : null;
   const dayCols = board ? Math.max(1, ...board.sections.map((s) => Math.max(...[scheduleOf(board, s.classSection)].map((sc) => (day === 5 ? sc.friday.periods : sc.normal.periods))))) : 0;
@@ -338,13 +338,13 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
                 actions={<Select aria-label="Day" value={String(day)} onChange={(e) => setSearch({ ...search, day: Number(e.target.value) })} options={TIMETABLE_DAYS.map((d) => ({ value: String(d.day), label: d.long }))} />}
               >
                 {filtered.length === 0 ? (
-                  <EmptyState icon="user" title="No teachers match" description="No teacher of this kind has a lesson in a class of this level." />
+                  <EmptyState icon="user" title="No teachers match" description="No teacher of this kind has a lesson in a class of this wing." />
                 ) : (
                   <MatrixSheet
                     caption={`Every teacher on ${dayLong(day)}`}
                     columns={dayColumns}
                     rows={filtered.map((t) => {
-                      const list = board.slots.filter((s) => s.teacherId === t.id && s.day === day);
+                      const list = idx.teacherDay(t.id, day);
                       const cells = teacherDayCells(board, idx, t.id, day, dayCols);
                       return { t, cells, total: countLessons(list), over: countLessons(list) > t.maxPerDay, clash: (k: number) => list.filter((s) => s.period === k + 1).some((s) => idx.clashOf(s.id).some((c) => c.kind === "TEACHER_DOUBLE_BOOKED" && c.severity === "BLOCK")) };
                     })}
@@ -356,18 +356,18 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
                 id="tt-teacher-week"
                 rise={0}
                 flush
-                title={`Every teacher's week · ${levelName}`}
+                title={`Every teacher's week · ${wingName}`}
                 description={`${filtered.length} ${filtered.length === 1 ? "teacher" : "teachers"}${genderName ? ` (${genderName})` : ""}. Each cell: class, subject and the days of that period. Print gives the teacher-wise master sheet.`}
               >
                 {filtered.length === 0 ? (
-                  <EmptyState icon="user" title="No teachers match" description="No teacher of this kind has a lesson in a class of this level." />
+                  <EmptyState icon="user" title="No teachers match" description="No teacher of this kind has a lesson in a class of this wing." />
                 ) : (
                   <MatrixSheet
                     caption="Every teacher's week"
                     columns={weekColumns}
                     rows={filtered.map((t) => {
-                      const n = countLessons(board.slots.filter((s) => s.teacherId === t.id));
-                      return { t, cells: teacherWeekCells(board, idx, t.id, weekCols), total: n, over: n > t.maxPerWeek };
+                      const n = idx.weekLoad(t.id);
+                      return { t, cells: teacherWeekCells(idx, t.id, weekCols), total: n, over: n > t.maxPerWeek };
                     })}
                   />
                 )}
@@ -380,7 +380,7 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
                       label="Teacher"
                       value={teacher.id}
                       onValueChange={(v) => setSearch({ ...search, teacher: v })}
-                      options={(filtering && filtered.length ? filtered : board.teachers).map((t) => ({ value: t.id, label: t.name, hint: `${countLessons(board.slots.filter((s) => s.teacherId === t.id))} a week`, keywords: [teacherShort(t.name)] }))}
+                      options={(filtering && filtered.length ? filtered : board.teachers).map((t) => ({ value: t.id, label: t.name, hint: `${idx.weekLoad(t.id)} a week`, keywords: [teacherShort(t.name)] }))}
                     />
                   </div>
                   {canEdit && mine.length > 0 && (
@@ -426,7 +426,7 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
                       periods={idx.maxPeriods}
                       caption={`${teacher.name} weekly timetable`}
                       cell={(d, p) => {
-                        const here = mine.filter((s) => s.day === d && s.period === p);
+                        const here = idx.teacherAt(teacher.id, d, p);
                         if (here.length === 0) return { className: "is-free", label: `${dayLong(d)}, period ${p}: free`, content: <span>Free</span> };
                         const s = here[0]!;
                         const subj = idx.subject(s.subjectId);
@@ -448,13 +448,13 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
           </>
         )}
         {texting && <TeacherTextsDialog date={today} onClose={() => setTexting(false)} />}
-        {board && idx && (
+        {board && idx && printJob.printing && (
           <PrintArea>
             {printWhat === "view" && view === "day" ? (
               <PrintMatrix
                 board={board}
                 title="One Day Time Table"
-                scope={`Day: ${dayLong(day)} · Class Level: ${levelName}${genderName ? ` · ${genderName}` : ""}`}
+                scope={`Day: ${dayLong(day)} · Wing: ${wingName}${genderName ? ` · ${genderName}` : ""}`}
                 right={`Total Staff: ${filtered.length}`}
                 rowHeader="Teacher"
                 timingRow
@@ -466,15 +466,15 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
               <PrintMatrix
                 board={board}
                 title="Teacher Wise Master Sheet"
-                scope={`Class Level: ${levelName}${genderName ? ` · ${genderName}` : ""}`}
+                scope={`Wing: ${wingName}${genderName ? ` · ${genderName}` : ""}`}
                 right={`Total Staff: ${filtered.length}`}
                 rowHeader="Teacher Name"
                 columns={weekColumns}
-                rows={filtered.map((t) => ({ key: t.id, label: t.name, cells: teacherWeekCells(board, idx, t.id, weekCols) }))}
+                rows={filtered.map((t) => ({ key: t.id, label: t.name, cells: teacherWeekCells(idx, t.id, weekCols) }))}
                 note="Each cell: class, subject and the days of that period."
               />
             ) : printWhat === "slips" && compact ? (
-              <CompactSlips board={board} idx={idx} teachers={filtered} scope={`Class Level: ${levelName}${genderName ? ` · ${genderName}` : ""}`} />
+              <CompactSlips board={board} idx={idx} teachers={filtered} scope={`Wing: ${wingName}${genderName ? ` · ${genderName}` : ""}`} />
             ) : (
               (printWhat === "slips" ? filtered : [teacher].filter((t): t is TimetableTeacher => !!t)).map((t) => (
                 <PrintTimetable
@@ -482,9 +482,9 @@ export function TeacherTimetablePage({ search, setSearch }: { search: TeacherTim
                   board={board}
                   periods={idx.maxPeriods}
                   title={`Teacher timetable · ${t.name}`}
-                  scope={`${countLessons(board.slots.filter((s) => s.teacherId === t.id))} periods a week${t.classTeacherOf ? ` · Class teacher of ${t.classTeacherOf}` : ""}`}
+                  scope={`${idx.weekLoad(t.id)} periods a week${t.classTeacherOf ? ` · Class teacher of ${t.classTeacherOf}` : ""}`}
                   cell={(d, p) => {
-                    const here = board.slots.filter((s) => s.teacherId === t.id && s.day === d && s.period === p);
+                    const here = idx.teacherAt(t.id, d, p);
                     const at = here[0] ? ownTime(board, here[0]) : undefined;
                     return here.length ? { title: here.map(lessonClass).join(" + "), line: `${idx.subject(here[0]!.subjectId).short}${here[0]!.room ? ` · ${here[0]!.room}` : ""}`, ...(at ? { time: clockTime(at).slice(0, 5) } : {}) } : null;
                   }}
@@ -519,14 +519,14 @@ function CompactSlips({ board, idx, teachers, scope }: { board: TimetableBoard; 
           <PrintHead board={board} title="Time Table Slip (Teachers)" scope={scope} right={`Total Staff: ${teachers.length}`} />
           {list.length === 0 && <p>Nothing to print for these filters.</p>}
           {list.map((t) => {
-            const used = new Set(board.slots.filter((s) => s.teacherId === t.id).map((s) => s.period));
-            const cells = teacherWeekCells(board, idx, t.id, idx.maxPeriods);
+            const used = new Set(idx.ofTeacher(t.id).map((s) => s.period));
+            const cells = teacherWeekCells(idx, t.id, idx.maxPeriods);
             return (
               <div key={t.id} className="tt-print-slip">
                 <div className="tt-slip-name">
                   {t.name}
                   <span style={{ fontWeight: 400, fontSize: "7.5pt" }}>
-                    {t.classTeacherOf ? `  · class teacher of ${t.classTeacherOf}` : ""} · {countLessons(board.slots.filter((s) => s.teacherId === t.id))} periods a week
+                    {t.classTeacherOf ? `  · class teacher of ${t.classTeacherOf}` : ""} · {idx.weekLoad(t.id)} periods a week
                   </span>
                 </div>
                 <table className="tt-slip">

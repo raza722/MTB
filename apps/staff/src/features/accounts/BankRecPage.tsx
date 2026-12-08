@@ -159,17 +159,24 @@ function Reconciliation({ rec }: { rec: AccountsBankRec }) {
   const stRows = rec.statement.filter((l) => (stFilter === "open" ? !l.matchedTo : true));
   const bkRows = rec.book.filter((l) => (bkFilter === "open" ? !l.matchedTo : true));
 
+  /** The statement line's second row: its reference and what it is matched (or looks like it matches) to. */
+  const stNote = (l: AccountsStatementLine) =>
+    `${l.reference}${l.matchedTo ? ` · matched to ${bookByKey.get(l.matchedTo)?.voucherNo ?? "an earlier book line"}` : l.suggested ? ` · looks like ${bookByKey.get(l.suggested)?.voucherNo ?? "a book line"}` : ""}`;
+  // Long text is cut to one line with line-clamp, not truncate: truncate's no-wrap made the column as wide as the whole
+  // description, so the table ran off the side with Match and Find off-screen (audit, 07-Dec-2026). Hover shows it all.
   const stColumns: Array<Column<AccountsStatementLine>> = [
     { key: "date", header: "Date", width: 104, render: (l) => <span className="mtb-num">{formatDate(l.date)}</span> },
     {
       key: "desc",
       header: "Statement line",
+      minWidth: 160,
       render: (l) => (
         <span className="grid min-w-0">
-          <span className="mtb-cell-primary truncate">{l.description}</span>
-          <span className="mtb-cell-secondary truncate">
-            {l.reference}
-            {l.matchedTo ? ` · matched to ${bookByKey.get(l.matchedTo)?.voucherNo ?? "an earlier book line"}` : l.suggested ? ` · looks like ${bookByKey.get(l.suggested)?.voucherNo ?? "a book line"}` : ""}
+          <span className="mtb-cell-primary line-clamp-1 break-all" title={l.description}>
+            {l.description}
+          </span>
+          <span className="mtb-cell-secondary line-clamp-1 break-all" title={stNote(l)}>
+            {stNote(l)}
           </span>
         </span>
       ),
@@ -179,7 +186,7 @@ function Reconciliation({ rec }: { rec: AccountsBankRec }) {
     {
       key: "act",
       header: <span className="mtb-sr-only">Action</span>,
-      width: 150,
+      width: 144,
       render: (l) =>
         l.matchedTo ? (
           editable ? (
@@ -212,12 +219,13 @@ function Reconciliation({ rec }: { rec: AccountsBankRec }) {
     {
       key: "desc",
       header: "Voucher",
+      minWidth: 160,
       render: (l) => (
         <span className="grid min-w-0">
-          <span className="mtb-cell-primary truncate">
+          <span className="mtb-cell-primary">
             <span className="mtb-mono">{l.voucherNo}</span>
           </span>
-          <span className="mtb-cell-secondary truncate">
+          <span className="mtb-cell-secondary line-clamp-1 break-all" title={`${l.carried ? "From an earlier month · " : ""}${l.description}`}>
             {l.carried ? "From an earlier month · " : ""}
             {l.description}
           </span>
@@ -285,7 +293,9 @@ function Reconciliation({ rec }: { rec: AccountsBankRec }) {
         </Banner>
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      {/* The reconciliation statement sits beside the bank statement only on wide screens: beside it on a 1280-1366px
+          laptop the statement table had about 580px, too little for its amounts and Match / Find buttons (audit, 07-Dec-2026). */}
+      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
         <Panel
           id="bank-statement"
           rise={4}

@@ -1,3 +1,4 @@
+import { formatLakh } from "@mtb/domain";
 import { useSyncExternalStore } from "react";
 
 /** Per-browser display preferences for the open decisions (Settings → Open decisions). */
@@ -29,6 +30,15 @@ export function setPreference<K extends keyof Preferences>(key: K, value: Prefer
     /* storage blocked: lasts for this page */
   }
   listeners.forEach((l) => l());
+}
+
+/**
+ * Settings › Show large totals in lakh too. Returns a function that puts "Rs 48.25 lakh" in front of a stat card's foot
+ * line when the switch is on and the amount is a lakh or more; otherwise it returns the foot line as it was.
+ */
+export function useLakhFoot(): (amount: number, foot?: string) => string {
+  const { showLakh } = usePreferences();
+  return (amount, foot = "") => (showLakh && Math.abs(amount) >= 100_000 ? (foot ? `${formatLakh(amount)} · ${foot}` : formatLakh(amount)) : foot);
 }
 
 export function usePreferences(): Preferences {

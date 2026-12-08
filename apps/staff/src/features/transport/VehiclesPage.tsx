@@ -1,5 +1,5 @@
 import { TRANSPORT_VEHICLE_TYPE_LABEL, transportApi, transportQueries, type TransportVehicle, type TransportVehicleInput, type TransportVehicleType } from "@mtb/api";
-import { formatCount, formatMobile } from "@mtb/domain";
+import { formatCount, formatMobile, plural } from "@mtb/domain";
 import { Banner, Button, DataTable, DatePicker, EmptyState, Input, Segmented, Select, SidePanel, StatusBadge, Switch, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -67,7 +67,7 @@ function VehicleForm({ v, onClose }: { v: TransportVehicle | null; onClose: () =
   const m = useMutation({
     mutationFn: (body: TransportVehicleInput) => transportApi.saveVehicle(ctx, body, v?.id),
     onSuccess: (x) => {
-      toast({ title: `${x.regNo} saved`, message: x.alerts.length ? `${x.alerts.length} papers due within 30 days.` : "All papers in date." });
+      toast({ title: `${x.regNo} saved`, message: x.alerts.length ? `${plural(x.alerts.length, "paper")} due within 30 days.` : "All papers in date." });
       void qc.invalidateQueries({ queryKey: ["transport"] });
       onClose();
     },
@@ -211,7 +211,7 @@ export function VehiclesPage() {
         toolbar={
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
             <Switch label="Only vehicles with papers due" checked={onlyAlerts} onChange={(e) => setOnlyAlerts(e.target.checked)} />
-            <span className="text-small text-ink-muted">{alerts.length} papers expire within 30 days</span>
+            <span className="text-small text-ink-muted">{plural(alerts.length, "paper")} {alerts.length === 1 ? "expires" : "expire"} within 30 days</span>
           </div>
         }
         empty={<EmptyState icon="key" title={onlyAlerts ? "No papers due" : "No vehicles yet"} />}

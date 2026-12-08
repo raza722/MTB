@@ -38,7 +38,7 @@ export function PaymentPanel({ state, today, onReview, readOnly, firstFieldRef }
     <aside className="mtb-card sticky top-16 grid max-h-[calc(100vh-5rem)] overflow-y-auto" aria-label="Payment">
       <div className="fee-pay-hero">
         <span className="flex items-baseline justify-between gap-2">
-          <span className="mtb-label">{state.partial ? "Paying now" : "To pay now"}</span>
+          <span className="mtb-label fee-pay-hero-label">{state.partial ? "Paying now" : "To pay now"}</span>
           <span className="text-small tabular-nums">
             {nothing ? "Nothing selected" : `Fees (${state.chosen.length}) ${formatRs(state.fees)}${state.fines ? ` + late fines ${formatRs(state.fines)}` : ""}`}
           </span>

@@ -1,7 +1,7 @@
 // Accounts › Statements (user, 27-Nov-2026: a module page opens the report instead of drawing its own). The income and
 // expenditure account and the balance sheet are the reports acc-ie-statement and acc-balance-sheet. Requirements revision
 // #01 (R2b, 30-Nov-2026): the income and expenditure account is the school's profit and loss, named so here.
-import { ReportLinks } from "../reports";
+import { ReportLinks } from "../reports/links";
 import { AccountsShell } from "./shared";
 
 export interface StatementsSearch {

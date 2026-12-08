@@ -79,9 +79,22 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     type ErrorBody = { code?: string; message?: string; field?: string; details?: unknown };
     const raw = (data ?? {}) as ErrorBody & { error?: ErrorBody };
     const err: ErrorBody = raw.error && typeof raw.error === "object" ? raw.error : raw;
-    throw new ApiError(res.status, err.code ?? "ERROR", err.message ?? res.statusText, err.field, err.details);
+    throw new ApiError(res.status, err.code ?? "ERROR", err.message ?? plainStatusText(res.status), err.field, err.details);
   }
   return data as T;
+}
+
+/**
+ * The message for an error that came without one (an unhandled server error, the proxy or web server while the
+ * backend is down). The bare status text showed users "Internal Server Error", "Bad Gateway", or an empty line over
+ * HTTP/2 (audit, 07-Dec-2026).
+ */
+function plainStatusText(status: number): string {
+  if (status === 502 || status === 503 || status === 504) return "The server is not answering at the moment. Try again in a minute.";
+  if (status >= 500) return "The server had a problem with this request. Try again in a minute.";
+  if (status === 404) return "This was not found. It may have been removed.";
+  if (status === 403) return "You don't have permission for this.";
+  return "The request couldn't be completed. Try again.";
 }
 
 /**

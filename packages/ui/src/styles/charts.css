@@ -20,7 +20,7 @@
 .mtb-chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: mtb-draw var(--motion-chart) var(--ease-in-out) 120ms forwards; }
 .mtb-chart-stem.mtb-chart-draw { animation-duration: 600ms; animation-timing-function: var(--ease-out); }
 .mtb-chart-area-in { animation: mtb-fade 700ms var(--ease-out) 500ms both; }
-.mtb-chart-pop { transform-box: fill-box; transform-origin: center; animation: mtb-pop 420ms var(--ease-spring) 1000ms both; }
+.mtb-chart-pop { transform-box: fill-box; transform-origin: center; animation: mtb-scale-in 420ms var(--ease-spring) 1000ms both; }
 .mtb-chart-fade-late { animation: mtb-fade 400ms var(--ease-out) 1100ms both; }
 
 /* The frame holds the SVG and the HTML tooltip; it is focusable for the arrow keys. */

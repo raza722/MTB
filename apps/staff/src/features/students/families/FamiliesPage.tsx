@@ -1,7 +1,7 @@
 import { studentFamiliesQueries, type StudentFamilyRow } from "@mtb/api";
 import { formatCnic, formatCount, formatMobile, formatRs } from "@mtb/domain";
 import { AnimatedNumber, DataTable, EmptyState, Input, Money, Pagination, StatCard, StatusBadge, type Column } from "@mtb/ui";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
@@ -23,9 +23,15 @@ export function FamiliesPage({ q: initialQ, setQ: pushQ }: { q: string; setQ: (q
     }, 300);
     return () => clearTimeout(t);
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = useQuery(studentFamiliesQueries.list(ctx, initialQ));
+  useEffect(() => setPage(1), [initialQ, ctx.campus, ctx.session]);
+  // GET /families has no paging (at most 1,000 rows), so the table pages on screen; the search reaches the key only
+  // after the 300 ms pause above, and the previous rows stay up while the next search loads (audit, 07-Dec-2026).
+  const list = useQuery({ ...studentFamiliesQueries.list(ctx, initialQ), placeholderData: keepPreviousData });
   const s = list.data?.stats;
   const rows = list.data?.items ?? [];
+  // A failed load ends the figures' skeletons; the banner above the cards offers Try again.
+  const statsLoading = !s && !list.isError;
+  const none = list.isError && !s ? "—" : undefined;
 
   const columns: Array<Column<StudentFamilyRow>> = [
     {
@@ -101,17 +107,17 @@ export function FamiliesPage({ q: initialQ, setQ: pushQ }: { q: string; setQ: (q
         {list.isError && <LoadError what="families" error={list.error} onRetry={() => void list.refetch()} />}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="mtb-rise" style={stagger(1)}>
-            <StatCard label="Families" icon="home" loading={!s} value={s ? <AnimatedNumber value={s.families} format={formatCount} /> : undefined} foot="grouped by the father's CNIC" />
+            <StatCard label="Families" icon="home" loading={statsLoading} value={s ? <AnimatedNumber value={s.families} format={formatCount} /> : none} foot="grouped by the father's CNIC" />
           </div>
           <div className="mtb-rise" style={stagger(2)}>
-            <StatCard label="With two or more children" icon="students" tone="info" loading={!s} value={s ? <AnimatedNumber value={s.multiChild} format={formatCount} /> : undefined} foot="eligible for the sibling concession" />
+            <StatCard label="With two or more children" icon="students" tone="info" loading={statsLoading} value={s ? <AnimatedNumber value={s.multiChild} format={formatCount} /> : none} foot="eligible for the sibling concession" />
           </div>
           <div className="mtb-rise" style={stagger(3)}>
-            <StatCard label="Across campuses" icon="building" loading={!s} value={s ? <AnimatedNumber value={s.crossCampus} format={formatCount} /> : undefined} foot="children at more than one campus" />
+            <StatCard label="Across campuses" icon="building" loading={statsLoading} value={s ? <AnimatedNumber value={s.crossCampus} format={formatCount} /> : none} foot="children at more than one campus" />
           </div>
           {canFees && (
             <div className="mtb-rise" style={stagger(4)}>
-              <StatCard label="Families with dues" icon="fees" tone="warning" loading={!s} value={s ? <AnimatedNumber value={s.withDues} format={formatCount} /> : undefined} foot={s ? `${formatRs(s.balance)} outstanding in all` : undefined} />
+              <StatCard label="Families with dues" icon="fees" tone="warning" loading={statsLoading} value={s ? <AnimatedNumber value={s.withDues} format={formatCount} /> : none} foot={s ? `${formatRs(s.balance)} outstanding in all` : undefined} />
             </div>
           )}
         </div>
@@ -121,7 +127,14 @@ export function FamiliesPage({ q: initialQ, setQ: pushQ }: { q: string; setQ: (q
           rows={rows.slice((page - 1) * 25, page * 25)}
           loading={list.isLoading}
           onRowClick={(f) => navigate({ to: "/students/families/$familyId", params: { familyId: f.id } })}
-          empty={<EmptyState icon="home" title="No families match" description="Search by the father's name, a child's name or G.R. number, the father's CNIC or a mobile number." />}
+          empty={
+            // A failed load is not "no families match"; Try again is on the banner above the figures (audit, 07-Dec-2026).
+            list.isError ? (
+              <EmptyState icon="home" title="Families couldn't be loaded" description="Use Try again at the top of the page." />
+            ) : (
+              <EmptyState icon="home" title="No families match" description="Search by the father's name, a child's name or G.R. number, the father's CNIC or a mobile number." />
+            )
+          }
           toolbar={
             <div className="min-w-64 flex-1">
               <Input label="Search" icon="search" placeholder="Father's name, child's name, G.R., CNIC or mobile" value={q} onChange={(e) => setQ(e.target.value)} />

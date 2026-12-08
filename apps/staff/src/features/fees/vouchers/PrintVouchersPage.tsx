@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
-import { FeesNav, LoadError, PaperSize } from "../shared";
+import { FeesNav, LoadError, PaperSize, usePrintOnDemand } from "../shared";
 import { VoucherSheet } from "./VoucherSheet";
 
 /** /fees/vouchers/print?run= — every voucher in a run, one A4 landscape sheet each, ready for the printer. */
@@ -19,8 +19,10 @@ export function PrintVouchersPage({ runId }: { runId: string }) {
   const classes = [...new Set(all.map((v) => v.classSection))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const shown: FeeVoucher[] = all.filter((v) => v.status !== "CANCELLED").filter((v) => which === "ALL" || v.status !== "PAID").filter((v) => !cls || v.classSection === cls);
 
+  // The print copy (every voucher shown, each with its copies) is built only when Print is pressed.
+  const sheets = usePrintOnDemand();
   const print = () => {
-    window.print();
+    sheets.print();
     void feeSetupApi.markVouchersPrinted(shown.map((v) => v.voucherNo)).then(() => queryClient.invalidateQueries({ queryKey: ["fees", "setup"] }));
     toast({ title: `${formatCount(shown.length)} vouchers sent to the printer`, message: "Choose A4, landscape. Each sheet has the bank, school and parent copies." });
   };
@@ -37,7 +39,7 @@ export function PrintVouchersPage({ runId }: { runId: string }) {
                 <Icon name="arrowLeft" size={16} />
                 Back to vouchers
               </Link>
-              <Button variant="primary" icon="printer" onClick={print} disabled={shown.length === 0}>
+              <Button variant="primary" icon="printer" onClick={print} disabled={shown.length === 0 || sheets.printing}>
                 Print {formatCount(shown.length)}
               </Button>
             </>
@@ -76,12 +78,14 @@ export function PrintVouchersPage({ runId }: { runId: string }) {
                     ))}
                   </div>
                 </div>
-                <div className="fees-print-only mtb-print-area fees-print-voucher">
-                  <PaperSize size="A4L" />
-                  {shown.map((v) => (
-                    <VoucherSheet key={v.voucherNo} voucher={v} />
-                  ))}
-                </div>
+                {sheets.printing && (
+                  <div className="fees-print-only mtb-print-area fees-print-voucher">
+                    <PaperSize size="A4L" />
+                    {shown.map((v) => (
+                      <VoucherSheet key={v.voucherNo} voucher={v} />
+                    ))}
+                  </div>
+                )}
               </>
             )}
           </>

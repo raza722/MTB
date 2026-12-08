@@ -212,7 +212,10 @@ export function OverviewPage() {
                     header: "Voucher",
                     render: (v) => (
                       <span className="grid min-w-0">
-                        <span className="mtb-cell-primary truncate">{v.narration}</span>
+                        {/* line-clamp, not truncate: truncate's no-wrap made the column as wide as the whole narration (audit, 07-Dec-2026) */}
+                        <span className="mtb-cell-primary line-clamp-1 break-all" title={v.narration}>
+                          {v.narration}
+                        </span>
                         <span className="mtb-cell-secondary">
                           <span className="whitespace-nowrap">{v.voucherNo ?? "Not posted yet"}</span> · <span className="whitespace-nowrap">{formatDate(v.date)}</span>
                         </span>

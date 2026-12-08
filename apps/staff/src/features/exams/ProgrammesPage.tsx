@@ -14,11 +14,12 @@ import {
   type Ctx,
 } from "@mtb/api";
 import { formatCount, formatDate, formatPercent, formatSession, isValidCnic, normalizeCnic, normalizeMobile, type IsoDate } from "@mtb/domain";
-import { AnimatedNumber, Banner, Button, buttonClassName, Checkbox, DataTable, DatePicker, EmptyState, Input, Panel, Radio, Segmented, Select, SidePanel, Skeleton, StatCard, useToast, type Column } from "@mtb/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatedNumber, Banner, Button, buttonClassName, Checkbox, DataTable, DatePicker, EmptyState, Input, Pagination, Panel, Radio, Segmented, Select, SidePanel, Skeleton, StatCard, useToast, type Column } from "@mtb/ui";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
+import { useDebouncedValue } from "../../app/debounce";
 import { campusLabel } from "../../app/shell/campus";
 import { Page, PageHeader } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
@@ -36,6 +37,9 @@ export interface ProgrammesSearch {
 const GENDER = { M: "Boy", F: "Girl" } as const;
 /** Used only until the campus's classes have loaded. */
 const CLASSES_FALLBACK = ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10"];
+
+/** Participant rows a page: a talent test registers hundreds of children (audit, 07-Dec-2026). */
+const PAGE_SIZE = 25;
 
 /** "School name, City" (old centres have no city). */
 const centreLabel = (c: ExamsProgrammeCentre) => (c.city ? `${c.name}, ${c.city}` : c.name);
@@ -101,13 +105,27 @@ function ProgrammeView({ prog, all, search, onSearch }: { prog: ExamsProgramme; 
   const editable = canManage && !readOnly;
   const tab = search.tab ?? "participants";
   const [q, setQ] = useState("");
-  const deferred = useDeferredValue(q.trim());
+  const deferred = useDebouncedValue(q.trim());
   const [gender, setGender] = useState<"" | "M" | "F">("");
   const [group, setGroup] = useState("");
   const [school, setSchool] = useState("");
   const centre = search.centre && prog.centres.some((c) => c.id === search.centre) ? search.centre : "";
   const filters = { q: deferred, centre, gender: gender || undefined, group, school } as const;
-  const people = useQuery(examsQueries.participants(ctx, prog.id, { ...filters, gender: filters.gender }));
+  // the old rows stay on screen while a new search or filter loads, instead of dropping back to the skeleton
+  const people = useQuery({ ...examsQueries.participants(ctx, prog.id, { ...filters, gender: filters.gender }), placeholderData: keepPreviousData });
+  // The server sends every match in one list (no paging on this endpoint), so the table pages on screen; a new search
+  // or filter starts again at page 1 (audit, 07-Dec-2026).
+  const [page, setPage] = useState(1);
+  const filterKey = [deferred, centre, gender, group, school].join("|");
+  const [pagedFor, setPagedFor] = useState(filterKey);
+  if (pagedFor !== filterKey) {
+    setPagedFor(filterKey);
+    setPage(1);
+  }
+  const peopleRows = people.data ?? [];
+  const pages = Math.max(1, Math.ceil(peopleRows.length / PAGE_SIZE));
+  const pageNow = Math.min(page, pages);
+  const pageRows = peopleRows.length > PAGE_SIZE ? peopleRows.slice((pageNow - 1) * PAGE_SIZE, pageNow * PAGE_SIZE) : peopleRows;
   const everyone = useQuery(examsQueries.participants(ctx, prog.id));
   const exam = useQuery({ ...examsQueries.detail(prog.examId ?? ""), enabled: Boolean(prog.examId) });
   const [open, setOpen] = useState<ExamsParticipant | "new" | null>(null);
@@ -243,12 +261,13 @@ function ProgrammeView({ prog, all, search, onSearch }: { prog: ExamsProgramme; 
           <DataTable
             caption={`${prog.name} participants`}
             columns={columns}
-            rows={people.data ?? []}
+            rows={pageRows}
             rowKey="regNo"
             loading={people.isLoading}
             density="dense"
             maxHeight={620}
             onRowClick={(p) => setOpen(p)}
+            pagination={peopleRows.length > PAGE_SIZE ? <Pagination page={pageNow} pageSize={PAGE_SIZE} total={peopleRows.length} onPageChange={setPage} /> : undefined}
             toolbar={
               <div className="flex flex-wrap items-end gap-3">
                 <div className="w-full sm:w-64">
@@ -618,7 +637,7 @@ function TestSetupPanel({ prog, onClose }: { prog: ExamsProgramme; onClose: () =
           <Input label="Marks per paper" required amount inputMode="numeric" value={form.max} onChange={(e) => setForm((f) => ({ ...f, max: e.target.value.replace(/\D/g, "") }))} error={tried ? errs.max : undefined} />
           <DatePicker label="Test date" required value={form.date} onValueChange={(d) => setForm((f) => ({ ...f, date: d }))} today={examsToday()} error={tried ? errs.date : undefined} />
         </div>
-        <Input label="Exam supervisor" value={form.supervisor} onChange={(e) => setForm((f) => ({ ...f, supervisor: e.target.value }))} placeholder="Optional" />
+        <Input label="Invigilator" value={form.supervisor} onChange={(e) => setForm((f) => ({ ...f, supervisor: e.target.value }))} placeholder="Optional" />
         {create.isError && <Banner tone="danger">{errorText(create.error)}</Banner>}
       </div>
     </SidePanel>

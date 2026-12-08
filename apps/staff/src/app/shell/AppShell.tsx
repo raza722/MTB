@@ -1,6 +1,6 @@
-import { authApi, can, CURRENT_SESSION, dashboardQueries, metaQueries, newIdempotencyKey, notificationsQueries, smsStatusApi, smsStatusQueries, teacherQueries, type CampusScope, type Permission, type SessionInfo } from "@mtb/api";
-import { formatDateTime, formatSession } from "@mtb/domain";
-import { Avatar, Banner, Button, buttonClassName, cx, Icon, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, NavDrawer, PHONE_QUERY, Tooltip, useMediaQuery, useToast, WIDE_QUERY, type IconName, Crest } from "@mtb/ui";
+import { authApi, CURRENT_SESSION, dashboardQueries, metaQueries, newIdempotencyKey, notificationsQueries, smsStatusApi, smsStatusQueries, teacherQueries, type CampusScope, type SessionInfo } from "@mtb/api";
+import { formatCount, formatDateTime, formatSession, plural } from "@mtb/domain";
+import { Avatar, Banner, Button, buttonClassName, cx, Icon, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, NavDrawer, PHONE_QUERY, Tooltip, useMediaQuery, useToast, WIDE_QUERY, Crest } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Fragment, lazy, Suspense, useRef, useState, type ReactNode } from "react";
@@ -11,79 +11,12 @@ import { campusesFor, canTeach, useCan, useCanGroupWide, useCtx, useReadOnly, us
 import { campusLabel } from "./campus";
 import { GlobalSearch, SearchTrigger } from "./GlobalSearch";
 import { hasNoAccess, NoAccess } from "./NoAccess";
+import { isActive, useNavItems, type NavItem } from "./nav";
+import { RouteProgress } from "./route-states";
 
 // Presenter's panel: only loaded in mock mode, so it never ships with the real app.
 const DemoControls = lazy(() => import("./DemoControls"));
 
-interface NavItem {
-  to:
-    | "/dashboard"
-    | "/teaching"
-    | "/teaching/registers"
-    | "/teaching/marks"
-    | "/teaching/timetable"
-    | "/teaching/classes"
-    | "/teaching/leave"
-    | "/students"
-    | "/admissions"
-    | "/attendance"
-    | "/timetable"
-    | "/exams"
-    | "/activities"
-    | "/fees"
-    | "/accounts"
-    | "/hr"
-    | "/library"
-    | "/warehouse"
-    | "/transport"
-    | "/sms"
-    | "/reports"
-    | "/setup"
-    | "/settings";
-  match: string;
-  label: string;
-  icon: IconName;
-  /** Shown when the user has this permission (or any one of these). */
-  permission?: Permission | Permission[];
-  /** Active only on its own path, not on the pages under it (Teaching › Today is /teaching). */
-  exact?: boolean;
-  /** The Teaching items form their own group in the menu. */
-  group?: "teaching";
-}
-
-/** Active for the item's own path and every sub-page under it (/students/KC-14823, /fees/reports/arrears …). */
-const isActive = (path: string, item: NavItem) => path === item.match || path === `${item.match}/` || (!item.exact && path.startsWith(`${item.match}/`));
-
-/** Sidebar order from the brief. Items a role can't use are hidden. */
-const NAV: NavItem[] = [
-  { to: "/dashboard", match: "/dashboard", label: "Dashboard", icon: "dashboard", permission: "dashboard.view" },
-  // A teacher's own work (the former teacher app's screens). Teachers who also hold office rights see both.
-  { to: "/teaching", match: "/teaching", label: "Today", icon: "home", permission: "teacher.app", exact: true, group: "teaching" },
-  { to: "/teaching/registers", match: "/teaching/registers", label: "Registers", icon: "listChecks", permission: "teacher.app", group: "teaching" },
-  // marks only with teacher.marks: in the old software the exam office entered marks, not teachers
-  { to: "/teaching/marks", match: "/teaching/marks", label: "Marks", icon: "exams", permission: "teacher.marks", group: "teaching" },
-  { to: "/teaching/timetable", match: "/teaching/timetable", label: "Timetable", icon: "clock", permission: "teacher.app", group: "teaching" },
-  { to: "/teaching/classes", match: "/teaching/classes", label: "My classes", icon: "students", permission: "teacher.app", group: "teaching" },
-  // own leave only with teacher.leave: in the old software the office recorded staff leave
-  { to: "/teaching/leave", match: "/teaching/leave", label: "Leave", icon: "user", permission: "teacher.leave", group: "teaching" },
-  { to: "/students", match: "/students", label: "Students", icon: "students", permission: "students.view" },
-  { to: "/admissions", match: "/admissions", label: "Admissions", icon: "admissions", permission: "admissions.view" },
-  { to: "/attendance", match: "/attendance", label: "Attendance", icon: "attendance", permission: "attendance.view" },
-  { to: "/timetable", match: "/timetable", label: "Timetable", icon: "calendar", permission: "timetable.view" },
-  { to: "/exams", match: "/exams", label: "Exams", icon: "exams", permission: "exams.view" },
-  { to: "/activities", match: "/activities", label: "Activities", icon: "award", permission: "activities.view" },
-  // /fees sends cashiers to the counter and everyone else (principal, accountant, admin) to the fee reports.
-  { to: "/fees", match: "/fees", label: "Fees", icon: "fees", permission: "fees.view" },
-  { to: "/accounts", match: "/accounts", label: "Accounts", icon: "accounts", permission: "accounts.view" },
-  { to: "/hr", match: "/hr", label: "Staff & payroll", icon: "hr", permission: "hr.view" },
-  { to: "/library", match: "/library", label: "Library", icon: "book", permission: "library.view" },
-  { to: "/warehouse", match: "/warehouse", label: "Warehouse", icon: "warehouse", permission: "warehouse.view" },
-  { to: "/transport", match: "/transport", label: "Transport", icon: "mapPin", permission: "transport.view" },
-  { to: "/sms", match: "/sms", label: "SMS", icon: "sms", permission: "sms.view" },
-  { to: "/reports", match: "/reports", label: "Reports", icon: "file", permission: "reports.view" },
-  { to: "/setup", match: "/setup", label: "Setup", icon: "layers", permission: ["setup.manage", "setup.campus", "users.manage"] },
-  { to: "/settings", match: "/settings", label: "Settings", icon: "settings" },
-];
 
 function readCollapsed(): boolean {
   try {
@@ -126,12 +59,6 @@ function NavLink({ item, mode, active, onNavigate }: { item: NavItem; mode: "ful
   );
 }
 
-/** The menu entries this user's role can open. Teaching shows at any campus the person teaches at (and on "All campuses"). */
-function useNavItems(): NavItem[] {
-  const user = useSessionUser();
-  const { campus } = useCtx();
-  return NAV.filter((n) => !n.permission || (Array.isArray(n.permission) ? n.permission : [n.permission]).some((p) => (n.group === "teaching" ? canTeach(user, campus, p) : can(user, p, campus))));
-}
 
 /**
  * "Back to Students" above every page under a menu entry (a tab, a record, a report): the way to the module's main page
@@ -377,6 +304,11 @@ function Notifications() {
   const reports = useQuery({ ...notificationsQueries.list(), enabled: canReports });
   const nothingListed =
     !(canApprove && approvals.data && approvals.data.length > 0) && !(canDashboard && summary.data?.sms && summary.data.sms.failed > 0) && !canTeachHere && !calendarListed && !(canReports && (reports.data?.length ?? 0) > 0);
+  const path = useRouterState({ select: (s) => s.location.pathname }).replace(/\/$/, "");
+  const openApprovals = () => {
+    if (path === "/dashboard") document.getElementById("approvals")?.scrollIntoView({ behavior: "smooth" });
+    else void navigate({ to: "/dashboard", hash: "approvals" });
+  };
   return (
     <Menu
       label="Notifications"
@@ -394,17 +326,22 @@ function Notifications() {
     >
       <MenuLabel>Notifications</MenuLabel>
       {canApprove && approvals.data && approvals.data.length > 0 && (
-        <MenuItem icon="checkSquare" onSelect={() => document.getElementById("approvals")?.scrollIntoView({ behavior: "smooth" })}>
-          {approvals.data.length} approvals waiting for you
+        // The approvals list is on the dashboard: from any other page this opened nothing (audit, 07-Dec-2026).
+        <MenuItem icon="checkSquare" onSelect={openApprovals}>
+          {plural(approvals.data.length, "approval")} waiting for you
         </MenuItem>
       )}
-      {canDashboard && summary.data?.sms && summary.data.sms.failed > 0 && <MenuItem icon="alertCircle">{summary.data.sms.failed} SMS failed today</MenuItem>}
+      {canDashboard && summary.data?.sms && summary.data.sms.failed > 0 && (
+        <MenuItem icon="alertCircle" onSelect={() => void navigate({ to: "/sms/delivery" })}>
+          {formatCount(summary.data.sms.failed)} SMS failed today
+        </MenuItem>
+      )}
       {canTeachHere && (
         <MenuItem icon="bell" onSelect={() => void navigate({ to: "/teaching/notifications" })}>
           {teachingUnread ? `${teachingUnread} unread teaching ${teachingUnread === 1 ? "notification" : "notifications"}` : "Teaching notifications"}
         </MenuItem>
       )}
-      {nothingListed && <MenuItem icon="checkCircle">You're all caught up</MenuItem>}
+      {nothingListed && <MenuLabel>You're all caught up</MenuLabel>}
       <CalendarNoticeItems enabled={canCalendarNotices} canOpen={canAttendance} />
       {/* each section of the menu is ruled off from the one above, as the School calendar section is */}
       {canReports && (reports.data?.length ?? 0) > 0 && <MenuSeparator />}
@@ -518,7 +455,7 @@ function ReadOnlyBanner() {
     return (
       <Banner tone="info" title={readOnly ? `Viewing ${formatSession(session)} — planned.` : `Preparing ${formatSession(session)} — planned.`} actions={back}>
         {readOnly
-          ? "Daily work opens when it becomes the current session. Its sections and teachers can be prepared in Setup → Classes and Teacher allotment."
+          ? "Daily work opens when it becomes the current session. Its sections and teachers can be prepared in Setup › Classes and sections and Setup › Teacher allotment."
           : "Sections, seats, rooms and teachers set up here are ready when the session becomes current."}
       </Banner>
     );
@@ -556,7 +493,7 @@ function StaffShell({ children }: { children?: ReactNode }) {
   };
   return (
     <div className="flex min-h-screen bg-surface">
-      <a href="#main" className="mtb-sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-surface-raised focus:p-2">
+      <a href="#main" className="mtb-sr-only focus:not-sr-only focus:[clip:auto] focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-surface-raised focus:p-2">
         Skip to content
       </a>
       <Sidebar collapsed={collapsed} onToggle={toggle} />
@@ -564,6 +501,7 @@ function StaffShell({ children }: { children?: ReactNode }) {
         {/* Phones: menu · campus · search · bell · account (session moves into the menu). Tablets add the session and the
             search field; the sidebar rail carries the pages. */}
         <header className="mtb-topbar sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border px-2 shadow-sm sm:gap-3 sm:px-4">
+          <RouteProgress />
           <IconButton icon="menu" label="Open menu" className="md:hidden" aria-haspopup="dialog" aria-expanded={navOpen} onClick={() => setNavOpen(true)} />
           <CampusSwitcher />
           <div className="hidden sm:block">

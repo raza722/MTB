@@ -2,6 +2,7 @@ import { ApiError, clockTime, TEACHER_REGISTER_STATUS_LABEL, type ExamsCategory,
 import { Banner, Button, cx, StatusBadge } from "@mtb/ui";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { KeyboardEvent, ReactNode } from "react";
+import { errorText } from "../../app/shell/load-error";
 
 /*
  * Shared pieces of the Teaching area (the teacher's own registers, marks, timetable, classes, notifications and
@@ -10,10 +11,8 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 /* ------------------------------------------------------------------ Errors and loading */
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.isNetwork ? "No response from the server. Check the connection and try again." : e.message;
-  return "Something went wrong. Try again.";
-}
+/** One wording for failed requests in every module. */
+export { errorText } from "../../app/shell/load-error";
 
 /** The states of a page's data: shown (with a note if a refresh failed), loading skeleton, or an error with Try again. */
 export function QueryState<T>({ query, what, skeleton, children }: { query: UseQueryResult<T>; what: string; skeleton: ReactNode; children: (data: T) => ReactNode }) {

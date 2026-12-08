@@ -79,7 +79,8 @@ export function CalendarPage() {
   const exams = all.filter((c) => c.kind !== "TEST").length;
   const tests = all.length - exams;
   const wingExams = inWing.filter((c) => c.kind !== "TEST").length;
-  const campus: CampusCode = ctx.campus === "ALL" ? "KC" : ctx.campus;
+  // "All campuses" heads the printout with the school name alone, not Khalid Campus (audit, 07-Dec-2026)
+  const campus: CampusCode | "ALL" = ctx.campus;
   const word = (c: Pick<ExamsCycle, "kind">, n: number) => (c.kind === "TEST" ? (n === 1 ? "test" : "tests") : n === 1 ? "exam" : "exams");
 
   // Columns as on the Exam calendar board (07-Dec-2026): the days in short with their length and campus; the name with

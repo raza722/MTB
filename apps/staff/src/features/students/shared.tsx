@@ -1,6 +1,6 @@
 import { ApiError, ENROLMENT_STATUS_LABEL, metaQueries, type CampusCode, type ClassInfo, type EnrolmentStatusCode } from "@mtb/api";
 import { formatDate, pakistanToday, type IsoDate, type IsoDateTime } from "@mtb/domain";
-import { Banner, Button, StatusBadge, type Status } from "@mtb/ui";
+import { StatusBadge, type Status } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, type CSSProperties, type ReactNode } from "react";
 import { SubNav } from "../../app/shell/SubNav";
@@ -63,22 +63,8 @@ export function fieldError(error: unknown, field: string): string | undefined {
   return error instanceof ApiError && error.field === field ? error.message : undefined;
 }
 
-/** A load error with a retry button, for the top of a page or panel. */
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`The ${what} could not be loaded.`}
-      actions={
-        <Button size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {apiMessage(error, "Check the connection and try again.")}
-    </Banner>
-  );
-}
+/** One wording for failed requests in every module. */
+export { LoadError } from "../../app/shell/load-error";
 
 /** Students module pages as tabs under the page header. */
 export function StudentsSubNav() {

@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../../app/session";
-import { ReportLinks } from "../../reports";
+import { ReportLinks } from "../../reports/links";
 import { feeToday, FeesNav, LoadError, slide } from "../shared";
 import { CloseCashPanel, type CollectionSearch } from "./CollectionReport";
 

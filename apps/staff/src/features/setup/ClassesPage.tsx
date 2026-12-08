@@ -467,7 +467,7 @@ function SectionsTable({ onEdit }: { onEdit: (s: SetupSection | null) => void })
               return (
                 <span className="setup-bar">
                   <span className={cx("mtb-meter", pct >= 100 ? "tone-danger" : pct >= 92 && "tone-warning")} role="img" aria-label={`${s.strength} of ${s.seats} seats filled`}>
-                    <span style={{ width: `${pct}%` }} />
+                    <span className="setup-bar-fill" style={{ width: `${pct}%` }} />
                   </span>
                   <span className="text-small tabular-nums">
                     {s.strength}/{s.seats}

@@ -1,6 +1,6 @@
-import { ApiError, can, EXAMS_PAPER_STATUS_LABEL, type CampusCode, type Permission, EXAMS_RESULT_LABEL, type ExamDetail, type ExamsMark, type ExamsPaperStatus, type ExamsResultCode, type ExamSummary } from "@mtb/api";
+import { can, EXAMS_PAPER_STATUS_LABEL, type CampusCode, type Permission, EXAMS_RESULT_LABEL, type ExamDetail, type ExamsMark, type ExamsPaperStatus, type ExamsResultCode, type ExamSummary } from "@mtb/api";
 import { formatPercent, pakistanToday, type IsoDate } from "@mtb/domain";
-import { Banner, Button, StatusBadge } from "@mtb/ui";
+import { Button, StatusBadge } from "@mtb/ui";
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { useSessionUser } from "../../app/session";
 import { SubNav } from "../../app/shell/SubNav";
@@ -53,8 +53,8 @@ export const examsToday = (): IsoDate => pakistanToday();
 /** A % that may have no base (nobody has a mark yet): "—", never 0. */
 export const percentText = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatPercent(v));
 
-/** Plain-English text for a failed request. */
-export const errorText = (e: unknown) => (e instanceof ApiError ? (e.isNetwork ? "No response from the server — nothing was changed. Try again." : e.message) : "Something went wrong. Try again.");
+/** One wording for failed requests in every module. */
+export { errorText, LoadError } from "../../app/shell/load-error";
 
 /**
  * Exam types and grade scales are shared by every campus: only an all-campus grant of exams.manage (head office) may
@@ -183,21 +183,4 @@ export function useExam(): ExamDetail {
   const exam = useContext(ExamCtx);
   if (!exam) throw new Error("useExam must be used inside the exam layout.");
   return exam;
-}
-
-/** A load error with a retry button. */
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} couldn't be loaded.`}
-      actions={
-        <Button size="sm" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
 }

@@ -533,14 +533,15 @@ export const ADMISSIONS_WITHDRAW_REASONS = ["Family chose another school", "Did 
 
 export const admissionsApi = {
   pipeline: (ctx: Ctx, q: AdmissionsPipelineQuery = {}) => apiFetch<AdmissionsPipeline>("/admissions/pipeline", { query: pipelineQuery(ctx, q) }),
-  /** Every page of a filtered pipeline (pages of 1,000), e.g. all offers waiting; prefer `pipeline` for screens that page. */
+  /**
+   * Every page of a filtered pipeline (pages of 1,000), e.g. all offers waiting; prefer `pipeline` for screens that page.
+   * The first page gives the total; the rest are asked for together rather than one after another (audit, 07-Dec-2026).
+   */
   pipelineAll: async (ctx: Ctx, q: Omit<AdmissionsPipelineQuery, "page" | "pageSize" | "perStage"> = {}): Promise<AdmissionsPipeline> => {
     const first = await apiFetch<AdmissionsPipeline>("/admissions/pipeline", { query: pipelineQuery(ctx, { ...q, page: 1, pageSize: 1000 }) });
-    const applicants = [...first.applicants];
-    for (let page = 2; applicants.length < first.total && page <= Math.ceil(first.total / 1000); page++) {
-      const next = await apiFetch<AdmissionsPipeline>("/admissions/pipeline", { query: pipelineQuery(ctx, { ...q, page, pageSize: 1000 }) });
-      applicants.push(...next.applicants);
-    }
+    const pages = Math.ceil(first.total / 1000);
+    const rest = first.applicants.length < first.total && pages > 1 ? await Promise.all(Array.from({ length: pages - 1 }, (_, i) => apiFetch<AdmissionsPipeline>("/admissions/pipeline", { query: pipelineQuery(ctx, { ...q, page: i + 2, pageSize: 1000 }) }))) : [];
+    const applicants = [...first.applicants, ...rest.flatMap((p) => p.applicants)];
     return { ...first, applicants, page: 1, pageSize: applicants.length };
   },
   applicant: (id: string) => apiFetch<AdmissionsApplicant>(`/admissions/applicants/${encodeURIComponent(id)}`),

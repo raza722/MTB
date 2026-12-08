@@ -97,6 +97,9 @@ export function MovementsPage({ kind, setKind }: { kind: StudentMovementKind | "
   const [open, setOpen] = useState<StudentMovement | null>(null);
   const [recording, setRecording] = useState<{ grNo?: string; kind?: "RESTORED" } | null>(null);
   const d = list.data;
+  // A failed load ends the figures' skeletons; the banner above them offers Try again (audit, 07-Dec-2026).
+  const statsLoading = !d && !list.isError;
+  const none = list.isError && !d ? "—" : undefined;
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
     return (d?.items ?? []).filter((m) => !n || m.name.toLowerCase().includes(n) || m.grNo.toLowerCase().includes(n) || m.reason.toLowerCase().includes(n));
@@ -152,16 +155,16 @@ export function MovementsPage({ kind, setKind }: { kind: StudentMovementKind | "
         {readOnly && <Banner tone="info">{`Session ${formatSession(ctx.session)} is closed. This is its record of leavers and transfers.`}</Banner>}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="mtb-rise" style={stagger(1)}>
-            <StatCard label="Left this session" icon="logout" loading={!d} value={d ? <AnimatedNumber value={d.counts.LEFT + d.counts.PASSED_OUT} format={formatCount} /> : undefined} foot={d ? `${d.counts.PASSED_OUT} passed out after Class 10` : undefined} onClick={() => setKind("LEFT")} />
+            <StatCard label="Left this session" icon="logout" loading={statsLoading} value={d ? <AnimatedNumber value={d.counts.LEFT + d.counts.PASSED_OUT} format={formatCount} /> : none} foot={d ? `${d.counts.PASSED_OUT} passed out after Class 10` : undefined} onClick={() => setKind("LEFT")} />
           </div>
           <div className="mtb-rise" style={stagger(2)}>
-            <StatCard label="Struck off now" icon="ban" tone="warning" loading={!d} value={d ? <AnimatedNumber value={d.struckOffNow} format={formatCount} /> : undefined} foot={d ? `${d.counts.RESTORED} restored this session` : undefined} onClick={() => setKind("STRUCK_OFF")} />
+            <StatCard label="Struck off now" icon="ban" tone="warning" loading={statsLoading} value={d ? <AnimatedNumber value={d.struckOffNow} format={formatCount} /> : none} foot={d ? `${d.counts.RESTORED} restored this session` : undefined} onClick={() => setKind("STRUCK_OFF")} />
           </div>
           <div className="mtb-rise" style={stagger(3)}>
-            <StatCard label="Expelled" icon="ban" tone="danger" loading={!d} value={d ? <AnimatedNumber value={d.counts.EXPELLED} format={formatCount} /> : undefined} foot="principal's decisions" onClick={() => setKind("EXPELLED")} />
+            <StatCard label="Expelled" icon="ban" tone="danger" loading={statsLoading} value={d ? <AnimatedNumber value={d.counts.EXPELLED} format={formatCount} /> : none} foot="principal's decisions" onClick={() => setKind("EXPELLED")} />
           </div>
           <div className="mtb-rise" style={stagger(4)}>
-            <StatCard label="Campus transfers" icon="building" tone="info" loading={!d} value={d ? <AnimatedNumber value={d.counts.TRANSFER} format={formatCount} /> : undefined} foot="history and G.R. number kept" onClick={() => setKind("TRANSFER")} />
+            <StatCard label="Campus transfers" icon="building" tone="info" loading={statsLoading} value={d ? <AnimatedNumber value={d.counts.TRANSFER} format={formatCount} /> : none} foot="history and G.R. number kept" onClick={() => setKind("TRANSFER")} />
           </div>
         </div>
         <DataTable
@@ -171,7 +174,14 @@ export function MovementsPage({ kind, setKind }: { kind: StudentMovementKind | "
           loading={list.isLoading}
           maxHeight={560}
           onRowClick={setOpen}
-          empty={<EmptyState icon="logout" title={kind ? `No ${STUDENT_MOVEMENT_LABEL[kind].toLowerCase()} records this session` : "No changes this session"} description="Leavers, struck-off students, expulsions, restorations and campus transfers appear here with the reason and the dues at the time." />}
+          empty={
+            // A failed load is not "no changes this session"; Try again is on the banner above the figures (audit, 07-Dec-2026).
+            list.isError ? (
+              <EmptyState icon="logout" title="The list of changes couldn't be loaded" description="Use Try again at the top of the page." />
+            ) : (
+              <EmptyState icon="logout" title={kind ? `No ${STUDENT_MOVEMENT_LABEL[kind].toLowerCase()} records this session` : "No changes this session"} description="Leavers, struck-off students, expulsions, restorations and campus transfers appear here with the reason and the dues at the time." />
+            )
+          }
           toolbar={
             // Two rows: the kinds of change on top (scrolls sideways on a narrow screen), then search, dates and class on one line.
             <div className="grid w-full gap-3">

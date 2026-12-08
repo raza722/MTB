@@ -6,9 +6,11 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { campusLabel } from "../../../app/shell/campus";
 import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
+import { useLakhFoot } from "../../../app/preferences";
 import { useCan, useCtx, useReadOnly } from "../../../app/session";
 import { errorField, errorText, feeToday, FeesNav, FeesDocHead, LoadError, PaperSize } from "../shared";
 import { FeeSlip } from "../receipt/FeeSlip";
+import { useClientPages } from "../client-pages";
 import { useIdempotencyKey } from "../../../app/idempotency";
 
 /**
@@ -28,7 +30,7 @@ export function CandidateSlip({ c }: { c: FeeCandidate }) {
   return (
     <div data-theme="light">
       <FeeSlip
-        label={`Candidate fee slip ${c.receiptNo ?? ""}`}
+        label={`Test fee slip ${c.receiptNo ?? ""}`}
         campus={c.campus}
         campusName={c.campusName}
         name={c.name}
@@ -114,7 +116,7 @@ function PayCandidatePanel({ c, heads, onClose, onPaid }: { c: FeeCandidate; hea
         key,
       ),
     onSuccess: (r) => {
-      toast({ title: `Candidate fee received · ${r.receiptNo}`, message: `${r.name} · ${formatRs(r.received)}${r.paymentMethod === "BANK" ? " at the bank" : " cash"}. The test slip can now be printed in Admissions.` });
+      toast({ title: `Test fee received · ${r.receiptNo}`, message: `${r.name} · ${formatRs(r.received)}${r.paymentMethod === "BANK" ? " at the bank" : " cash"}. The test slip can now be printed in Admissions.` });
       void queryClient.invalidateQueries({ queryKey: ["fees", "setup"] });
       void queryClient.invalidateQueries({ queryKey: ["admissions"] });
       onPaid(r);
@@ -197,6 +199,7 @@ function PayCandidatePanel({ c, heads, onClose, onPaid }: { c: FeeCandidate; hea
 /* ---------------------------------------------------------------- Page */
 
 export function CandidatesPage() {
+  const lakh = useLakhFoot();
   const ctx = useCtx();
   const readOnly = useReadOnly();
   const canCollect = useCan("fees.collect");
@@ -323,11 +326,14 @@ export function CandidatesPage() {
     },
   ];
 
+  // A session's candidates, 25 to a page: the whole session was one table (audit, 07-Dec-2026). Totals cover the list.
+  const pages = useClientPages(rows, columns, [status, cls, cashier, query, from, to, ctx.campus, ctx.session]);
+
   return (
-    <RequirePermission permission="fees.view" page="candidate fees">
+    <RequirePermission permission="fees.view" page="test fees">
       <Page>
         <PageHeader
-          title="Candidate (test) fees"
+          title="Test fees"
           actions={
             <Button icon="printer" disabled={paidRows.length === 0} onClick={() => setPrinting(true)}>
               Print list
@@ -335,16 +341,19 @@ export function CandidatesPage() {
           }
         />
         <FeesNav />
-        {q.isError && <LoadError what="Candidate fees" error={q.error} onRetry={() => void q.refetch()} />}
+        {q.isError && <LoadError what="Test fees" error={q.error} onRetry={() => void q.refetch()} />}
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard label="Received today" icon="fees" loading={q.isLoading} value={<AnimatedNumber value={d?.summary.paidToday.amount ?? 0} format={formatRs} />} foot={`${formatCount(d?.summary.paidToday.count ?? 0)} ${(d?.summary.paidToday.count ?? 0) === 1 ? "candidate" : "candidates"} · ${formatDate(feeToday())}`} onClick={() => { setFrom(feeToday()); setTo(feeToday()); }} />
-          <StatCard label={`Received in ${formatSession(ctx.session)}`} icon="checkCircle" loading={q.isLoading} value={<AnimatedNumber value={d?.summary.paidSession.amount ?? 0} format={formatRs} />} foot={`${formatCount(d?.summary.paidSession.count ?? 0)} candidates`} onClick={() => setStatus("PAID")} />
+          <StatCard label={`Received in ${formatSession(ctx.session)}`} icon="checkCircle" loading={q.isLoading} value={<AnimatedNumber value={d?.summary.paidSession.amount ?? 0} format={formatRs} />} foot={lakh(d?.summary.paidSession.amount ?? 0, `${formatCount(d?.summary.paidSession.count ?? 0)} candidates`)} onClick={() => setStatus("PAID")} />
           <StatCard label="Not paid yet" icon="clock" tone={(d?.summary.due.count ?? 0) > 0 ? "warning" : "neutral"} loading={q.isLoading} value={<AnimatedNumber value={d?.summary.due.count ?? 0} format={formatCount} />} foot={`${formatRs(d?.summary.due.amount ?? 0)} · no test slip until paid`} onClick={() => setStatus("DUE")} />
         </div>
         <DataTable
-          caption={`Candidate fees, ${campusLabel(ctx.campus)}`}
-          columns={columns}
-          rows={rows}
+          caption={`Test fees, ${campusLabel(ctx.campus)}`}
+          columns={pages.columns}
+          rows={pages.rows}
+          sort={pages.sort}
+          onSortChange={pages.onSortChange}
+          pagination={pages.pagination}
           loading={q.isLoading}
           onRowClick={(r) => r.status === "PAID" && setSlip(r)}
           toolbar={
@@ -402,7 +411,7 @@ export function CandidatesPage() {
             </div>
           }
           footer={paidRows.length ? { name: `${formatCount(paidRows.length)} paid`, amount: formatRs(paidRows.reduce((a, r) => a + r.received, 0)), ...Object.fromEntries(heads.map((h) => [`h-${h.code}`, formatRs(paidRows.reduce((a, r) => a + (lineOf(r, h.code)?.paid ?? 0), 0))])) } : undefined}
-          empty={<EmptyState icon="admissions" title={filtered ? "No candidates match" : "No candidate fees this session"} description={filtered ? "Clear the filters to see everyone." : "Applications for classes with an entrance test appear here with their test fee."} />}
+          empty={<EmptyState icon="admissions" title={filtered ? "No candidates match" : "No test fees this session"} description={filtered ? "Clear the filters to see everyone." : "Applications for classes with an entrance test appear here with their test fee."} />}
         />
         {paying && d && <PayCandidatePanel c={paying} heads={d.heads} onClose={() => setPaying(null)} onPaid={(c) => { setPaying(null); setSlip(c); }} />}
         {slip && (
@@ -435,7 +444,7 @@ export function CandidatesPage() {
           <div className="fees-print-only mtb-print-area fees-print-a4">
             <PaperSize size="A4L" />
             <div className="fees-doc" data-theme="light" style={{ width: "277mm" }}>
-              <FeesDocHead title={"Candidate fee collection"} sub={<>{campusLabel(ctx.campus)} · Session {formatSession(ctx.session)}
+              <FeesDocHead title={"Test fee collection"} sub={<>{campusLabel(ctx.campus)} · Session {formatSession(ctx.session)}
                     {from || to ? ` · ${from ? formatDate(from) : "start"} to ${to ? formatDate(to) : formatDate(feeToday())}` : ""}
                     {cashier ? ` · ${cashier}` : ""}
                     {cls ? ` · ${cls}` : ""}</>} right={<>Printed {formatDate(feeToday())}</>} />

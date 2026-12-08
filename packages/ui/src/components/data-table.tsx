@@ -1,5 +1,5 @@
 import { formatCount, formatDate, formatRs, type IsoDate, type Rupees } from "@mtb/domain";
-import { isValidElement, useState, type CSSProperties, type ReactNode } from "react";
+import { isValidElement, useDeferredValue, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../icons";
 import { cx } from "../lib/cx";
 import { Button } from "./button";
@@ -92,15 +92,32 @@ export interface DataTableProps<Row> {
 
 const BUILT_IN_SEARCH_FROM = 10;
 
-/** Every text and number in a row (two levels deep), lower-cased, for the built-in search. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+
+/**
+ * Every text and number in a row (two levels deep), lower-cased, for the built-in search. Dates and numbers are also
+ * indexed the way the table shows them ("04-Nov-2026", "12,500"): typing what is on screen found nothing when only the
+ * stored 2026-11-04 and 12500 were searched (audit, 07-Dec-2026).
+ */
 const rowTextCache = new WeakMap<object, string>();
 function rowText(row: object): string {
   const hit = rowTextCache.get(row);
   if (hit !== undefined) return hit;
   const parts: string[] = [];
   const walk = (v: unknown, depth: number) => {
-    if (typeof v === "string" || typeof v === "number") parts.push(String(v));
-    else if (v && typeof v === "object" && depth < 2) for (const x of Object.values(v)) walk(x, depth + 1);
+    if (typeof v === "number") {
+      parts.push(String(v));
+      if (Number.isFinite(v) && Math.abs(v) >= 1000) parts.push(formatCount(v));
+    } else if (typeof v === "string") {
+      parts.push(v);
+      if (ISO_DATE.test(v)) {
+        try {
+          parts.push(formatDate(v.slice(0, 10) as IsoDate));
+        } catch {
+          // not a real date: the stored text is enough
+        }
+      }
+    } else if (v && typeof v === "object" && depth < 2) for (const x of Object.values(v)) walk(x, depth + 1);
   };
   walk(row, 0);
   const text = parts.join(" ").toLowerCase();
@@ -108,12 +125,18 @@ function rowText(row: object): string {
   return text;
 }
 
+/**
+ * One collator for every comparison: localeCompare with an options object builds one per call, which made sorting
+ * 2,000 rows take ~180 ms against ~7 ms (audit, 07-Dec-2026).
+ */
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 function compareValues(a: unknown, b: unknown): number {
   const empty = (v: unknown) => v === null || v === undefined || v === "";
   if (empty(a) || empty(b)) return empty(a) ? (empty(b) ? 0 : 1) : -1; // empty values last
   if (typeof a === "number" && typeof b === "number") return a - b;
   if (typeof a === "boolean" && typeof b === "boolean") return Number(a) - Number(b);
-  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+  return collator.compare(String(a), String(b));
 }
 
 /** The data-dense table of the staff app. Headers stay put; never hide a column that carries an amount. */
@@ -151,7 +174,9 @@ export function DataTable<Row extends object>({
   const plainValue = (key: string) => allRows.some((r) => ["string", "number", "boolean"].includes(typeof (r as Record<string, unknown>)[key]));
   const canSort = (c: Column<Row>) => (onSortChange ? Boolean(c.sortable) : selfSort && c.sortable !== false && plainValue(c.key));
   const showSearch = searchable ?? (!toolbar && !pagination && !footer && allRows.length > BUILT_IN_SEARCH_FROM);
-  const needle = showSearch ? query.trim().toLowerCase() : "";
+  // The box updates at once; filtering and sorting a long table follow when typing pauses, so keys never lag.
+  const deferredQuery = useDeferredValue(query);
+  const needle = showSearch ? deferredQuery.trim().toLowerCase() : "";
   let rows = needle ? allRows.filter((r) => rowText(r).includes(needle)) : allRows;
   if (selfSort && ownSort) {
     const k = ownSort.key;
@@ -261,7 +286,7 @@ export function DataTable<Row extends object>({
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={colCount} style={{ padding: 0 }}>
-                  {needle ? <EmptyState icon="search" title="Nothing matches the search" description="Check the spelling, or clear the search box to see every row." /> : (empty ?? <EmptyState title="Nothing to show" />)}
+                  {needle ? <EmptyState icon="search" title="Nothing matches the search" description="Check the spelling, or clear the search box to see every row." /> : (empty ?? <EmptyState title="Nothing to show" description="There are no rows in this view." />)}
                 </td>
               </tr>
             ) : (
