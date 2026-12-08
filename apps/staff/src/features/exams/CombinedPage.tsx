@@ -668,7 +668,7 @@ function CombinedCard({ data, row, strength, campus, session }: { data: ExamsCom
     <article className="exams-doc exams-doc-a4" aria-label={`Consolidated result sheet, ${row.name}`}>
       <div className="exams-cons">
         {provisional && <span className="exams-doc-mark">PROVISIONAL</span>}
-        <DocHead campus={campus} title="Consolidated Result Sheet" />
+        <DocHead campus={campus} title="Consolidated Result Sheet" serif titleUnderline />
         <div className="exams-cons-info">
           <span />
           <span />

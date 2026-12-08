@@ -26,7 +26,7 @@ export interface DatePickerProps extends BaseInputProps {
  * Type a date (04-Nov-2026, 4/11/2026, 4 nov 2026) or pick one. Day comes before month.
  * The calendar supports arrow keys, Page Up/Down for months and Home/End for the week.
  */
-export function DatePicker({ value, onValueChange, today, minDate, maxDate, error, disabled, onBlur, placeholder = "dd-Mmm-yyyy", ...rest }: DatePickerProps) {
+export function DatePicker({ value, onValueChange, today, minDate, maxDate, error, disabled, onBlur, inline, placeholder = "dd-Mmm-yyyy", ...rest }: DatePickerProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [open, setOpen] = useState(false);
@@ -65,7 +65,9 @@ export function DatePicker({ value, onValueChange, today, minDate, maxDate, erro
             disabled={disabled}
             placeholder={placeholder}
             autoComplete="off"
-            className="mtb-num"
+            // inline: the label beside a 32px box (Field's inline) and a 148px date box from 640px up (variants.css)
+            inline={inline}
+            className={inline ? "mtb-num mtb-date-inline" : "mtb-num"}
             value={draft ?? (value ? formatDate(value) : "")}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={(e: FocusEvent<HTMLInputElement>) => {

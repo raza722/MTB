@@ -184,12 +184,10 @@ export function ExamsPage() {
             setCategory("TEST");
             setPage(1);
           }} />
-        <div className="exm-tone-success contents">
-          <StatCard label="Ready to declare" icon="lock" loading={exams.isLoading} value={<AnimatedNumber value={counts?.ready ?? 0} format={formatCount} />} foot={counts?.ready ? "Every mark is in" : "None waiting"} onClick={() => {
-              setStatus("READY");
-              setPage(1);
-            }} />
-        </div>
+        <StatCard label="Ready to declare" icon="lock" tone="success" loading={exams.isLoading} value={<AnimatedNumber value={counts?.ready ?? 0} format={formatCount} />} foot={counts?.ready ? "Every mark is in" : "None waiting"} onClick={() => {
+            setStatus("READY");
+            setPage(1);
+          }} />
         <StatCard label="Marks missing" icon="alertCircle" tone={(counts?.missingMarks ?? 0) > 0 ? "warning" : "neutral"} loading={exams.isLoading} value={<AnimatedNumber value={counts?.missingMarks ?? 0} format={formatCount} />} foot="Across draft exams" onClick={() => {
             setStatus("MISSING");
             setPage(1);
@@ -224,6 +222,9 @@ export function ExamsPage() {
 
       <div className="exm-list">
         <DataTable
+          className="exm-list-frame"
+          toolbarClassName="exm-list-toolbar"
+          scrollClassName="exm-list-scroll"
           caption={`Exams, ${campusLabel(ctx.campus)}, Session ${formatSession(ctx.session)}`}
           columns={columns}
           rows={pageRows}

@@ -257,6 +257,7 @@ export function TestSlip({ a, test }: { a: AdmissionsApplicant; test?: Admission
         campus={a.campus}
         campusName={a.campusName}
         variant="slip"
+        className="adm-tslip-lh"
         title="Admission Test Slip"
         sub={`Admission Test For Class: ${a.classApplied}`}
         right={

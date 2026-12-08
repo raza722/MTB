@@ -364,7 +364,7 @@ function BlankRegisterPrint({ sheet }: { sheet: AttendanceMonthlySheet }) {
       signatures={[]}
       head={
         <header className="att-reg-head">
-          <Letterhead campus={ctx.campus} campusName={sheet.campusName} title="Attendance Register" titleCase="as-is" />
+          <Letterhead campus={ctx.campus} campusName={sheet.campusName} title="Attendance Register" titleCase="as-is" className="att-print-lh" />
           <div className="att-reg-fields">
             <span>
               <b>Class:</b> {cls}

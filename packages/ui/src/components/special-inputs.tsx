@@ -91,6 +91,10 @@ export interface ComboboxProps {
   emptyText?: string;
   disabled?: boolean;
   className?: string;
+  /** A class on the box itself (className goes on the field around it). */
+  triggerClassName?: string;
+  /** The label beside a 32px box, as Field's inline. */
+  inline?: boolean;
   /** Called with the typed text, so a long list (students) can be searched on the server; the options are still filtered as typed. */
   onSearchChange?: (search: string) => void;
   /** Names the box when it has no visible label (a filter in a toolbar). */
@@ -129,6 +133,8 @@ export function Combobox({
   emptyText = "Nothing matches",
   disabled,
   className,
+  triggerClassName,
+  inline,
   onSearchChange,
   "aria-label": ariaLabel,
   title,
@@ -136,7 +142,7 @@ export function Combobox({
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   return (
-    <Field label={label} required={required} help={help} error={error} className={className}>
+    <Field label={label} required={required} help={help} error={error} inline={inline} className={className}>
       {(c) => (
         <Popover.Root open={open} onOpenChange={setOpen}>
           <Popover.Trigger asChild>
@@ -144,7 +150,7 @@ export function Combobox({
               id={c.id}
               type="button"
               disabled={disabled}
-              className={cx("mtb-select", "mtb-combobox-trigger", c.invalid && "is-invalid", !current && "is-placeholder")}
+              className={cx("mtb-select", "mtb-combobox-trigger", c.invalid && "is-invalid", !current && "is-placeholder", triggerClassName)}
               aria-invalid={c.invalid || undefined}
               aria-describedby={c.describedBy}
               aria-haspopup="listbox"

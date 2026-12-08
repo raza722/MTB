@@ -333,7 +333,7 @@ function Viewer({ def, search, setSearch }: { def: ReportCatalogueItem; search: 
                   apply();
                 }}
               >
-                {def.filters.length > 0 && <div className="rpt-filters">
+                {def.filters.length > 0 && <div className="rpt-filters mtb-fields-subgrid">
                   {def.filters.map((f) => (
                     <FilterControl key={f.key} def={f} value={draft[f.key] ?? ""} onChange={(v) => {
                       setDraft((d) => dropStaleExam(def.filters, { ...d, [f.key]: v }));
@@ -551,8 +551,8 @@ function FilterControl({ def, value, onChange, error, classFilter, values }: { d
     case "dateRange": {
       const [from = "", to = ""] = value.split("|");
       return (
-        // From, To and the quick picks sit straight in the filter bar's rows (reports.css: .rpt-range)
-        <div className="rpt-range">
+        // From, To and the quick picks sit straight in the filter bar's rows (reports.css: .rpt-range; the fields share them)
+        <div className="rpt-range mtb-fields-subgrid">
           <DatePicker label="From" value={from || null} onValueChange={(v) => onChange(`${v ?? ""}|${to}`)} today={todayIso} maxDate={todayIso} {...errorProps} />
           <DatePicker label="To" value={to || null} onValueChange={(v) => onChange(`${from}|${v ?? ""}`)} today={todayIso} maxDate={todayIso} />
           <div className="rpt-range-quick">

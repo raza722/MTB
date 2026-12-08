@@ -18,13 +18,17 @@ export interface EmptyStateProps {
   description?: ReactNode;
   /** The one action that fills it. */
   action?: ReactNode;
+  /** Smaller, for a short note inside a side panel: a 40px round icon, a 14px title, less air (variants.css). */
+  compact?: boolean;
+  /** "success": the icon on green, for an all-clear ("No possible duplicates"). */
+  tone?: "success";
   className?: string;
 }
 
 /** Says what would appear here and offers the one action that fills it. */
-export function EmptyState({ icon = "inbox", title, description, action, className }: EmptyStateProps) {
+export function EmptyState({ icon = "inbox", title, description, action, compact, tone, className }: EmptyStateProps) {
   return (
-    <div className={cx("mtb-empty", className)}>
+    <div className={cx("mtb-empty", compact && "mtb-empty-compact", tone && `mtb-empty-${tone}`, className)}>
       <div className="mtb-empty-icon">
         <Icon name={icon} />
       </div>
@@ -66,19 +70,24 @@ export interface BannerProps {
   icon?: IconName;
   title?: ReactNode;
   actions?: ReactNode;
+  /**
+   * For an alert that asks for a decision (attendance below a concession's line): a thin edge in the tone's colour,
+   * the title on a line of its own in 14px, the actions centred beside both lines (variants.css).
+   */
+  prominent?: boolean;
   className?: string;
   role?: string;
   children?: ReactNode;
 }
 
 /** A banner describes the state the page is in; a toast describes an event. */
-export function Banner({ tone = "info", icon, title, actions, className, role, children }: BannerProps) {
+export function Banner({ tone = "info", icon, title, actions, prominent, className, role, children }: BannerProps) {
   const ic: IconName = icon ?? ({ info: "info", warning: "alert", danger: "alertCircle", success: "checkCircle", neutral: "info" } as const)[tone];
   return (
-    <div className={cx("mtb-banner", `mtb-banner-${tone}`, className)} role={role ?? (tone === "danger" ? "alert" : "status")}>
+    <div className={cx("mtb-banner", `mtb-banner-${tone}`, prominent && "mtb-banner-prominent", className)} role={role ?? (tone === "danger" ? "alert" : "status")}>
       <Icon name={ic} />
       <div style={{ flex: 1 }}>
-        {title && <b>{title} </b>}
+        {title && <b className="mtb-banner-title">{title} </b>}
         {children}
       </div>
       {actions && <div className="mtb-banner-actions">{actions}</div>}
@@ -118,9 +127,17 @@ export function PhotoBox({ src, className, fallback, label = "" }: { src?: strin
   return <img src={src} alt={label} className={className} loading="eager" decoding="sync" onError={() => setFailed(true)} style={{ objectFit: "cover" }} />;
 }
 
-export function Stepper({ steps, current, label = "Progress" }: { steps: string[]; current: number; label?: string }) {
+/**
+ * Numbered steps of a form. `ringed`: 22px white rings, the current step filled and done steps tinted, or filled too
+ * with "filled"; `compact`: tighter gaps and shorter lines (variants.css; the ring colour follows --mtb-steps-ring).
+ */
+export function Stepper({ steps, current, label = "Progress", ringed, compact }: { steps: string[]; current: number; label?: string; ringed?: boolean | "filled"; compact?: boolean }) {
   return (
-    <ol className="mtb-steps" aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0 }}>
+    <ol
+      className={cx("mtb-steps", ringed && "mtb-steps-ringed", ringed === "filled" && "mtb-steps-filled", compact && "mtb-steps-compact")}
+      aria-label={label}
+      style={{ listStyle: "none", margin: 0, padding: 0 }}
+    >
       {steps.map((s, i) => (
         <Fragment key={s}>
           {i > 0 && <li className="mtb-step-sep" aria-hidden="true" />}
@@ -189,8 +206,10 @@ export function ShortcutHints({ items, label = "Keyboard shortcuts" }: { items: 
 /**
  * The Madrasat-ul-Banat crest, the school's logo from the old system (torch, crescent and book; each app serves it as
  * /mtb-crest-sm.png from its public folder). It sits on a white tile so the black lines stay readable in dark mode.
+ * `bare`: on white without the tile's padding and rounded corners, for a crest set in its own frame (the dashboard's
+ * halo); its height can then be changed by a wrapper through --mtb-crest-size (a smaller crest on a phone).
  */
-export function Crest({ size = 40, className }: { size?: number; className?: string }) {
+export function Crest({ size = 40, bare, className }: { size?: number; bare?: boolean; className?: string }) {
   return (
     <img
       src="/mtb-crest-sm.png"
@@ -199,7 +218,11 @@ export function Crest({ size = 40, className }: { size?: number; className?: str
       className={cx("mtb-crest", className)}
       width={Math.round((size * 441) / 683)}
       height={size}
-      style={{ height: size, width: "auto", background: "#fff", borderRadius: 4, padding: Math.max(1, Math.round(size / 24)), flex: "none" }}
+      style={
+        bare
+          ? { height: `var(--mtb-crest-size, ${size}px)`, width: "auto", background: "#fff", flex: "none" }
+          : { height: size, width: "auto", background: "#fff", borderRadius: 4, padding: Math.max(1, Math.round(size / 24)), flex: "none" }
+      }
     />
   );
 }

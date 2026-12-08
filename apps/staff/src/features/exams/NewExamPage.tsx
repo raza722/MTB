@@ -270,22 +270,23 @@ function NewExamForm() {
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <Stepper steps={STEPS} current={step} label="New exam steps" />
+        <Stepper steps={STEPS} current={step} label="New exam steps" ringed />
         <Link to="/exams" className="text-small font-medium text-brand-ink underline-offset-2 hover:underline">
           Cancel and go back to exams
         </Link>
       </div>
 
       {step === 0 && (
-        <Panel id="new-exam" className="exm-panel-ruled" title="Exam and class" description={`${campusLabel(ctx.campus)} · Session ${formatSession(ctx.session)}. One exam covers one class; its sections sit the same papers.`} rise={0}>
+        <Panel id="new-exam" ruled="wide" title="Exam and class" description={`${campusLabel(ctx.campus)} · Session ${formatSession(ctx.session)}. One exam covers one class; its sections sit the same papers.`} rise={0}>
           <div className="grid max-w-3xl gap-5">
             {/* Every select of this step is one column of the two-column grid wide, like Exam type (07-Dec-2026). The
                 exam calendar, where the exam comes from, sits on a soft panel across the form as on the New exam board;
-                its select stays one column wide (exams.css) and its help runs across the panel. */}
+                its select stays one column wide (exams.css: .exm-source-select) and its help runs across the panel. */}
             {planned.length > 0 && (
               <div className="exm-source">
                 <Select
                   label="From the exam calendar"
+                  selectClassName="exm-source-select"
                   value={cycleId}
                   onChange={(e) => chooseCycle(e.target.value)}
                   help={cycle ? `${cycleDays(cycle)}${cycle.levelName ? ` · ${cycle.levelName} wing` : ""}. Its first day is the first paper's date; date the papers inside these days to list the exam under it.` : "Choose an exam or test planned on the exam calendar, or set the type below."}
@@ -379,7 +380,7 @@ function NewExamForm() {
       {step === 1 && (
         <Panel
           id="new-exam-papers"
-          className="exm-panel-ruled"
+          ruled="wide"
           title="Papers and date sheet"
           description={`Subjects and maximum marks come from the class's subject list in Setup. Change a paper's maximum for this exam only, untick a subject that isn't examined, and give each paper a date.${groups.length ? " “Sat by” limits a paper to some groups: other students don't take it." : ""}`}
           rise={0}
@@ -499,7 +500,7 @@ function NewExamForm() {
       )}
 
       {step === 2 && (
-        <Panel id="new-exam-review" className="exm-panel-ruled" title="Check and create" description="Nothing is visible to parents until the results are declared." rise={0}>
+        <Panel id="new-exam-review" ruled="wide" title="Check and create" description="Nothing is visible to parents until the results are declared." rise={0}>
           <div className="grid max-w-3xl gap-5">
             <KeyValue
               items={[

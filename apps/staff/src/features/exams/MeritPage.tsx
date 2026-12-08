@@ -124,7 +124,7 @@ export function MeritPage() {
             </span>
           </div>
         )}
-        <DataTable searchable={false} caption="Merit list preview" columns={columns} rows={list?.rows ?? []} loading={merit.isLoading} density="dense" maxHeight={460} rowClassName={tieRows(list, Number(top))} empty={<EmptyState icon="award" title="No complete results" description={emptyText} />} />
+        <DataTable className="exm-preview-frame" searchable={false} caption="Merit list preview" columns={columns} rows={list?.rows ?? []} loading={merit.isLoading} density="dense" maxHeight={460} rowClassName={tieRows(list, Number(top))} empty={<EmptyState icon="award" title="No complete results" description={emptyText} />} />
       </div>
     );
   };

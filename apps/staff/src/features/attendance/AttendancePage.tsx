@@ -74,14 +74,14 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
       </span>
     ),
     actions: readOnly ? undefined : (
-      <div className="att-inline flex flex-wrap items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         {!isToday && (
           <Button size="sm" variant="quiet" icon="refresh" onClick={() => onDate(undefined)}>
             Back to today
           </Button>
         )}
         <div className="w-full sm:w-auto">
-          <DatePicker label="Day" value={day} today={today} minDate={span.starts} maxDate={today} onValueChange={(d) => onDate(d && d !== today ? d : undefined)} />
+          <DatePicker inline label="Day" value={day} today={today} minDate={span.starts} maxDate={today} onValueChange={(d) => onDate(d && d !== today ? d : undefined)} />
         </div>
       </div>
     ),

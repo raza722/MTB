@@ -899,7 +899,7 @@ function UniAwardList({ sem, courseId, onChange }: { sem: ExamsUniSemester; cour
       </div>
       <PrintSheet paper="A4" label="Award list preview">
         <article className="exams-doc exams-doc-a4 exams-award-doc" aria-label="Award list">
-          <DocHead campus={sem.campus} title="Script Marking List" />
+          <DocHead campus={sem.campus} title="Script Marking List" titleSize="15pt" />
           <div className="exams-award-info">
             <Fields under items={[["Exam", split ? "Mid Semester" : "Mid / Final Semester"], ["Session", sessionLong(sem.session)]]} />
             <Fields under items={[["Class", sem.programmeShort], ["Section", sem.label]]} />

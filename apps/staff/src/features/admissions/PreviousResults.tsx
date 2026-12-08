@@ -110,7 +110,7 @@ export function PreviousResultsFields({ rows, onChange, error }: { rows: PrevRow
               <Input label="Marks obtained" inputMode="decimal" value={r.obtained} error={err("obtained")} inputClassName="tabular-nums" onChange={(e) => set(i, { obtained: e.target.value.replace(/[^0-9.]/g, "") })} />
               <Input label="Total marks" inputMode="numeric" value={r.total} error={err("total")} inputClassName="tabular-nums" onChange={(e) => set(i, { total: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
               {/* Worked out, not typed: a read-only box of the inputs' height, dashed and set in bold. */}
-              <Input label="Percentage" readOnly value={pct ?? "—"} inputClassName="adm-na-ro" />
+              <Input label="Percentage" readOnly calculated value={pct ?? "—"} />
             </div>
             <span className="mtb-sr-only" aria-live="polite">
               {pct ? `Percentage: ${pct}` : ""}

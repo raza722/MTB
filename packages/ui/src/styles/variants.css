@@ -1,0 +1,115 @@
+/*
+ * Component variants (MTB additions, 08-Dec-2026). Looks that single pages drew by reaching into a shared component's
+ * classes from their own CSS; each is now a prop of the component, so pages no longer restyle .mtb-* classes.
+ *
+ * Loaded last in the components layer (index.css), after responsive.css and interactions.css, so a variant wins a tie
+ * with their rules; every selector here is also more specific than the base rule it changes.
+ *
+ * Some variants draw a light line whose colour a page may tune through a custom property on its own wrapper:
+ *   --mtb-block-rule   Panel ruled: the line under the heading
+ *   --mtb-steps-ring   Stepper ringed: the step rings and the lines between them
+ *   --mtb-kv-rule      KeyValue ruled: the line between rows
+ */
+
+/* ---------- Panel ruled: the heading ruled off from the body ---------- */
+/* ruled: a line under the heading (Timetable › Bell timings, Generate timings) */
+.mtb-block-ruled > .mtb-block-head {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--mtb-block-rule, color-mix(in srgb, var(--border) 65%, var(--surface-raised)));
+}
+/* ruled="wide": also 24px sides and a 16px head, as on the New exam board */
+.mtb-block-ruled-wide > .mtb-block-head { padding: var(--space-4) var(--space-6); }
+.mtb-block-ruled-wide > .mtb-block-body { padding: var(--space-5) var(--space-6) var(--space-6); }
+
+/* ---------- StatCard tone="success": a green icon ---------- */
+.mtb-stat-icon.tone-success { background: var(--success-tint); color: var(--success-ink); }
+
+/* ---------- Stepper ringed: 22px white rings with a 1.5px edge, the current step filled ---------- */
+.mtb-steps-ringed .mtb-step-n {
+  width: 22px; height: 22px; font-weight: 600;
+  border: 1.5px solid var(--mtb-steps-ring, color-mix(in srgb, var(--border-strong) 25%, var(--border)));
+  background: var(--surface-raised); color: var(--ink-muted);
+}
+.mtb-steps-ringed .mtb-step.is-active { font-weight: 600; }
+.mtb-steps-ringed .mtb-step.is-active .mtb-step-n { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.mtb-steps-ringed .mtb-step.is-done .mtb-step-n { background: var(--brand-tint); border-color: transparent; color: var(--brand-ink); }
+.mtb-steps-ringed .mtb-step-sep { background: var(--mtb-steps-ring, color-mix(in srgb, var(--border-strong) 25%, var(--border))); }
+/* ringed="filled": done steps filled like the current one, their names in body ink */
+.mtb-steps-filled .mtb-step.is-done { color: var(--ink); }
+.mtb-steps-filled .mtb-step.is-done .mtb-step-n { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+/* compact: 6px gaps, short lines, a smaller tick */
+.mtb-steps.mtb-steps-compact { gap: 6px; }
+.mtb-steps-compact .mtb-step { gap: 6px; }
+.mtb-steps-compact .mtb-step-n { border-radius: var(--radius-full); }
+.mtb-steps-compact .mtb-step-n svg { width: 13px; height: 13px; stroke-width: 2.4; }
+.mtb-steps-compact .mtb-step-sep { width: 18px; margin-left: 4px; }
+
+/* ---------- Field inline: the label beside a 32px box, for a header row beside small buttons ---------- */
+/* (Input, Select, Combobox and DatePicker take `inline`; a date's box is 148px from 640px up) */
+.mtb-field.mtb-field-inline { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-2); row-gap: 4px; }
+.mtb-field-inline > .mtb-label { font-size: 13px; line-height: 18px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.mtb-field-inline > :is(.mtb-help, .mtb-error) { grid-column: 2; }
+.mtb-field-inline :is(.mtb-input, .mtb-select) { height: 32px; font-size: 13px; }
+.mtb-field-inline .mtb-select { width: auto; max-width: 100%; }
+.mtb-field-inline .mtb-input-wrap.has-action .mtb-input { padding-right: 36px; }
+.mtb-field-inline .mtb-input-wrap .mtb-input-action { right: 3px; }
+.mtb-field-inline .mtb-input-action .mtb-btn { width: 26px; min-width: 26px; height: 26px; }
+@media (min-width: 40rem) { .mtb-date-inline .mtb-input-wrap { width: 148px; } }
+
+/* ---------- Segmented size="sm": 28px segments, to sit beside 32px boxes and small buttons ---------- */
+.mtb-seg.mtb-seg-sm button { height: 28px; font-size: 13px; }
+
+/* ---------- Fields sharing their row's lines (subgrid) ----------
+ * Put .mtb-fields-subgrid on a grid of fields (and on a group inside it that holds fields of its own) whose rows the
+ * page gives each item (grid-row: span 4): every field takes its line's rows (label, box, help or error), so a label
+ * that wraps or a help line moves every box of that line together. A field may sit alone in a wrapper (the DatePicker's).
+ * A switch or tick box without a label above it sits level with the boxes. */
+.mtb-fields-subgrid > :is(.mtb-field, :has(> .mtb-field:only-child)),
+.mtb-fields-subgrid > * > .mtb-field:only-child { display: grid; grid-template-rows: subgrid; row-gap: 0; }
+.mtb-fields-subgrid > * > .mtb-field:only-child { grid-row: 1 / -1; }
+.mtb-fields-subgrid .mtb-field > .mtb-label { grid-row: 1; align-self: end; margin-bottom: 6px; }
+.mtb-fields-subgrid .mtb-field > :not(.mtb-label, .mtb-help, .mtb-error) { grid-row: 2; }
+.mtb-fields-subgrid .mtb-field > :is(.mtb-help, .mtb-error) { grid-row: 3; margin-top: 6px; }
+.mtb-fields-subgrid > :is(.mtb-switch, .mtb-check) { margin-top: 22px; min-height: var(--space-10); }
+
+/* ---------- Input calculated: a value worked out, not typed (use with readOnly) ---------- */
+/* Same specificity as the hover, focus and read-only rules and later, so the dashed edge stays put. */
+.mtb-input.is-calculated {
+  border-style: dashed; border-color: color-mix(in srgb, var(--border-strong) 30%, var(--border));
+  background: var(--surface); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+/* ---------- EmptyState compact (a short all-clear inside a side panel) and tone="success" ---------- */
+.mtb-empty.mtb-empty-compact { gap: 6px; padding: 16px 8px 4px; }
+.mtb-empty.mtb-empty-compact .mtb-empty-icon { width: 40px; height: 40px; margin: 0; border-radius: var(--radius-full); }
+.mtb-empty.mtb-empty-compact .mtb-empty-icon svg { width: 20px; height: 20px; }
+.mtb-empty.mtb-empty-compact h3 { font-size: 14px; line-height: 20px; }
+.mtb-empty.mtb-empty-success .mtb-empty-icon { background: var(--success-tint); color: var(--success-ink); }
+
+/* ---------- KeyValue ruled: labels in a muted column, a line between rows (a review list) ---------- */
+.mtb-kv.mtb-kv-ruled { grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 0; font-size: 14px; }
+.mtb-kv.mtb-kv-ruled dt,
+.mtb-kv.mtb-kv-ruled dd {
+  margin: 0; padding: 11px 0; line-height: 20px;
+  border-top: 1px solid var(--mtb-kv-rule, color-mix(in srgb, var(--border) 40%, var(--surface-raised)));
+}
+.mtb-kv.mtb-kv-ruled dt { padding-right: 16px; font-size: 13px; font-weight: 500; color: var(--ink-muted); }
+.mtb-kv.mtb-kv-ruled dd { min-width: 0; overflow-wrap: anywhere; }
+.mtb-kv.mtb-kv-ruled > :first-child > :is(dt, dd) { border-top: 0; }
+/* phones: the label above its value, one line per row */
+@media (max-width: 639.98px) {
+  .mtb-kv.mtb-kv-ruled { grid-template-columns: minmax(0, 1fr); }
+  .mtb-kv.mtb-kv-ruled dt { padding: 11px 0 2px; }
+  .mtb-kv.mtb-kv-ruled > div:not(:first-child) > dt { margin-top: 0; }
+  .mtb-kv.mtb-kv-ruled dd { padding-top: 0; border-top: 0; }
+}
+
+/* ---------- Banner prominent: a thin edge in the tone's colour, the title on a line of its own, actions centred ---------- */
+.mtb-banner.mtb-banner-prominent { padding: 14px var(--space-4); border-radius: 8px; border-color: color-mix(in oklab, var(--info) 25%, transparent); }
+.mtb-banner-prominent.mtb-banner-warning { border-color: color-mix(in oklab, var(--warning) 25%, transparent); }
+.mtb-banner-prominent.mtb-banner-danger { border-color: color-mix(in oklab, var(--danger) 25%, transparent); }
+.mtb-banner-prominent.mtb-banner-success { border-color: color-mix(in oklab, var(--success) 25%, transparent); }
+.mtb-banner-prominent.mtb-banner-neutral { border-color: color-mix(in oklab, var(--neutral-ink) 25%, transparent); }
+.mtb-banner.mtb-banner-prominent > svg { margin-top: 1px; }
+.mtb-banner.mtb-banner-prominent .mtb-banner-title { display: block; font-size: 14px; line-height: 20px; }
+.mtb-banner.mtb-banner-prominent > .mtb-banner-actions { align-self: center; }

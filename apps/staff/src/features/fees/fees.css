@@ -11,7 +11,6 @@
 .fees-voucher-head { display: flex; justify-content: space-between; align-items: baseline; gap: 3mm; font-size: 10pt; }
 .fees-voucher-copyname { font-size: 10.5pt; }
 .fees-voucher-bankname { display: block; font-size: 12pt; line-height: 1.2; }
-.fees-voucher .mtb-lh-slip .mtb-lh-heading { font-size: 9.5pt; }
 .fees-voucher-dates { display: flex; justify-content: space-between; font-weight: 700; }
 .fees-voucher tr.fees-voucher-sub th { text-align: right; color: var(--ink); font-size: 8.4pt; }
 .fees-voucher tr.fees-voucher-total th { text-align: right; color: var(--ink); border-top: 1pt solid var(--ink); font-size: 9pt; }
@@ -60,11 +59,8 @@
 .fees-slip { box-sizing: border-box; width: 148mm; padding: 7mm; background: var(--surface-raised); color: var(--ink); font-size: 10pt; line-height: 1.4; display: grid; gap: 3mm; border: 1px solid var(--border); }
 
 /* ---------- Fee slip: the old "SCHOOLS/COLLEGES FEE SLIP · Fee Payment Report" at the top of an A4 page ---------- */
+/* its letterhead is the compact one (12mm crest, 12pt heading, Times 10.5pt title: Letterhead variant="compact") */
 .fees-fslip { position: relative; box-sizing: border-box; width: 118mm; margin: 0 auto; padding: 4mm 3mm 3mm; background: #fff; color: #000; font-family: "Times New Roman", Times, serif; font-size: 8pt; line-height: 1.3; overflow: hidden; }
-.fees-fslip .mtb-lh { grid-template-columns: 12mm 1fr 12mm; }
-.fees-fslip .mtb-lh-crest, .fees-fslip .mtb-lh-crest-space { width: 12mm; }
-.fees-fslip .mtb-lh-heading { font-size: 12pt; }
-.fees-fslip .mtb-lh-title { font-family: "Times New Roman", Times, serif; font-size: 10.5pt; }
 .fees-fslip-red { text-align: center; color: #f00; font-weight: 700; font-size: 12pt; margin: 2.5mm 0 1.5mm; }
 .fees-fslip-fields { display: grid; align-items: end; column-gap: 2.5mm; margin: 0 1mm 3mm; }
 .fees-fslip-row1 { grid-template-columns: 11mm 1fr 20mm 1fr; }

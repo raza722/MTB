@@ -201,15 +201,14 @@ export function CalendarPage() {
       {/* names, not figures: a title-size line that wraps to two lines at most, instead of the 28px figure that ran
           out of the tile (07-Dec-2026); icons green, blue and brand as on the board */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="exm-tone-success contents">
-          <StatCard
-            label="Under way"
-            icon="clock"
-            loading={cal.isLoading}
-            value={<TileText>{now.length ? now.map((c) => c.name).join(", ") : "Nothing now"}</TileText>}
-            foot={now.length ? `Until ${formatDate(now[0]!.to)} · ${wingText(now[0]!)}` : "No exam or test is on today"}
-          />
-        </div>
+        <StatCard
+          label="Under way"
+          icon="clock"
+          tone="success"
+          loading={cal.isLoading}
+          value={<TileText>{now.length ? now.map((c) => c.name).join(", ") : "Nothing now"}</TileText>}
+          foot={now.length ? `Until ${formatDate(now[0]!.to)} · ${wingText(now[0]!)}` : "No exam or test is on today"}
+        />
         <StatCard
           label="Coming up"
           icon="calendar"

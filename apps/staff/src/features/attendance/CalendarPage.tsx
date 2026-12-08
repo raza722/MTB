@@ -523,9 +523,9 @@ export function CalendarPage() {
                 : `${campusLabel(ctx.campus)}, including days set for every campus and for one wing or class.`
           }
           actions={
-            <div className="att-inline flex flex-wrap items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {levels.length > 0 && (
-                <Select label="Wing" value={wing} onChange={(e) => setWing(e.target.value)} options={[{ value: "", label: "All wings" }, ...levels.map((l) => ({ value: l.id, label: l.name }))]} />
+                <Select inline label="Wing" value={wing} onChange={(e) => setWing(e.target.value)} options={[{ value: "", label: "All wings" }, ...levels.map((l) => ({ value: l.id, label: l.name }))]} />
               )}
               {view === "month" && (
                 <>
@@ -535,7 +535,7 @@ export function CalendarPage() {
                   </span>
                 </>
               )}
-              <Segmented aria-label="View" value={view} onChange={setView} options={[{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "list", label: "List" }]} />
+              <Segmented size="sm" aria-label="View" value={view} onChange={setView} options={[{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "list", label: "List" }]} />
             </div>
           }
         >
@@ -610,7 +610,7 @@ export function CalendarPage() {
       </div>
       {open !== null && <EventForm key={open === "new" ? "new" : open.id} event={open} draftCampus={ctx.campus} draftLevel={wing} levels={levels} canAll={canAll} onClose={() => setOpen(null)} />}
       {data && printer.printing && (
-        <PrintSheet landscape title={`Academic calendar ${sessionText}`} scope={scopeText} signatures={[]}>
+        <PrintSheet landscape ruled title={<span className="att-year-title">{`Academic calendar ${sessionText}`}</span>} scope={scopeText} signatures={[]}>
           <YearGrid months={months} events={events} wing={wing} weeklyOff={weeklyOff} />
           <Legend weeklyOff={weeklyOff} />
           <table className="att-year-list">

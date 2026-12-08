@@ -49,22 +49,10 @@
 .att-filters > .att-f { min-width: 180px; }
 
 /*
- * Controls in a page or panel header beside small buttons (Day on a register, Wing on the calendar): the field's label
- * sits beside its box, and boxes and the view switch are 32px high like the small buttons, so the row is one height.
- * A date that can't be read shows its message under the box.
- * These reach inside the shared field, date, select and view-switch markup; they stay until @mtb/ui has a compact
- * label-beside-box variant to use instead (audit, 07-Dec-2026).
+ * Controls in a page or panel header beside small buttons (Day on a register, Wing on the calendar) use the shared
+ * compact look: DatePicker and Select `inline` (the label beside a 32px box) and Segmented size="sm", so the row is one
+ * height. A date that can't be read shows its message under the box.
  */
-.att-inline .mtb-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-2); row-gap: 4px; }
-.att-inline .mtb-field > .mtb-label { font-size: 13px; line-height: 18px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
-.att-inline .mtb-field > :is(.mtb-help, .mtb-error) { grid-column: 2; }
-.att-inline :is(.mtb-input, .mtb-select) { height: 32px; font-size: 13px; }
-.att-inline .mtb-select { width: auto; max-width: 100%; }
-.att-inline .mtb-input-wrap.has-action .mtb-input { padding-right: 36px; }
-.att-inline .mtb-input-action { right: 3px; }
-.att-inline .mtb-input-action .mtb-btn { width: 26px; min-width: 26px; height: 26px; }
-@media (min-width: 40rem) { .att-inline .mtb-input-wrap { width: 148px; } }
-.att-inline .mtb-seg button { height: 28px; font-size: 13px; }
 
 /* ---------- Register ---------- */
 /* Each mark's colours (P, A, L, LT): the status tokens. */
@@ -284,7 +272,8 @@ tr.att-warn > td { background: color-mix(in srgb, var(--warning-tint) 45%, trans
 .att-sheet thead tr.att-sub th { top: 40px; height: 22px; font-size: 11px; }
 
 /* ---------- Printing: the old reports' look (Student Attendance Report, Attendance Register) ---------- */
-.att-print-only .mtb-lh { margin-bottom: 4pt; }
+/* the letterhead on every attendance print (its className) */
+.att-print-lh { margin-bottom: 4pt; }
 .att-old-head { font-family: Arial, sans-serif; margin-bottom: 8pt; }
 .att-old-head h1 { margin: 0 0 6pt; font-size: 13pt; font-weight: 700; }
 .att-old-head p { margin: 0 0 4pt; font-size: 8pt; }
@@ -305,10 +294,10 @@ tr.att-warn > td { background: color-mix(in srgb, var(--warning-tint) 45%, trans
 }
 
 /* ---------- Printing: the academic calendar (the year on one landscape page, colours kept, then the list) ---------- */
-/* Page 1: letterhead ruled off, the twelve months four to a row in the screen's colours, the key; page 2: the list. */
+/* Page 1: letterhead ruled off (PrintSheet ruled), its title spaced out, the twelve months four to a row in the screen's
+   colours, the key; page 2: the list. */
 @media print {
-  .att-print-only:has(> .att-year) > .mtb-lh { padding-bottom: 2mm; border-bottom: 1.1pt solid #111; }
-  .att-print-only:has(> .att-year) .mtb-lh-title { letter-spacing: 0.04em; }
+  .att-year-title { letter-spacing: 0.04em; }
   .att-print-only .att-year { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3.7mm 6.3mm; margin-top: 3.7mm; }
   .att-print-only .att-ym { break-inside: avoid; gap: 1mm; }
   .att-print-only .att-ym-title { font-size: 9pt; line-height: 1.3; font-weight: 700; color: #111; }

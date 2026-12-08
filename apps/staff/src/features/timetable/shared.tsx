@@ -438,7 +438,7 @@ export function LessonCell({ title, line, sub, flag }: { title: string; line?: s
 export function PrintHead({ board, title, scope, right }: { board: TimetableBoard; title: string; scope: ReactNode; right?: ReactNode }) {
   return (
     <header className="tt-print-head">
-      <Letterhead campus={board.campus} title={title} titleCase="as-is" />
+      <Letterhead campus={board.campus} title={title} titleCase="as-is" titleSize="15pt" />
       <div className="tt-print-sub">
         <span>{scope}</span>
         <span>{right}</span>

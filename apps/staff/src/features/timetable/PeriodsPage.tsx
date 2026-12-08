@@ -637,6 +637,7 @@ export function PeriodsPage() {
             <Panel
               id="tt-bell"
               rise={2}
+              ruled
               className="tt-ruled"
               title={`${current.name} · ${SEASON_LABEL[current.season]} · ${campusLabel(ctx.campus)}`}
               description="Times are worked out from these few numbers, so every class, teacher and printed slip shows the same bell. Classes with other hours (seniors, an evening shift) get their own timings."

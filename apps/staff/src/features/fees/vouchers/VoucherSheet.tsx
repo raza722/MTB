@@ -30,7 +30,7 @@ function Copy({ v, label, n }: { v: FeeVoucher; label: string; n: number }) {
         <span className="tabular-nums">Account No. {v.bank.accountNo || "—"}</span>
         <span>{v.bank.accountTitle || ""}</span>
       </div>
-      <Letterhead campus={v.campus} campusName={v.campusName} variant="slip" />
+      <Letterhead campus={v.campus} campusName={v.campusName} variant="slip" headingSize="9.5pt" />
       <div className="fees-voucher-dates">
         Issue Date : {formatDate(v.issueDate)}
         <span>Due Date : {formatDate(v.dueDate)}</span>

@@ -8,7 +8,7 @@ export interface StatCardProps {
   /** Already formatted: "Rs 486,500", "92.4%". */
   value?: ReactNode;
   icon?: IconName;
-  tone?: "warning" | "danger" | "info" | "neutral";
+  tone?: "success" | "warning" | "danger" | "info" | "neutral";
   /** Positive is up, negative is down. */
   delta?: number;
   deltaLabel?: ReactNode;
@@ -146,9 +146,10 @@ export function Card({ title, actions, pad = true, className, bodyClassName, chi
   );
 }
 
-export function KeyValue({ items, className }: { items: Array<[ReactNode, ReactNode]>; className?: string }) {
+/** Label beside value. `ruled`: labels in a muted column and a line between rows, for a review list (variants.css). */
+export function KeyValue({ items, ruled, className }: { items: Array<[ReactNode, ReactNode]>; ruled?: boolean; className?: string }) {
   return (
-    <dl className={cx("mtb-kv", className)}>
+    <dl className={cx("mtb-kv", ruled && "mtb-kv-ruled", className)}>
       {items.map(([k, v], i) => (
         <div key={i} style={{ display: "contents" }}>
           <dt>{k}</dt>

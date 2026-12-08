@@ -16,19 +16,24 @@ export interface FieldProps {
   /** Say what to do: "Enter all 13 digits: 36302-4567890-1". Sets aria-invalid and the danger border. */
   error?: ReactNode;
   htmlFor?: string;
+  /**
+   * The label beside a 32px box instead of above it, for a control in a header row beside small buttons (a register's
+   * Day, the calendar's Wing); help or an error goes under the box. See variants.css.
+   */
+  inline?: boolean;
   className?: string;
   children: ReactNode | ((control: FieldControl) => ReactNode);
 }
 
 /** Label above, control, then error (if any) or help below. */
-export function Field({ label, required, help, error, htmlFor, className, children }: FieldProps) {
+export function Field({ label, required, help, error, htmlFor, inline, className, children }: FieldProps) {
   const autoId = useId();
   const id = htmlFor ?? autoId;
   const messageId = `${id}-msg`;
   const hasMessage = Boolean(error || help);
   const control: FieldControl = { id, invalid: Boolean(error), describedBy: hasMessage ? messageId : undefined };
   return (
-    <div className={cx("mtb-field", className)}>
+    <div className={cx("mtb-field", inline && "mtb-field-inline", className)}>
       {label && (
         <label className="mtb-label" htmlFor={id}>
           {label}
@@ -54,7 +59,7 @@ export function Field({ label, required, help, error, htmlFor, className, childr
   );
 }
 
-type FieldOwnProps = Pick<FieldProps, "label" | "required" | "help" | "error">;
+type FieldOwnProps = Pick<FieldProps, "label" | "required" | "help" | "error" | "inline">;
 
 export interface InputProps extends Omit<ComponentProps<"input">, "size" | "prefix">, FieldOwnProps {
   /** Decorative icon on the left. */
@@ -73,12 +78,14 @@ export interface InputProps extends Omit<ComponentProps<"input">, "size" | "pref
   mono?: boolean;
   /** Right-aligned tabular figures for money. */
   amount?: boolean;
+  /** A value worked out, not typed (a percentage from marks): a dashed edge and bold figures. Use with readOnly. */
+  calculated?: boolean;
   inputClassName?: string;
 }
 
-export function Input({ label, required, help, error, icon, suffix, prefix, action, size, urdu, mono, amount, className, inputClassName, id, ...rest }: InputProps) {
+export function Input({ label, required, help, error, inline, icon, suffix, prefix, action, size, urdu, mono, amount, calculated, className, inputClassName, id, ...rest }: InputProps) {
   return (
-    <Field label={label} required={required} help={help} error={error} className={className} {...(id ? { htmlFor: id } : {})}>
+    <Field label={label} required={required} help={help} error={error} inline={inline} className={className} {...(id ? { htmlFor: id } : {})}>
       {(c) => (
         <div className={cx("mtb-input-wrap", icon && "has-icon", Boolean(prefix) && "has-prefix", Boolean(action) && "has-action")}>
           {icon && <Icon name={icon} />}
@@ -89,7 +96,7 @@ export function Input({ label, required, help, error, icon, suffix, prefix, acti
           )}
           <input
             id={c.id}
-            className={cx("mtb-input", size === "lg" && "mtb-input-lg", urdu && "mtb-input-urdu", mono && "is-mono", amount && "is-amount", c.invalid && "is-invalid", inputClassName)}
+            className={cx("mtb-input", size === "lg" && "mtb-input-lg", urdu && "mtb-input-urdu", mono && "is-mono", amount && "is-amount", calculated && "is-calculated", c.invalid && "is-invalid", inputClassName)}
             aria-invalid={c.invalid || undefined}
             aria-describedby={c.describedBy}
             aria-required={required || undefined}
@@ -113,19 +120,21 @@ export interface SelectOption {
 
 export interface SelectProps extends ComponentProps<"select">, FieldOwnProps {
   options?: Array<string | SelectOption>;
+  /** A class on the box itself (className goes on the field around it), as Input's inputClassName. */
+  selectClassName?: string;
 }
 
 /** Native select: fastest for keyboard users and reliable on every device. */
-export function Select({ label, required, help, error, options = [], className, children, id, ...rest }: SelectProps) {
+export function Select({ label, required, help, error, inline, options = [], className, selectClassName, children, id, ...rest }: SelectProps) {
   // A value that matches no option (nothing chosen yet, or a choice no longer offered) shows "Choose…": a native select
   // would show its first option, which looks chosen while the form says to choose (user report, 19-Nov-2026).
   const value = rest.value;
   const unmatched =
     !children && value !== undefined && value !== null && !Array.isArray(value) && !options.some((o) => (typeof o === "string" ? o : o.value) === String(value));
   return (
-    <Field label={label} required={required} help={help} error={error} className={className} {...(id ? { htmlFor: id } : {})}>
+    <Field label={label} required={required} help={help} error={error} inline={inline} className={className} {...(id ? { htmlFor: id } : {})}>
       {(c) => (
-        <select id={c.id} className={cx("mtb-select", c.invalid && "is-invalid")} aria-invalid={c.invalid || undefined} aria-describedby={c.describedBy} {...rest}>
+        <select id={c.id} className={cx("mtb-select", c.invalid && "is-invalid", selectClassName)} aria-invalid={c.invalid || undefined} aria-describedby={c.describedBy} {...rest}>
           {unmatched && (
             <option value={String(value)} disabled hidden>
               Choose…
@@ -153,9 +162,9 @@ export interface TextareaProps extends ComponentProps<"textarea">, FieldOwnProps
   urdu?: boolean;
 }
 
-export function Textarea({ label, required, help, error, urdu, className, id, ...rest }: TextareaProps) {
+export function Textarea({ label, required, help, error, inline, urdu, className, id, ...rest }: TextareaProps) {
   return (
-    <Field label={label} required={required} help={help} error={error} className={className} {...(id ? { htmlFor: id } : {})}>
+    <Field label={label} required={required} help={help} error={error} inline={inline} className={className} {...(id ? { htmlFor: id } : {})}>
       {(c) => (
         <textarea
           id={c.id}
@@ -227,13 +236,15 @@ export interface SegmentedProps {
   onChange: (value: string) => void;
   /** 40px segments with 44px hit area, for the teacher app. */
   touch?: boolean;
+  /** "sm": 28px segments in 13px type, to sit beside 32px boxes and small buttons (variants.css). */
+  size?: "sm";
   "aria-label"?: string;
   className?: string;
 }
 
-export function Segmented({ options, value, onChange, touch, className, "aria-label": ariaLabel }: SegmentedProps) {
+export function Segmented({ options, value, onChange, touch, size, className, "aria-label": ariaLabel }: SegmentedProps) {
   return (
-    <div className={cx("mtb-seg", touch && "mtb-seg-touch", className)} role="group" aria-label={ariaLabel}>
+    <div className={cx("mtb-seg", touch && "mtb-seg-touch", size === "sm" && "mtb-seg-sm", className)} role="group" aria-label={ariaLabel}>
       {options.map((o) => {
         const v = typeof o === "string" ? o : o.value;
         const l = typeof o === "string" ? o : o.label;

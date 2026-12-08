@@ -257,10 +257,11 @@ export function LowAttendanceAlert({ attendance, name }: { attendance: FeeAttend
   if (!attendance?.below) return null;
   const running = attendance.concessions;
   const list = running.map((c) => `${c.type} ${c.pct}%`).join(", ");
-  // The Banner's own look (the page no longer restyles .mtb-banner: audit, 07-Dec-2026): the title in the tone's ink,
-  // the explanation on the line under it in body ink, "Open concessions" at the right.
+  // The Banner's prominent look: the title on a line of its own in the tone's ink, the explanation under it in body
+  // ink, "Open concessions" at the right beside both lines, a thin edge in the tone's colour.
   return (
     <Banner
+      prominent
       tone={running.length ? "danger" : "warning"}
       icon="alertCircle"
       title={`Attendance ${formatPercent(attendance.percent)}: below the ${attendance.line}% a concession needs`}

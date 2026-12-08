@@ -214,6 +214,7 @@ export function GeneratePage() {
         <Panel
           id="tt-gen"
           rise={0}
+          ruled
           className="tt-ruled"
           title="The school day"
           description="Give the opening and closing times, the minutes a period and when the breaks are. The day is divided into whole periods; each break goes at the period change nearest its time."
@@ -254,6 +255,7 @@ export function GeneratePage() {
           <Panel
             id="tt-gen-save"
             rise={1}
+            ruled
             className="tt-ruled"
             title="Use these times"
             description="As new timings that classes can be put on, or as the times of timings you have. Changing timings keeps the timetable as it was under History first."

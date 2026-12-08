@@ -247,15 +247,16 @@ export const MARK_ORDER: RegisterCode[] = ["P", "A", "L", "LT"];
  * A printed sheet: appears only when printing, always black on white, with the school's letterhead (as the old
  * reports printed it), sign-off lines, and the old footer ("Print DateTime …" and "Page No x of y") on every page.
  * `landscape` for wide grids (monthly register), portrait for slips and lists. `head` replaces the letterhead when a
- * sheet copies an old report with its own heading; `signatures={[]}` leaves the sign-off lines out.
+ * sheet copies an old report with its own heading (a letterhead in it takes className="att-print-lh" for the same
+ * spacing); `ruled` draws a rule under the letterhead; `signatures={[]}` leaves the sign-off lines out.
  */
-export function PrintSheet({ title, scope, landscape, signatures = ["Class teacher", "Principal"], head, children }: { title: string; scope: string; landscape?: boolean; signatures?: string[]; head?: ReactNode; children: ReactNode }) {
+export function PrintSheet({ title, scope, landscape, ruled, signatures = ["Class teacher", "Principal"], head, children }: { title: ReactNode; scope: string; landscape?: boolean; ruled?: boolean; signatures?: string[]; head?: ReactNode; children: ReactNode }) {
   const { campus } = useCtx();
   const page = landscape ? "size: A4 landscape; margin: 10mm 10mm 14mm;" : "size: A4 portrait; margin: 12mm 12mm 16mm;";
   return (
     <section className={`mtb-print-area att-print-only ${landscape ? "att-print-landscape" : "att-print-portrait"}`} aria-hidden="true">
       <style>{`@page { ${page}${footerBoxes()} }`}</style>
-      {head ?? <Letterhead campus={campus} campusName={campusLabel(campus)} title={title} sub={scope} />}
+      {head ?? <Letterhead campus={campus} campusName={campusLabel(campus)} title={title} sub={scope} className="att-print-lh" {...(ruled ? { ruled } : {})} />}
       {children}
       {signatures.length > 0 && (
         <div className="att-print-sign">

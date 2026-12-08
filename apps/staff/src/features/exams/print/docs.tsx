@@ -34,14 +34,39 @@ function L({ en, ur, urdu }: { en: string; ur: string; urdu: boolean | undefined
 
 /**
  * The old printed heading (shared letterhead): crest, "MTB-Madrasat-ul-Banat Schools and Colleges, Khalid Campus,
- * Sadikabad", the document's title (underlined where the old report underlined it) and an optional line under it.
+ * Sadikabad", the document's title (13pt; underlined where the old report underlined it) and an optional line under it
+ * in regular weight. `titleSize`, `serif` and `titleUnderline` are the letterhead's own options for the documents that
+ * printed their title larger (award lists, 15pt), in Times (result card) or underlined in Times (consolidated sheet).
  */
-export function DocHead({ campus, title, titleUr, sub, urdu, underline }: { campus: CampusCode | "ALL"; title: string; titleUr?: string; sub?: ReactNode; urdu?: boolean; underline?: boolean }) {
+export function DocHead({
+  campus,
+  title,
+  titleUr,
+  sub,
+  urdu,
+  underline,
+  titleSize = "13pt",
+  serif,
+  titleUnderline,
+}: {
+  campus: CampusCode | "ALL";
+  title: string;
+  titleUr?: string;
+  sub?: ReactNode;
+  urdu?: boolean;
+  underline?: boolean;
+  titleSize?: string;
+  serif?: boolean;
+  titleUnderline?: boolean;
+}) {
   return (
     <div className="exams-lh">
       <Letterhead
         campus={campus}
         titleCase="as-is"
+        titleSize={titleSize}
+        {...(serif ? { titleFont: "serif" as const } : {})}
+        {...(titleUnderline ? { titleUnderline } : {})}
         title={
           <>
             <span className={underline ? "exams-u" : undefined}>{title}</span>
@@ -53,7 +78,7 @@ export function DocHead({ campus, title, titleUr, sub, urdu, underline }: { camp
             )}
           </>
         }
-        sub={sub || undefined}
+        sub={sub ? <span className="font-normal">{sub}</span> : undefined}
       />
     </div>
   );
@@ -232,7 +257,7 @@ function CardBox({ exam, row, urdu }: { exam: ExamDetail; row: ExamsResultRow; u
   return (
     <div className="exams-card" aria-label={`Result card, ${row.name}`}>
       {mark && <span className="exams-doc-mark">{mark}</span>}
-      <DocHead campus={exam.campus} title="Result Intimation Sheet" titleUr="نتیجہ کارڈ" urdu={urdu} />
+      <DocHead campus={exam.campus} title="Result Intimation Sheet" titleUr="نتیجہ کارڈ" urdu={urdu} serif />
       <div className="exams-card-info">
         {[0, 3, 6].map((start) => (
           <div key={start} className="exams-card-line">
@@ -875,7 +900,7 @@ function AwardBody({ exam, section, subject, gender, cols = "marks", dates = 5, 
 
   return (
     <div className="exams-award-doc">
-      <DocHead campus={exam.campus} title={monthly ? "Monthly Script Marking List" : "Script Marking List"} />
+      <DocHead campus={exam.campus} title={monthly ? "Monthly Script Marking List" : "Script Marking List"} titleSize="15pt" />
       {monthly ? (
         <div className="exams-award-info">
           <Fields under items={[["Exam", exam.name]]} style={{ justifyContent: "center" }} />
@@ -1046,6 +1071,7 @@ export function RollSlips({ exam, section, urdu }: { exam: ExamDetail; section: 
                   campus={exam.campus}
                   variant="slip"
                   titleCase="as-is"
+                  titleSize="13pt"
                   title={
                     <>
                       Roll Number Slip{urdu && <> · <Urdu size="small">رول نمبر سلپ</Urdu></>} · {exam.name}

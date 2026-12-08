@@ -82,6 +82,10 @@ export interface DataTableProps<Row> {
   maxHeight?: number | string;
   toolbar?: ReactNode;
   pagination?: ReactNode;
+  /** Class hooks for a page's own layout: the frame (.mtb-table-wrap), the toolbar row(s) and the scrolling area. */
+  className?: string;
+  toolbarClassName?: string;
+  scrollClassName?: string;
   /**
    * The table's own search box, which filters the rows on screen by any text or number in them. By default it shows
    * on a table of more than 10 rows that has no toolbar, pages or totals row of its own; false switches it off
@@ -163,6 +167,9 @@ export function DataTable<Row extends object>({
   toolbar,
   pagination,
   searchable,
+  className,
+  toolbarClassName,
+  scrollClassName,
   rows: allRows,
 }: DataTableProps<Row>) {
   // Search and sorting the table does by itself (user request, 19-Nov-2026: "search on every table, and ascending and
@@ -216,10 +223,10 @@ export function DataTable<Row extends object>({
   const minWidthOf = (c: Column<Row>) => (c.minWidth !== undefined ? c.minWidth || undefined : c.key === nameKey ? NAME_MIN_WIDTH : undefined);
 
   return (
-    <div className="mtb-table-wrap">
-      {toolbar && <div className="mtb-table-toolbar">{toolbar}</div>}
+    <div className={cx("mtb-table-wrap", className)}>
+      {toolbar && <div className={cx("mtb-table-toolbar", toolbarClassName)}>{toolbar}</div>}
       {showSearch && (
-        <div className="mtb-table-toolbar">
+        <div className={cx("mtb-table-toolbar", toolbarClassName)}>
           <div className="mtb-input-wrap has-icon" style={{ width: "min(320px, 100%)" }}>
             <Icon name="search" />
             <input className="mtb-input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this table" aria-label={caption ? `Search ${caption}` : "Search this table"} />
@@ -231,7 +238,7 @@ export function DataTable<Row extends object>({
           )}
         </div>
       )}
-      <div className="mtb-table-scroll" style={maxHeight ? { maxHeight } : undefined}>
+      <div className={cx("mtb-table-scroll", scrollClassName)} style={maxHeight ? { maxHeight } : undefined}>
         <table className={cx("mtb-table", density && `mtb-table-${density}`)} aria-busy={loading || undefined}>
           {caption && <caption className="mtb-sr-only">{caption}</caption>}
           <thead>

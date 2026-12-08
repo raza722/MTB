@@ -379,7 +379,7 @@ export function ReportDocument({ result, landscape, campus, filters }: { result:
           <AddressLabels result={result} />
         ) : (
           <>
-            <Letterhead campus={campus} title={printTitle(result)} titleCase={titleInCapitals(result) ? "upper" : "as-is"} />
+            <Letterhead campus={campus} title={printTitle(result)} titleCase={titleInCapitals(result) ? "upper" : "as-is"} className="rpt-lh" />
             {params.length > 0 && (
               <div className="rpt-params">
                 {params.map(([label, value], i) => (

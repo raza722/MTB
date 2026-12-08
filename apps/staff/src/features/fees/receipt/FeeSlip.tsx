@@ -64,7 +64,7 @@ export function FeeSlip({
           {watermark.text}
         </span>
       )}
-      <Letterhead campus={campus} {...(campusName ? { campusName } : {})} title="SCHOOLS/COLLEGES FEE SLIP" />
+      <Letterhead campus={campus} {...(campusName ? { campusName } : {})} variant="compact" title="SCHOOLS/COLLEGES FEE SLIP" />
       <div className="fees-fslip-red">Fee Payment Report</div>
       <div className="fees-fslip-fields fees-fslip-row1">
         <b>Name</b>

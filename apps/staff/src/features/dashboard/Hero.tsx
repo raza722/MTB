@@ -98,7 +98,7 @@ export function Hero({ s, approvals }: { s: DashboardSummary | undefined; approv
     <section className="mtb-dash-hero mtb-rise" aria-labelledby="dash-greeting">
       <div className="mtb-dash-intro">
         <div className="mtb-dash-crest" aria-hidden="true">
-          <Crest size={88} className="mtb-dash-crest-img" />
+          <Crest size={88} bare />
         </div>
         <div className="mtb-dash-greet">
           <p className="mtb-dash-meta">

@@ -4,18 +4,20 @@
  * Continue, the "Checks as you type" side panel, the Previous academic details wells, the Emergency contact
  * sub-section and the Review list.
  *
- * Every colour is a design token. The boards' lighter lines (the head and footer dividers, the review's row lines, the
- * steps' rings) and the results' well are mixes of tokens, so the dark theme follows on its own.
+ * Every colour is a design token. The boards' lighter lines (the head and footer dividers, the steps' rings) and the
+ * results' well are mixes of tokens, so the dark theme follows on its own.
  *
- * Unlayered on purpose: these few rules restyle shared components (Stepper, KeyValue, EmptyState, a read-only Input)
- * on this page only, over the design system's layered CSS. Every selector is scoped by an adm-na- class.
+ * The shared components keep their own classes: the steps are Stepper ringed="filled" compact, the review list is
+ * KeyValue ruled, "No possible duplicates" is EmptyState compact tone="success" and the percentage is Input calculated
+ * (@mtb/ui variants.css). This file styles only the page's own adm-na- classes.
  */
 
 .adm-na {
   --adm-na-divider: color-mix(in srgb, var(--border) 65%, var(--surface-raised));
-  --adm-na-row: color-mix(in srgb, var(--border) 40%, var(--surface-raised));
   --adm-na-well: color-mix(in srgb, var(--surface) 50%, var(--surface-raised));
   --adm-na-ring: color-mix(in srgb, var(--border-strong) 20%, var(--border));
+  /* the step rings and the lines between them, a shade lighter than the Stepper's default */
+  --mtb-steps-ring: var(--adm-na-ring);
 }
 
 /* ---------- Panels: head with a divider, padded body, footer bar ---------- */
@@ -32,47 +34,17 @@
 .adm-na-side .adm-na-head h2 { font-size: 16px; }
 .adm-na-side .adm-na-body { padding: 16px 20px 20px; }
 
-/* ---------- Step indicator (the shared Stepper): 22px rings, done and current filled, short lines between ---------- */
-.adm-na-steps .mtb-steps { gap: 6px; }
-.adm-na-steps .mtb-step { gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink-muted); }
-.adm-na-steps .mtb-step-n { width: 22px; height: 22px; border-radius: var(--radius-full); font-size: 12px; font-weight: 600; background: var(--surface-raised); color: var(--ink-muted); border: 1.5px solid var(--adm-na-ring); }
-.adm-na-steps .mtb-step-n svg { width: 13px; height: 13px; stroke-width: 2.4; }
-.adm-na-steps .mtb-step:is(.is-active, .is-done) { color: var(--ink); }
-.adm-na-steps .mtb-step.is-active { font-weight: 600; }
-.adm-na-steps .mtb-step:is(.is-active, .is-done) .mtb-step-n { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
-.adm-na-steps .mtb-step-sep { width: 18px; height: 1px; margin-left: 4px; background: var(--adm-na-ring); }
-
 /* ---------- A titled sub-section of a form: Previous academic details, Emergency contact ---------- */
 .adm-na-section { min-width: 0; margin: 6px 0 0; padding: 20px 0 0; border: 0; border-top: 1px solid var(--adm-na-divider, var(--border)); }
 .adm-na-section h3 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--ink); }
 
 /* ---------- One previous result: a light well inside the panel ---------- */
 .adm-na-result { min-width: 0; margin: 0; display: grid; gap: 14px; padding: 14px 16px 16px; border: 1px solid var(--adm-na-divider, var(--border)); border-radius: 8px; background: var(--adm-na-well, var(--surface)); }
-/* Percentage: worked out, not typed */
-.adm-na-ro.mtb-input { border-style: dashed; border-color: color-mix(in srgb, var(--border-strong) 30%, var(--border)); background: var(--surface); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* ---------- Checks as you type: "No possible duplicates" (the shared EmptyState, smaller) ---------- */
-.adm-na-clear.mtb-empty { gap: 6px; padding: 16px 8px 4px; }
-.adm-na-clear .mtb-empty-icon { width: 40px; height: 40px; margin: 0; border-radius: var(--radius-full); background: var(--success-tint); color: var(--success-ink); }
-.adm-na-clear .mtb-empty-icon svg { width: 20px; height: 20px; }
-.adm-na-clear h3 { font-size: 14px; line-height: 20px; }
-
-/* ---------- Review: labels in a muted column, a line between rows ---------- */
-.adm-na-kv.mtb-kv { grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 0; font-size: 14px; }
-.adm-na-kv dt,
-.adm-na-kv dd { margin: 0; padding: 11px 0; line-height: 20px; border-top: 1px solid var(--adm-na-row); }
-.adm-na-kv dt { padding-right: 16px; font-size: 13px; font-weight: 500; color: var(--ink-muted); }
-.adm-na-kv dd { min-width: 0; overflow-wrap: anywhere; }
-.adm-na-kv > :first-child > :is(dt, dd) { border-top: 0; }
-
-/* Phones: the label above its value (as the shared list does), one line per row, less padding in the panels. */
+/* Phones: less padding in the panels (the review list puts each label above its value by itself). */
 @media (max-width: 639.98px) {
   .adm-na-head, .adm-na-side .adm-na-head { padding: 12px 16px; }
   .adm-na-body, .adm-na-side .adm-na-body { padding: 16px; }
   .adm-na-body.is-list { padding: 4px 16px 12px; }
   .adm-na-foot { padding: 12px 16px; }
-  .adm-na-kv.mtb-kv { grid-template-columns: minmax(0, 1fr); }
-  .adm-na-kv dt { padding: 11px 0 2px; }
-  .adm-na-kv > div:not(:first-child) > dt { margin-top: 0; }
-  .adm-na-kv dd { padding-top: 0; border-top: 0; }
 }

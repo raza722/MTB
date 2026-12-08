@@ -13,7 +13,7 @@ export const LONG_SELECT_FROM = 15;
  * the searchable list hands them the chosen value the same way.
  */
 export function Select(props: SelectProps) {
-  const { label, required, help, error, options = [], className, children, value, onChange, disabled, multiple, defaultValue, onBlur, onFocus, autoFocus, title } = props;
+  const { label, required, help, error, inline, options = [], className, selectClassName, children, value, onChange, disabled, multiple, defaultValue, onBlur, onFocus, autoFocus, title } = props;
   const long = !children && !multiple && defaultValue === undefined && value !== undefined && value !== null && !Array.isArray(value) && onChange && !onBlur && !onFocus && !autoFocus && options.length > LONG_SELECT_FROM;
   if (!long) return <NativeSelect {...props} />;
   const choices = options.map((o) => (typeof o === "string" ? { value: o, label: o } : { value: o.value, label: o.label, ...(o.disabled ? { disabled: true } : {}) }));
@@ -31,6 +31,8 @@ export function Select(props: SelectProps) {
       {...(help !== undefined ? { help } : {})}
       {...(error !== undefined ? { error } : {})}
       {...(className ? { className } : {})}
+      {...(selectClassName ? { triggerClassName: selectClassName } : {})}
+      {...(inline ? { inline } : {})}
       {...(disabled ? { disabled } : {})}
       {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
       {...(title ? { title } : {})}

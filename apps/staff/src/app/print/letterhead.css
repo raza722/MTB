@@ -18,3 +18,10 @@
 .mtb-lh-cert .mtb-lh-title { font-size: 16pt; text-decoration: underline; margin-top: 3mm; }
 .mtb-lh-cert .mtb-lh-right { position: absolute; right: 0; top: 0; }
 .mtb-lh .mtb-lh-title-asis { text-transform: none; }
+/* variant="compact": the old fee slip's smaller letterhead, its title in Times */
+.mtb-lh-compact { grid-template-columns: 12mm 1fr 12mm; }
+.mtb-lh-compact .mtb-lh-crest, .mtb-lh-compact .mtb-lh-crest-space { width: 12mm; }
+.mtb-lh-compact .mtb-lh-heading { font-size: 12pt; }
+.mtb-lh-compact .mtb-lh-title { font-family: "Times New Roman", Times, serif; font-size: 10.5pt; }
+/* ruled: a rule under the letterhead (the printed academic calendar) */
+.mtb-lh-ruled { padding-bottom: 2mm; border-bottom: 1.1pt solid #111; }

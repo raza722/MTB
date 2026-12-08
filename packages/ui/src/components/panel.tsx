@@ -13,6 +13,11 @@ export interface PanelProps {
   rise?: number;
   /** No padding around the body, for a DataTable that runs edge to edge. */
   flush?: boolean;
+  /**
+   * A line under the heading, ruling it off from the body. "wide" also gives 24px sides and a 16px head (the New exam
+   * board). The line's colour can be tuned with --mtb-block-rule on a wrapper (variants.css).
+   */
+  ruled?: boolean | "wide";
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
@@ -22,10 +27,10 @@ export interface PanelProps {
  * MTB addition: the content panel used across modules (the dashboard's card style). Title and one-line
  * description on the left, controls on the right, no divider; built on the design system's card.
  */
-export function Panel({ id, title, description, actions, rise, flush, className, style, children }: PanelProps) {
+export function Panel({ id, title, description, actions, rise, flush, ruled, className, style, children }: PanelProps) {
   return (
     <section
-      className={cx("mtb-card mtb-block", rise !== undefined && "mtb-rise", className)}
+      className={cx("mtb-card mtb-block", ruled && "mtb-block-ruled", ruled === "wide" && "mtb-block-ruled-wide", rise !== undefined && "mtb-rise", className)}
       style={rise !== undefined ? ({ ...style, "--i": rise } as CSSProperties) : style}
       aria-labelledby={`${id}-title`}
     >

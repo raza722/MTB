@@ -314,13 +314,13 @@ export function RegisterPage({ classSection, date, onDate }: RegisterPageProps) 
   const title = `${classSection} register`;
   // Moving between classes, days and printing are reading, so they stay available in an ended session.
   const actions = (
-    <div className="att-inline flex flex-wrap items-start gap-2">
+    <div className="flex flex-wrap items-start gap-2">
       <span className="inline-flex gap-1">
         <IconButton variant="secondary" size="sm" icon="chevronLeft" disabled={at <= 0} onClick={() => goto(list[at - 1]!.classSection)} label={at > 0 ? `Previous class, ${list[at - 1]!.classSection}` : "Previous class"} />
         <IconButton variant="secondary" size="sm" icon="chevronRight" disabled={at < 0 || at >= list.length - 1} onClick={() => goto(list[at + 1]!.classSection)} label={at >= 0 && at < list.length - 1 ? `Next class, ${list[at + 1]!.classSection}` : "Next class"} />
       </span>
       <div className="w-full sm:w-auto">
-        <DatePicker label="Day" value={day} today={today} minDate={span.starts} maxDate={canDayOff ? span.sessionEnds : span.last} onValueChange={(d) => onDate(d && d !== defaultDay ? d : undefined)} />
+        <DatePicker inline label="Day" value={day} today={today} minDate={span.starts} maxDate={canDayOff ? span.sessionEnds : span.last} onValueChange={(d) => onDate(d && d !== defaultDay ? d : undefined)} />
       </div>
       <Button size="sm" icon="printer" disabled={!reg || !!reg.closed || (reg.status === "NOT_MARKED" && !marking)} onClick={() => window.print()}>
         Print

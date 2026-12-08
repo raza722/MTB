@@ -348,8 +348,8 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
               title={STEPS[step]!}
               description={`Step ${step + 1} of ${STEPS.length}`}
               actions={
-                <div className="adm-na-steps">
-                  <Stepper steps={STEPS} current={step} label="Application steps" />
+                <div>
+                  <Stepper steps={STEPS} current={step} label="Application steps" ringed="filled" compact />
                 </div>
               }
               list={step === 3}
@@ -465,7 +465,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                     )}
                   </div>
                 )}
-                {step === 3 && <KeyValue className="adm-na-kv" items={reviewItems()} />}
+                {step === 3 && <KeyValue ruled items={reviewItems()} />}
                 {apply.error && !(apply.error instanceof ApiError && apply.error.field) && <Banner tone="danger">{apiMessage(apply.error)}</Banner>}
               </div>
             </BoardPanel>
@@ -523,7 +523,7 @@ export function NewApplicationPage({ enquiryId }: { enquiryId: string }) {
                       ))}
                     </div>
                   ) : (
-                    checked && <EmptyState className="adm-na-clear" icon="checkCircle" title="No possible duplicates" description="Nobody on record has a matching name, date of birth and father." />
+                    checked && <EmptyState compact tone="success" icon="checkCircle" title="No possible duplicates" description="Nobody on record has a matching name, date of birth and father." />
                   )}
                 </div>
               )}

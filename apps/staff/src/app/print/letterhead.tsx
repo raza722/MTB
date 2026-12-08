@@ -1,7 +1,7 @@
 import type { CampusCode } from "@mtb/api";
 import { formatDate, formatTime } from "@mtb/domain";
 import "./letterhead.css";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import crest from "../../assets/mtb-crest.png";
 
 /**
@@ -62,37 +62,89 @@ export function footerBoxes(note?: string, opts: { pageNoLeft?: boolean } = {}):
  *  - "report" (default): crest at the left, the heading centred and bold, the title centred under it, an optional
  *    line under that (class, merit list…), as on the old reports;
  *  - "certificate": crest centred above the heading, for certificates and letters;
- *  - "slip": a smaller crest and heading for slips several to a page.
+ *  - "slip": a smaller crest and heading for slips several to a page;
+ *  - "compact": the report layout on a 12mm crest with a 12pt heading and a 10.5pt Times title (the old fee slip).
+ *
+ * A document sets its own sizes through the options (headingSize, titleSize, titleFont, titleUnderline, ruled) and its
+ * spacing through `className` on its own class, never by restyling the .mtb-lh-* classes.
  */
-export function Letterhead({ campus, campusName, title, sub, variant = "report", right, titleCase = "upper" }: {
+export function Letterhead({
+  campus,
+  campusName,
+  title,
+  sub,
+  variant = "report",
+  right,
+  titleCase = "upper",
+  className,
+  headingSize,
+  titleSize,
+  titleFont,
+  titleUnderline,
+  ruled,
+}: {
   campus: CampusCode | string;
   campusName?: string;
   title?: ReactNode;
   sub?: ReactNode;
-  variant?: "report" | "certificate" | "slip";
+  variant?: "report" | "certificate" | "slip" | "compact";
   /** Something to show at the top right (a reference number, a photo box…). */
   right?: ReactNode;
   /** "upper" (default) prints the title in capitals as most old reports did; "as-is" keeps it as written ("Journal Voucher"). */
   titleCase?: "upper" | "as-is";
+  /** The document's own class on the letterhead, for its spacing (margin, inset). */
+  className?: string;
+  /** The school name's size in print units, e.g. "9.5pt" (a bank voucher's slip heading). */
+  headingSize?: string;
+  /** The title's size in print units, e.g. "13pt" (exam documents), "15pt" (timetables). */
+  titleSize?: string;
+  /** "serif": the title in Times New Roman, as the old result cards printed it. */
+  titleFont?: "serif";
+  /** The title underlined, as the old consolidated result sheet printed it. */
+  titleUnderline?: boolean;
+  /** A rule under the letterhead (the printed academic calendar). */
+  ruled?: boolean;
 }) {
   const heading = schoolHeading(campus, campusName);
   const titleClass = titleCase === "as-is" ? "mtb-lh-title mtb-lh-title-asis" : "mtb-lh-title";
+  const headingStyle: CSSProperties | undefined = headingSize ? { fontSize: headingSize } : undefined;
+  const titleStyle: CSSProperties | undefined =
+    titleSize || titleFont || titleUnderline
+      ? {
+          ...(titleSize ? { fontSize: titleSize } : {}),
+          ...(titleFont === "serif" ? { fontFamily: '"Times New Roman", Times, serif' } : {}),
+          ...(titleUnderline ? { textDecoration: "underline" } : {}),
+        }
+      : undefined;
+  const rootClass = (...parts: Array<string | false | undefined>) => [...parts, ruled && "mtb-lh-ruled", className].filter(Boolean).join(" ");
   if (variant === "certificate")
     return (
-      <header className="mtb-lh mtb-lh-cert">
+      <header className={rootClass("mtb-lh mtb-lh-cert")}>
         <img src={crest} alt="" className="mtb-lh-crest" />
-        <div className="mtb-lh-heading">{heading}</div>
-        {title && <div className={titleClass}>{title}</div>}
+        <div className="mtb-lh-heading" style={headingStyle}>
+          {heading}
+        </div>
+        {title && (
+          <div className={titleClass} style={titleStyle}>
+            {title}
+          </div>
+        )}
         {sub && <div className="mtb-lh-sub">{sub}</div>}
         {right && <div className="mtb-lh-right">{right}</div>}
       </header>
     );
   return (
-    <header className={variant === "slip" ? "mtb-lh mtb-lh-slip" : "mtb-lh"}>
+    <header className={rootClass("mtb-lh", variant === "slip" && "mtb-lh-slip", variant === "compact" && "mtb-lh-compact")}>
       <img src={crest} alt="" className="mtb-lh-crest" />
       <div className="mtb-lh-text">
-        <div className="mtb-lh-heading">{heading}</div>
-        {title && <div className={titleClass}>{title}</div>}
+        <div className="mtb-lh-heading" style={headingStyle}>
+          {heading}
+        </div>
+        {title && (
+          <div className={titleClass} style={titleStyle}>
+            {title}
+          </div>
+        )}
         {sub && <div className="mtb-lh-sub">{sub}</div>}
       </div>
       {right ? <div className="mtb-lh-right">{right}</div> : <span className="mtb-lh-crest-space" aria-hidden />}

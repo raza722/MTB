@@ -84,8 +84,8 @@ button.tt-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-off
    subject's tint (tt-c0…8 above) and its text in the same hue. Warnings only on request. */
 /* A light rule between rows, lighter than a card's edge (the boards' #e3e8e5; a mix of tokens, so it follows the theme). */
 :is(.tt-ruled, .tt-class-wrap, .tt-week, .tt-side-card, .tt-bell-body, .tt-history) { --tt-rule: color-mix(in srgb, var(--border) 65%, var(--surface-raised)); }
-/* A panel whose heading is ruled off from its body (Bell timings and Generate timings boards). */
-.tt-ruled > .mtb-block-head { padding-bottom: var(--space-4); border-bottom: 1px solid var(--tt-rule); }
+/* A panel whose heading is ruled off from its body (Bell timings and Generate timings boards): Panel's `ruled` option,
+   whose line is the same colour as --tt-rule; .tt-ruled still gives the panel's own rows their --tt-rule. */
 /* The section list sits beside the week when the page is wide enough for the week beside it (as on the board at a
    1440px screen); otherwise it moves above the week as a row of section buttons. The app's sidebar decides how much
    room there is, so this asks the page's own width, not the window's. A week of many periods scrolls sideways. */
@@ -310,9 +310,9 @@ span.tt-swatch { display: inline-block; flex: none; width: 10px; height: 10px; b
   .tt-print-page + .tt-print-page { break-before: page; }
   .tt-print-only tr { break-inside: avoid; }
 }
-/* The old letterhead (app/print/letterhead) with the title in the old title case, then the filter and count line. */
+/* The old letterhead (app/print/letterhead) with the title in the old title case at 15pt (its titleCase and titleSize
+   options), then the filter and count line. */
 .tt-print-head { margin-bottom: 6pt; }
-.tt-print-head .mtb-lh-title { text-transform: none; font-size: 15pt; }
 .tt-print-sub { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12pt; align-items: baseline; padding-left: 20mm; font-size: 12pt; font-weight: 700; }
 .tt-print-season { font-size: 7.5pt; font-weight: 400; }
 /* The old teacher slip: name, then Normal Timing / Periods / lessons / Friday Timing rows. */

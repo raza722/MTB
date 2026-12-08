@@ -6,7 +6,7 @@
  *
  * Order: tokens (generated) → Tailwind theme mapping (generated) → design-system component CSS
  * (MTB Campus bundle.css, unchanged, in the components layer so utilities can still override it)
- * → MTB additions → base.
+ * → MTB additions → component variants (variants.css, last in the layer) → base.
  */
 @import "./tokens.css";
 @import "./accent-navy.css";
@@ -17,6 +17,7 @@
 @import "./responsive.css" layer(components);
 @import "./auth.css" layer(components);
 @import "./interactions.css" layer(components);
+@import "./variants.css" layer(components);
 @import "./motion.css";
 @import "./base.css";
 @import "./field-rows.css";
