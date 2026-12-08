@@ -249,7 +249,7 @@ function TypePanel({ type, onClose }: { type: ExamsType | null; onClose: () => v
                 {tried && papers.length === 0 && <p className="m-0 text-small font-medium text-danger-ink">Add at least one paper, or untick “own papers”.</p>}
               </>
             ) : (
-              <p className="m-0 text-small text-ink-muted">New exams copy the class's subjects (Setup → Subjects).</p>
+              <p className="m-0 text-small text-ink-muted">New exams copy the class's subjects (Setup › Subjects).</p>
             )}
           </fieldset>
         )}

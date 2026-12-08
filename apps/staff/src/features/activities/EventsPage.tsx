@@ -207,12 +207,13 @@ function ListView({ events, loading }: { events: ActivitiesEventSummary[]; loadi
     {
       key: "title",
       header: "Event",
+      // Capped, so a long list of items is cut with "…" instead of widening the table past a laptop screen (audit, 07-Dec-2026).
       render: (e) => (
-        <span className="grid">
+        <span className="grid min-w-0 max-w-[28rem]">
           <span className="mtb-cell-primary">
             {e.title} {e.titleUrdu && <Urdu size="small">{e.titleUrdu}</Urdu>}
           </span>
-          <span className="mtb-cell-secondary truncate">
+          <span className="mtb-cell-secondary truncate" title={`${ACTIVITIES_EVENT_KIND_LABEL[e.kind]} · ${e.items.join(", ")}${ctx.campus === "ALL" ? ` · ${campusLabel(e.campus)}` : ""}`}>
             {ACTIVITIES_EVENT_KIND_LABEL[e.kind]} · {e.items.join(", ")}
             {ctx.campus === "ALL" ? ` · ${campusLabel(e.campus)}` : ""}
           </span>

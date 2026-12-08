@@ -8,7 +8,7 @@ export function resultMessageLines(exam: Pick<ExamDetail, "history">) {
 }
 
 /**
- * Exams → a declared exam → "Result messages". SMS is not switched on yet (the Messages module sends it): declaring with
+ * Exams › a declared exam › "Result messages". SMS is not switched on yet (the Messages module sends it): declaring with
  * "Hold result messages" queues one message per family with a complete result and a guardian mobile, held until SMS
  * starts; a reopen cancels the ones still held. This shows what was held. Sending and resending from here come with
  * the Messages module.

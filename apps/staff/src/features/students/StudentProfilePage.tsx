@@ -64,7 +64,7 @@ import { z } from "zod";
 import { Page, PageHeader, RequirePermission } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { LedgerTable } from "../fees/ledger/LedgerTable";
-import { ReportLinkButton } from "../reports";
+import { ReportLinkButton } from "../reports/links";
 import { ChildExtrasFields, childExtrasSchema, extrasFrom, FamilyExtrasFields, familyExtrasSchema, type ExtrasForm } from "../admissions/extras";
 import { AddressLabelsPanel } from "./documents/AddressLabelsPanel";
 import { AdmissionFormModal } from "./documents/AdmissionFormModal";
@@ -73,9 +73,8 @@ import { StudentFilesPanel } from "./documents/StudentFilesPanel";
 import { StatusChangePanel } from "./movements/StatusChangePanel";
 import { apiMessage, classShortOf, EnrolmentBadge, fieldError, isBoardClass, LoadError, sectionOf, stagger, today } from "./shared";
 
-export type ProfileTab = "enrolment" | "attendance" | "results" | "ledger" | "sms" | "family" | "documents";
-
-export const PROFILE_TABS: ProfileTab[] = ["enrolment", "attendance", "results", "ledger", "sms", "family", "documents"];
+import type { ProfileTab } from "./profile-tabs";
+export { PROFILE_TABS, type ProfileTab } from "./profile-tabs";
 
 const EVENT_LOOK: Record<EnrolmentEvent["kind"], Pick<TimelineItem, "icon" | "tone">> = {
   ADMITTED: { icon: "admissions", tone: "brand" },
@@ -480,7 +479,7 @@ function DeclaredResults({ grNo }: { grNo: string }) {
             density="dense"
             columns={[
               { key: "subject", header: "Subject" },
-              { key: "obtained", header: "Marks", align: "right", render: (s) => (s.absent ? "Absent" : `${s.obtained} / ${s.max}`) },
+              { key: "obtained", header: "Marks", align: "right", render: (s) => (s.absent ? "Absent" : s.obtained === null ? "—" : `${s.obtained} / ${s.max}`) },
               { key: "pct", header: "%", align: "right", render: (s) => (s.obtained === null ? "—" : formatPercent((s.obtained / s.max) * 100)) },
               { key: "grade", header: "Grade", align: "right" },
             ]}

@@ -1,11 +1,12 @@
-import { EXAMS_PAPER_STATUS_LABEL, examsApi, examsQueries, type ExamDetail, type ExamsPaper, type ExamsPaperAction, type ExamsSubject } from "@mtb/api";
-import { formatCount, formatDate, formatDateTime, formatRs, formatSession, formatTime, formatWeekday, type IsoDate } from "@mtb/domain";
+import { clockTime, EXAMS_PAPER_STATUS_LABEL, examsApi, type ExamDetail, type ExamsPaper, type ExamsPaperAction, type ExamsSubject } from "@mtb/api";
+import { formatCount, formatDate, formatDateTime, formatRs, formatSession, formatTime, formatWeekday, plural, type IsoDate } from "@mtb/domain";
 import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, DatePicker, EmptyState, Input, KeyValue, Panel, Select, SidePanel, StatCard, Textarea, Timeline, useToast, type TimelineItem } from "@mtb/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type CSSProperties } from "react";
 import { z } from "zod";
 import { useReadOnly } from "../../app/session";
+import { storeExam } from "./ExamLayout";
 import { errorText, examsToday, PaperBadge, useCanOnExam, useExam } from "./shared";
 
 /** Overview of one exam: where every paper stands, the date sheet, absence fines and the history log. */
@@ -67,7 +68,7 @@ export function ExamOverview() {
         <Banner tone="info" title="Diamond Minds participants, not students.">
           The test centres are the sections here. Register participants, print the result sheet and the top ten, and start admissions in{" "}
           <Link to="/exams/programmes" className="font-medium text-brand-ink underline-offset-2 hover:underline">
-            Exams → Programmes
+            Exams › Programmes
           </Link>
           .
         </Banner>
@@ -76,7 +77,7 @@ export function ExamOverview() {
         <Banner tone="info" title="Applicants, not students.">
           Marks are entered here like any exam. The merit list, offers and admission happen in{" "}
           <Link to="/admissions/merit" className="font-medium text-brand-ink underline-offset-2 hover:underline">
-            Admissions → Merit list
+            Admissions › Merit list
           </Link>
           .
         </Banner>
@@ -185,7 +186,7 @@ export function ExamOverview() {
             columns={[
               { key: "date", header: "Date", width: 150, render: (s) => (s.date ? <span className="grid"><span className="mtb-num">{formatDate(s.date)}</span><span className="mtb-cell-secondary">{formatWeekday(s.date)}</span></span> : <span className="text-ink-muted">Not set</span>) },
               { key: "name", header: "Paper", render: (s) => <span className="mtb-cell-primary">{s.name}</span> },
-              { key: "time", header: "Time", width: 130, render: (s) => (s.startTime ? `${s.startTime}${s.durationMins ? ` · ${s.durationMins} min` : ""}` : "—") },
+              { key: "time", header: "Time", width: 130, render: (s) => (s.startTime ? `${clockTime(s.startTime)}${s.durationMins ? ` · ${s.durationMins} min` : ""}` : "—") },
               { key: "max", header: "Max", align: "right", width: 70, render: (s) => <span className="mtb-num">{s.maxMarks}</span> },
               { key: "sup", header: "Invigilator", width: 170, render: (s) => s.supervisor ?? <span className="text-ink-muted">—</span> },
             ]}
@@ -222,7 +223,7 @@ export function ExamOverview() {
                 { key: "subject", header: "Paper", width: 130, render: (a) => a.subject.name },
                 { key: "fine", header: "Fine", align: "right", width: 110, render: (a) => (a.leave ? <span className="text-small text-ink-muted">On leave</span> : fine > 0 ? <span className="mtb-num">{formatRs(fine)}</span> : "—") },
               ]}
-              footer={fine > 0 ? { who: `${shownFineable.length} papers missed`, fine: formatRs(fine * shownFineable.length) } : undefined}
+              footer={fine > 0 ? { who: `${plural(shownFineable.length, "paper")} missed`, fine: formatRs(fine * shownFineable.length) } : undefined}
             />
           )}
         </Panel>
@@ -253,8 +254,7 @@ function PaperPanel({ exam, paper, editable, onClose }: { exam: ExamDetail; pape
   const act = useMutation({
     mutationFn: (action: ExamsPaperAction) => examsApi.paperAction(exam.id, { classSection: live.classSection, subjectId: live.subjectId, action, ...(action === "RETURN" ? { note } : {}) }),
     onSuccess: (data, action) => {
-      queryClient.setQueryData(examsQueries.detail(exam.id).queryKey, data);
-      void queryClient.invalidateQueries({ queryKey: ["exams"], refetchType: "active" });
+      storeExam(queryClient, data);
       toast(action === "CHECK" ? { title: "Marked as checked", message: `${live.subjectName} · ${live.classSection}` } : { tone: "info", title: "Sent back to the teacher", message: `${live.teacher ?? "The teacher"} sees your note under Teaching › Marks.` });
       onClose();
     },
@@ -366,8 +366,7 @@ function DateSheetPanel({ exam, onClose }: { exam: ExamDetail; onClose: () => vo
         }),
       ),
     onSuccess: (data) => {
-      queryClient.setQueryData(examsQueries.detail(exam.id).queryKey, data);
-      void queryClient.invalidateQueries({ queryKey: ["exams"], refetchType: "active" });
+      storeExam(queryClient, data);
       toast({ title: "Date sheet saved", message: "Reprint it for parents if dates changed." });
       onClose();
     },

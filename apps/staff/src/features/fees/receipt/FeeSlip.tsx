@@ -2,7 +2,7 @@ import { formatDate } from "@mtb/domain";
 import type { ReactNode } from "react";
 import { Letterhead, printStamp } from "../../../app/print/letterhead";
 
-/** "14,800", as the old slip printed amounts (no "Rs"). */
+/** "14,800", as the old slip printed amounts (no "Rs"): the paper's own format, kept apart from formatRs on purpose. */
 export const slipAmount = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 /** "07 - Oct - 2026", the old slip's date (Pakistan time). */

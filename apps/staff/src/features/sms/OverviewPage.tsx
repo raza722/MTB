@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useCan, useCanGroupWide, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
 import { KillSwitch } from "./KillSwitch";
-import { BatchStatus, ChannelLabel, LoadError, MessagesShell, slide, useGo, whenText } from "./shell";
+import { BatchStatus, ChannelLabel, LoadError, MessagesShell, slide, SMS_POLL_MS, useGo, whenText } from "./shell";
 
 const CATEGORY_COLOR: Record<SmsTemplateCategory, string> = {
   NOTICE: "var(--chart-1)",
@@ -29,7 +29,8 @@ export function OverviewPage() {
   const canSend = useCan("sms.send");
   const canPause = useCanGroupWide("sms.pause"); // group-wide switch: an all-campus grant
   const readOnly = useReadOnly();
-  const q = useQuery({ ...smsQueries.overview(ctx), refetchInterval: (s) => (s.state.data && (s.state.data.today.queued > 0 || s.state.data.today.sent > 0) ? 3000 : false) });
+  // It polled every 3 s whenever anything was held or sent today, i.e. all day; held messages never move (audit, 07-Dec-2026).
+  const q = useQuery({ ...smsQueries.overview(ctx), refetchInterval: SMS_POLL_MS });
   const status = useQuery(smsStatusQueries.status());
   const [view, setView] = useState("chart");
   const d = q.data;

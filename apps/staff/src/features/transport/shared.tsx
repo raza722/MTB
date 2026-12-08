@@ -1,5 +1,5 @@
 import { TRANSPORT_DOC_LABEL, type TransportAlert, type TransportRoute } from "@mtb/api";
-import { formatDate } from "@mtb/domain";
+import { formatDate, plural } from "@mtb/domain";
 import { StatusBadge } from "@mtb/ui";
 import type { ReactNode } from "react";
 import type { SubNavItem } from "../../app/shell/SubNav";
@@ -19,7 +19,7 @@ export function TransportShell(props: { title: string; context?: ReactNode; acti
 
 /** "Expired 7 days ago" / "Expires in 12 days" for a vehicle document. */
 export function AlertBadge({ a }: { a: TransportAlert }) {
-  const text = a.days < 0 ? `${TRANSPORT_DOC_LABEL[a.kind]} expired ${formatDate(a.expiresOn)}` : `${TRANSPORT_DOC_LABEL[a.kind]} expires ${a.days === 0 ? "today" : `in ${a.days} days`}`;
+  const text = a.days < 0 ? `${TRANSPORT_DOC_LABEL[a.kind]} expired ${formatDate(a.expiresOn)}` : `${TRANSPORT_DOC_LABEL[a.kind]} expires ${a.days === 0 ? "today" : `in ${plural(a.days, "day")}`}`;
   return <StatusBadge status={a.days < 0 ? "overdue" : a.days <= 14 ? "warning" : "pending"}>{text}</StatusBadge>;
 }
 
@@ -28,7 +28,7 @@ export function DateDue({ date, today }: { date: string; today: string }) {
   return (
     <span className={`mtb-num ${days < 0 ? "font-medium text-status-overdue-ink" : days <= 30 ? "text-warning-ink" : ""}`}>
       {formatDate(date)}
-      {days < 0 ? " · expired" : days <= 30 ? ` · ${days} days` : ""}
+      {days < 0 ? " · expired" : days <= 30 ? ` · ${plural(days, "day")}` : ""}
     </span>
   );
 }

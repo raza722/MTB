@@ -58,10 +58,11 @@ export function CertificatesPage({ eventId, onEvent }: { eventId: string | undef
     {
       key: "for",
       header: "For",
+      // Capped, so a long event title is cut with "…" instead of widening the table past a laptop screen (audit, 07-Dec-2026).
       render: (c) => (
-        <span className="grid">
+        <span className="grid min-w-0 max-w-[28rem]">
           <span>{ACTIVITIES_CERT_TYPE_LABEL[c.type]}</span>
-          <span className="mtb-cell-secondary truncate">
+          <span className="mtb-cell-secondary truncate" title={`${c.eventTitle}${c.item ? ` · ${c.item}` : ""}`}>
             {c.eventTitle}
             {c.item ? ` · ${c.item}` : ""}
           </span>

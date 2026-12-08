@@ -267,6 +267,8 @@ function TodayList() {
   const ctx = useCtx();
   const today = opsToday();
   const q = useQuery(libraryQueries.loans(ctx, { from: today, to: today }));
+  // Every open loan, narrowed here: the loans list's from / to filter the issue date only, so a due-date filter is a
+  // backend ask (audit, 07-Dec-2026).
   const due = useQuery(libraryQueries.loans(ctx, { status: "OPEN" }));
   const dueToday = (due.data ?? []).filter((l) => l.dueOn === today);
   return (

@@ -154,7 +154,7 @@ export function RecordsPage({ studentId, onStudent }: { studentId: string | unde
             </Panel>
             <Panel id="rec-house" title="House history" rise={3}>
               {r.houseHistory.length === 0 ? (
-                <EmptyState icon="flag" title="Not in a house yet" description="Put the student in a house from Houses → Members." />
+                <EmptyState icon="flag" title="Not in a house yet" description="Put the student in a house from Houses › Members." />
               ) : (
                 <ul className="m-0 grid list-none gap-2 p-0">
                   {[...r.houseHistory].reverse().map((h) => (

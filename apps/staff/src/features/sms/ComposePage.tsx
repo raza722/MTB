@@ -757,7 +757,7 @@ function ComposeForm({ search }: { search: ComposeSearch }) {
                   <Input label="Overdue more than" suffix="days" inputMode="numeric" value={minDays} onChange={(e) => setMinDays(e.target.value.replace(/\D/g, ""))} />
                   <AmountInput label="Amount above" value={minAmount} onValueChange={setMinAmount} />
                 </div>
-                <ClassPicker classes={classList} loading={classes.isPending} value={defaulterSections} onChange={setDefaulterSections} label="Only these classes" help="Leave empty for every class. For fee heads and months, send from Fees → Defaulters." />
+                <ClassPicker classes={classList} loading={classes.isPending} value={defaulterSections} onChange={setDefaulterSections} label="Only these classes" help="Leave empty for every class. For fee heads and months, send from Fees › Defaulters." />
               </>
             )}
             {(kind === "CLASS" || kind === "ALL_PARENTS" || kind === "LEFT") && (

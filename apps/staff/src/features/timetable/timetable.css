@@ -36,7 +36,7 @@
   position: relative; width: 100%; height: 100%; min-height: 64px; display: grid; align-content: start; gap: 1px; padding: 6px 8px 6px 10px; text-align: left;
   border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); font: inherit; font-size: 12px; line-height: 16px;
   overflow: hidden; transition: transform 160ms var(--ease-out, ease), box-shadow 160ms ease, border-color 120ms ease;
-  animation: mtb-pop 220ms var(--ease-out, ease) both; animation-delay: calc(var(--i, 0) * 12ms);
+  animation: mtb-scale-in 220ms var(--ease-out, ease) both; animation-delay: calc(var(--i, 0) * 12ms);
 }
 .tt-cell::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--tt-c, transparent); }
 .tt-cell b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -121,7 +121,7 @@ button.tt-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-off
 .tt-facts dd { margin: 0; }
 /* Periods placed: the count, the meter under it across the column, then the free periods. */
 .tt-fact-meter { display: grid; gap: 4px; }
-.tt-fact-meter .mtb-meter { width: 100%; }
+.tt-fact-meter .tt-meter-full { width: 100%; }
 .tt-fact-link { color: var(--brand-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 
 /* The week card: heading, the chosen lesson, then the grid nearly edge to edge. */
@@ -144,7 +144,7 @@ button.tt-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-off
 .tt-pick-issues li svg { margin-top: 1px; }
 .tt-pick-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* A destructive button without a box (Delete lesson, Clear lessons…, Remove timings), as on the boards. */
-.tt-btn-flat.mtb-btn-danger-quiet { border-color: transparent; }
+.tt-btn-flat { border-color: transparent; }
 
 /* The week. Rows are ruled off; cells sit 3px inside their row; today's row is lightly tinted. */
 .tt-week-scroll { overflow-x: auto; padding: 0 var(--space-3) var(--space-3); }
@@ -157,7 +157,7 @@ button.tt-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-off
 .tt-week-period { display: grid; justify-items: center; padding: 6px 8px; text-align: center; }
 .tt-week-period .tt-week-cap { font-size: 11px; letter-spacing: 0.04em; }
 .tt-week-period b { font-size: 14px; line-height: 20px; font-weight: 600; }
-.tt-week-period .mtb-num { font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
+.tt-week-period .tt-week-time { font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
 /* A break: a hatched column through the whole week (a row's break runs over the row's 3px inset too). */
 .tt-week-break { grid-row: 1; background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--surface-sunken) 4px 8px); }
 .tt-week-row:not(.tt-week-headrow) > .tt-week-break { margin: -3px 0; }
@@ -206,7 +206,7 @@ button.tt-cell:focus-visible { outline: 2px solid var(--focus-ring); outline-off
 .tt-subjects td { padding: 8px 16px; border-top: 1px solid var(--tt-rule); vertical-align: middle; }
 .tt-subjects th.tt-num { width: 150px; }
 .tt-subject-count { display: grid; gap: 4px; }
-.tt-subject-count .mtb-meter { width: 100%; }
+.tt-subject-count .tt-meter-full { width: 100%; }
 span.tt-swatch { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--tt-c); }
 /* The section's checks: one tinted line each, green when all is well, amber for a warning, red for a clash. */
 .tt-checks { list-style: none; margin: 0; padding: 0 var(--space-5) var(--space-5); display: grid; gap: var(--space-2); }
@@ -239,7 +239,7 @@ span.tt-swatch { display: inline-block; flex: none; width: 10px; height: 10px; b
 .tt-matrix td.short { background: var(--warning-tint); color: var(--warning-ink); font-weight: 600; }
 .tt-matrix td.over { background: var(--danger-tint); color: var(--danger-ink); font-weight: 600; }
 .tt-matrix td.none { color: var(--ink-subtle); }
-.tt-matrix tbody tr { animation: mtb-slide-in var(--motion-slow, 240ms) var(--ease-out, ease) both; animation-delay: calc(min(var(--i, 0), 20) * 25ms); }
+.tt-matrix tbody tr { animation: mtb-row-in var(--motion-slow, 240ms) var(--ease-out, ease) both; animation-delay: calc(min(var(--i, 0), 20) * 25ms); }
 .tt-matrix tbody tr:hover td { background-color: var(--surface-hover); }
 
 /* ---------- Lists ---------- */
@@ -265,7 +265,7 @@ span.tt-swatch { display: inline-block; flex: none; width: 10px; height: 10px; b
 .tt-preview tbody th { font-weight: 500; }
 .tt-preview tr.is-break > * { background: color-mix(in srgb, var(--surface) 60%, var(--surface-raised)); color: var(--ink-muted); }
 .tt-preview tr.is-off > * { background: var(--surface); }
-.tt-preview tr { animation: mtb-slide-in var(--motion-slow, 240ms) var(--ease-out, ease) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.tt-preview tr { animation: mtb-row-in var(--motion-slow, 240ms) var(--ease-out, ease) both; animation-delay: calc(min(var(--i, 0), 20) * 30ms); }
 
 /* Bell timings: one card per set of timings in the season (board: 16px 18px, 8px between lines, the open one edged
    in brand green). */
@@ -346,11 +346,11 @@ span.tt-swatch { display: inline-block; flex: none; width: 10px; height: 10px; b
 .tt-brk-row > [role="columnheader"] { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-muted); }
 .tt-brk-name { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--ink); white-space: nowrap; }
 .tt-brk-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: 10px; }
-.tt-breaks .mtb-error { margin-top: var(--space-2); }
+.tt-breaks .tt-breaks-error { margin-top: var(--space-2); }
 /* Fit the periods to a closing time: a shaded box, the label and time box at the left, its button at the right, the
    result under both (green when the periods fit). */
 .tt-fit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); align-items: end; padding: var(--space-3) 14px; border-radius: 8px; background: var(--surface); }
-.tt-fit .mtb-input-wrap { max-width: 200px; }
+.tt-fit .tt-fit-time { max-width: 200px; }
 .tt-fit > p { grid-column: 1 / -1; margin: 0; }
 .tt-fit > p.is-ok { color: var(--success-ink); }
 /* Generate timings › Use these times: Name and Season, or the timings to change across both, at the same width. */

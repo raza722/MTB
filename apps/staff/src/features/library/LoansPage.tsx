@@ -1,5 +1,5 @@
 import { libraryQueries, LIBRARY_FINE_STATUS_LABEL, LIBRARY_STAFF_GROUPS, metaQueries, type LibraryLoan, type LibraryLoansQuery } from "@mtb/api";
-import { formatCount, formatDate, formatRs } from "@mtb/domain";
+import { formatDate, formatRs, plural } from "@mtb/domain";
 import { Button, DataTable, DatePicker, EmptyState, Input, Pagination, Segmented, Select, type Column } from "@mtb/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -167,13 +167,13 @@ export function LoansPage() {
             )}
             {type === "STAFF" && <Select label="Staff group" value={staffGroup} onChange={(e) => setStaffGroup(e.target.value)} options={[{ value: "", label: "All staff" }, ...LIBRARY_STAFF_GROUPS.map((g) => ({ value: g, label: g }))]} />}
             <DatePicker label="Issued from" value={from} onValueChange={setFrom} />
-            <DatePicker label="to" value={to} onValueChange={setTo} {...(from ? { minDate: from } : {})} />
+            <DatePicker label="Issued to" value={to} onValueChange={setTo} {...(from ? { minDate: from } : {})} />
             <div className="min-w-[200px] flex-1">
               <Input label="Search" icon="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Book, author, borrower, G.R. or accession" />
             </div>
           </div>
         }
-        footer={rows.length ? { book: <span className="font-semibold">{formatCount(rows.length)} loans</span>, fine: fines > 0 ? <span className="mtb-num font-semibold">{formatRs(fines)} charged</span> : "" } : undefined}
+        footer={rows.length ? { book: <span className="font-semibold">{plural(rows.length, "loan")}</span>, fine: fines > 0 ? <span className="mtb-num font-semibold">{formatRs(fines)} charged</span> : "" } : undefined}
         pagination={rows.length > size ? <Pagination page={page} pageSize={size} total={rows.length} onPageChange={setPage} onPageSizeChange={(s) => { setSize(s); setPage(1); }} /> : undefined}
         empty={<EmptyState icon="book" title="No loans match" description={status === "OVERDUE" ? "Nothing is overdue. Good." : "Change the filters or the dates."} />}
       />

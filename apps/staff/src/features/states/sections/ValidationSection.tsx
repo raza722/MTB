@@ -445,7 +445,7 @@ export function ValidationSection() {
       <Specimen id="jv-balance" rise={2} wide>
         <VoucherSpecimen />
       </Specimen>
-      <Specimen id="marks-max" rise={3} plain below={<p className="m-0 mt-3 text-small text-ink-muted">The exam office's marks grid in the staff app (Exams → an exam → Marks) shows “Maximum is 75.” in the cell the same way.</p>}>
+      <Specimen id="marks-max" rise={3} plain below={<p className="m-0 mt-3 text-small text-ink-muted">The exam office's marks grid in the staff app (Exams › an exam › Marks) shows “Maximum is 75.” in the cell the same way.</p>}>
         <MarksSpecimen />
       </Specimen>
     </StateGroupSection>

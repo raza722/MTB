@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EXAM_DOCS, ExamPrint, type ExamPrintSearch } from "../../../../features/exams/ExamPrint";
+import { ExamPrint } from "../../../../features/exams/ExamPrint";
+import { EXAM_DOCS, type ExamPrintSearch } from "../../../../features/exams/print-options";
 
 const flag = (v: unknown) => v === true || v === "true";
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);

@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { campusLabel } from "./campus";
 import { campusesFor, useCan, useCtx, useRoleLabel, useSessionUser, useSetCtx } from "../session";
+import { useStartPage } from "./nav";
 
 /** "Khalid Campus · Session 2026–27" — every page states what it is showing. */
 export function useContextLine(): string {
@@ -48,8 +49,10 @@ export function Page({ children }: { children: ReactNode }) {
 export function RequirePermission({ permission, page, children }: { permission: Permission; page: string; children: ReactNode }) {
   const allowed = useCan(permission);
   const role = useRoleLabel();
-  // The way back names the page the account actually starts on: a teacher has no dashboard (it opens Teaching › Today).
-  const hasDashboard = useCan("dashboard.view");
+  // The way back is the account's first menu entry: the dashboard for most, Teaching › Today for a teacher, the first
+  // module of a custom role. It always linked to the dashboard, which a role without it could not open either, so the
+  // button reloaded the same refusal (audit, 07-Dec-2026).
+  const start = useStartPage();
   // the tab names the page like every other page, not "MTB Staff" (test run F-033)
   useEffect(() => {
     // "the defaulters list" → "Defaulters list · MTB"
@@ -64,8 +67,8 @@ export function RequirePermission({ permission, page, children }: { permission: 
           role={role}
           page={page}
           action={
-            <Link to="/dashboard" className={buttonClassName({ variant: "primary", size: "sm" })}>
-              {hasDashboard ? "Go to dashboard" : "Go to my start page"}
+            <Link to={start?.to ?? "/settings"} className={buttonClassName({ variant: "primary", size: "sm" })}>
+              {start ? `Go to ${start.to === "/dashboard" ? "the dashboard" : start.label}` : "Go to my settings"}
             </Link>
           }
         />

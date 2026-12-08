@@ -4,15 +4,16 @@ import { AnimatedNumber, Icon, Panel, StatCard, type IconName } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Page, PageHeader, RequirePermission } from "../../../app/shell/page";
+import { useLakhFoot } from "../../../app/preferences";
 import { useCtx } from "../../../app/session";
-import { ReportLinks } from "../../reports";
+import { ReportLinks } from "../../reports/links";
 import { FeesNav, LoadError, slide } from "../shared";
 
 /** The fee office's own pages (work, not reports): each still opens from here. */
 const PAGES: Array<{ to: string; title: string; icon: IconName; what: string }> = [
   { to: "/fees/reports/collection", title: "Daily collection and cash closing", icon: "lock", what: "Close today's cash and see each cashier's closing; the collection reports open from it." },
   { to: "/fees/defaulters", title: "Defaulters and reminders", icon: "alertCircle", what: "Choose who owes, then send the reminder SMS in English or Urdu." },
-  { to: "/fees/candidates", title: "Candidate (test) fees", icon: "admissions", what: "Take test fees and print the candidate fee slip." },
+  { to: "/fees/candidates", title: "Test fees", icon: "admissions", what: "Take test fees and print the test fee slip." },
   { to: "/fees/vouchers", title: "Voucher runs", icon: "file", what: "Every run of bank vouchers with how many are paid, part paid or overdue." },
   { to: "/fees/concessions", title: "Concessions and scholarships", icon: "award", what: "Ask for, approve and end concessions; siblings found automatically." },
   { to: "/fees/fines", title: "Fines, waivers and extra time", icon: "clock", what: "Late-fine rule per campus, waiver requests and student fines." },
@@ -20,6 +21,7 @@ const PAGES: Array<{ to: string; title: string; icon: IconName; what: string }> 
 ];
 
 export function ReportsPage() {
+  const lakh = useLakhFoot();
   const ctx = useCtx();
   const navigate = useNavigate();
   const q = useQuery(feeSetupQueries.overview(ctx));
@@ -32,7 +34,7 @@ export function ReportsPage() {
         <FeesNav />
         {q.isError && <LoadError what="Today's figures" error={q.error} onRetry={() => void q.refetch()} />}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Collected today" icon="receipt" loading={q.isLoading} value={<AnimatedNumber value={o?.today.amount ?? 0} format={formatRs} />} foot={`${formatCount(o?.today.receipts ?? 0)} receipts`} onClick={() => void navigate({ to: "/reports/$reportId", params: { reportId: "fee-daily-summary" } })} />
+          <StatCard label="Collected today" icon="receipt" loading={q.isLoading} value={<AnimatedNumber value={o?.today.amount ?? 0} format={formatRs} />} foot={lakh(o?.today.amount ?? 0, `${formatCount(o?.today.receipts ?? 0)} receipts`)} onClick={() => void navigate({ to: "/reports/$reportId", params: { reportId: "fee-daily-summary" } })} />
           <StatCard
             label="This month"
             icon="trendUp"
@@ -40,7 +42,7 @@ export function ReportsPage() {
             value={<AnimatedNumber value={o?.month.collected ?? 0} format={formatRs} />}
             meter={pct}
             meterLabel={`${formatPercent(pct, 0)} of the ${formatRs(o?.month.target ?? 0)} target`}
-            foot={`${formatPercent(pct, 0)} of ${formatRs(o?.month.target ?? 0)}`}
+            foot={lakh(o?.month.collected ?? 0, `${formatPercent(pct, 0)} of ${formatRs(o?.month.target ?? 0)}`)}
             onClick={() => void navigate({ to: "/reports/$reportId", params: { reportId: "fee-monthly-target" } })}
           />
           <StatCard label="Students with overdue fees" icon="alertCircle" tone="warning" loading={q.isLoading} value={<AnimatedNumber value={o?.defaulters.students ?? 0} format={formatCount} />} foot={`${formatRs(o?.defaulters.amount ?? 0)} with late fine`} onClick={() => void navigate({ to: "/fees/defaulters" })} />

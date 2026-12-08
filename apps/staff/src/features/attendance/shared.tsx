@@ -1,12 +1,13 @@
-import { ApiError, attendanceQueries, CURRENT_SESSION, type RegisterCode } from "@mtb/api";
+import { attendanceQueries, CURRENT_SESSION, type RegisterCode } from "@mtb/api";
 import { formatPercent, formatSession, pakistanToday, type AttendanceCode, type IsoDate } from "@mtb/domain";
-import { AnimatedNumber, Banner, Button, buttonClassName, EmptyState, StatusBadge, type AttendanceStatus } from "@mtb/ui";
+import { AnimatedNumber, buttonClassName, EmptyState, StatCard, StatusBadge, type AttendanceStatus } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { footerBoxes, Letterhead } from "../../app/print/letterhead";
+import { CREST_SRC, footerBoxes, Letterhead } from "../../app/print/letterhead";
 import { Page, PageHeader } from "../../app/shell/page";
 import { SubNav, type SubNavItem } from "../../app/shell/SubNav";
 import "./attendance.css";
@@ -128,26 +129,8 @@ export function lastOpenDay(d: IsoDate, weeklyOff: number[]): IsoDate {
 /** A class teacher's name, or "—" while the section has none. */
 export const teacherText = (name: string | undefined) => (name ? name : "—");
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.isNetwork ? "No response from the server. Check the connection and try again." : e.message;
-  return "Something went wrong. Try again.";
-}
-
-export function QueryError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} could not be loaded.`}
-      actions={
-        <Button size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
+/** One wording for failed requests in every module. */
+export { errorText, LoadError as QueryError } from "../../app/shell/load-error";
 
 export const CODE_STATUS: Record<AttendanceCode, AttendanceStatus> = { P: "present", A: "absent", L: "leave", LT: "late", H: "holiday" };
 
@@ -206,6 +189,56 @@ export function PctValue({ value }: { value: number | null | undefined }) {
 export const pctMeter = (value: number | null | undefined, meterLabel: string) => (value === null || value === undefined ? {} : { meter: value, meterLabel });
 
 export const stagger = (i: number) => ({ "--i": i }) as CSSProperties;
+
+/**
+ * A KPI row whose figures can't come: the tiles' labels with "—", in place of loading tiles that never ended when the
+ * request failed or there was nothing to ask for (audit, 07-Dec-2026).
+ */
+export function KpiPlaceholders({ labels, foot }: { labels: string[]; foot: string }) {
+  return (
+    <>
+      {labels.map((label, i) => (
+        <div key={label} style={stagger(i)}>
+          <StatCard label={label} value="—" foot={foot} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
+ * A printout that mounts only while it prints: the hidden copy was rebuilt with every change on the page (audit,
+ * 07-Dec-2026). `print()` mounts it, then opens the print dialog; Ctrl+P mounts it before the browser lays out the
+ * pages; it goes when the dialog closes. What prints is unchanged.
+ */
+export function usePrintOnDemand() {
+  const [printing, setPrinting] = useState(false);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    // The crest is in the browser's memory before a sheet mounts, so the letterhead prints with it.
+    new Image().src = CREST_SRC;
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
+  useEffect(() => {
+    if (!asked) return;
+    const t = window.setTimeout(() => window.print(), 80);
+    return () => window.clearTimeout(t);
+  }, [asked]);
+  return {
+    printing,
+    print: () => {
+      setPrinting(true);
+      setAsked((n) => n + 1);
+    },
+  };
+}
 
 /** The register codes in the order staff mark them. */
 export const MARK_ORDER: RegisterCode[] = ["P", "A", "L", "LT"];

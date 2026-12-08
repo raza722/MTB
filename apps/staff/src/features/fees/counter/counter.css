@@ -1,6 +1,7 @@
 /* Fee counter payment box (design of 20-Nov-2026). */
 .fee-pay-hero { display: grid; gap: var(--space-1); padding: var(--space-4) var(--space-5); background: var(--brand-tint); color: var(--brand-ink); }
-.fee-pay-hero .mtb-label { color: inherit; }
+/* The hero's label in the hero's ink, by its own class (the page no longer restyles .mtb-label; audit, 07-Dec-2026). */
+.fee-pay-hero-label { color: inherit; }
 .fee-pay-total { font-size: 34px; line-height: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .fee-method { min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease; }

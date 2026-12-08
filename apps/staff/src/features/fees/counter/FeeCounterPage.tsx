@@ -66,6 +66,10 @@ function CounterBody({ grNo, setGr }: { grNo: string; setGr: (gr: string | undef
   const searchRef = useRef<HTMLInputElement>(null);
   const firstPaymentField = useRef<HTMLInputElement>(null);
   const data = useQuery(feesQueries.counter(ctx, grNo));
+  // Last receipts' ledger is asked for with the counter, not after it: the card mounts once the counter has answered,
+  // and only then started its own request (audit, 07-Dec-2026). It is the whole session's ledger for three receipts:
+  // there is no short "latest receipts" endpoint yet.
+  useQuery({ ...feesQueries.ledger(grNo, ctx.session), enabled: Boolean(grNo) });
   const state = useFeeCounter(data.data);
   const [reviewing, setReviewing] = useState(false);
   const [posted, setPosted] = useState<Receipt | null>(null);
@@ -257,11 +261,11 @@ export function FeeCounterPage({ grNo, setGr }: { grNo: string; setGr: (gr: stri
   // (accountant, principal, admin) go to /fees, which sends them to reports or vouchers.
   if (!collect && view) return <Navigate to="/fees" replace />;
   return (
-    <RequirePermission permission="fees.collect" page="the fee counter">
+    <RequirePermission permission="fees.collect" page="the cash counter">
       <Page>
         <PageHeader title="Cash counter" actions={grNo ? <Button icon="students" onClick={() => navigate({ to: "/students/$grNo", params: { grNo } })}>Student profile</Button> : undefined} />
         <FeesNav />
-        <RequireSingleCampus action="the fee counter">
+        <RequireSingleCampus action="the cash counter">
           <CounterBody grNo={grNo} setGr={setGr} />
         </RequireSingleCampus>
       </Page>

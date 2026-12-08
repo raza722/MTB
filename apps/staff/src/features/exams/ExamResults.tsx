@@ -1,14 +1,18 @@
 import { examsApi, examsPassMark, examsQueries, examsSits, EXAMS_DEFAULT_PASS_RULES, EXAMS_RESULT_LABEL, type ExamDetail, type ExamsMark, type ExamsResultRow } from "@mtb/api";
 import { formatPercent } from "@mtb/domain";
-import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, EmptyState, Input, KeyValue, Segmented, Select, SidePanel, StatCard, StatusBadge, Textarea, useToast, type Column } from "@mtb/ui";
+import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, EmptyState, Input, KeyValue, Pagination, Segmented, Select, SidePanel, StatCard, StatusBadge, Textarea, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { useReadOnly } from "../../app/session";
+import { storeExam } from "./ExamLayout";
 import { errorText, markText, ordinal, ResultBadge, useCanOnExam, useExam } from "./shared";
 
 type SortKey = "position" | "name" | "roll";
+
+/** Rows a page: "Whole class" of a big exam is hundreds of candidates × every subject (audit, 07-Dec-2026). */
+const PAGE_SIZE = 25;
 
 function MarkCell({ mark, pass }: { mark: ExamsMark; pass: number }) {
   if (mark === null) return <span className="inline-flex rounded-sm bg-warning-tint px-1.5 text-small font-medium text-warning-ink">Missing</span>;
@@ -33,6 +37,7 @@ export function ExamResults() {
   const [section, setSection] = useState("ALL");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("position");
+  const [page, setPage] = useState(1);
   const [open, setOpen] = useState<ExamsResultRow | null>(null);
   const rules = exam.passRules ?? EXAMS_DEFAULT_PASS_RULES;
   const declared = exam.status === "DECLARED";
@@ -115,6 +120,11 @@ export function ExamResults() {
     { key: "result", header: "Result", width: 110, render: (r) => <ResultBadge result={r.result} /> },
   ];
 
+  // A new search, section or sort starts again at page 1; the averages below still cover every row that matches.
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const pageNow = Math.min(page, pages);
+  const pageRows = visible.length > PAGE_SIZE ? visible.slice((pageNow - 1) * PAGE_SIZE, pageNow * PAGE_SIZE) : visible;
+
   const footer: Record<string, string> = { name: `Average of ${visible.length}` };
   for (const s of exam.subjects) {
     const vals = visible.map((r) => r.marks[s.id]).filter((m): m is number => typeof m === "number");
@@ -135,7 +145,7 @@ export function ExamResults() {
       <DataTable
         caption={`${exam.name} results`}
         columns={columns}
-        rows={visible}
+        rows={pageRows}
         density="dense"
         maxHeight={600}
         footer={footer}
@@ -145,16 +155,44 @@ export function ExamResults() {
           <>
             <div className="flex flex-wrap items-center gap-3">
               <div className="w-full sm:w-60">
-                <Input aria-label={`Search ${candidate.toLowerCase()}s`} placeholder={`Search ${candidate.toLowerCase()} or number`} icon="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <Input
+                  aria-label={`Search ${candidate.toLowerCase()}s`}
+                  placeholder={`Search ${candidate.toLowerCase()} or number`}
+                  icon="search"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
+                />
               </div>
-              {sections.length > 1 && <Segmented aria-label="Section" value={section} onChange={setSection} options={[{ value: "ALL", label: "Whole class" }, ...sections.map((s) => ({ value: s, label: s }))]} />}
+              {sections.length > 1 && (
+                <Segmented
+                  aria-label="Section"
+                  value={section}
+                  onChange={(v) => {
+                    setSection(v);
+                    setPage(1);
+                  }}
+                  options={[{ value: "ALL", label: "Whole class" }, ...sections.map((s) => ({ value: s, label: s }))]}
+                />
+              )}
             </div>
             <div className="w-full sm:w-48">
-              <Select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} options={[{ value: "position", label: "Sort by position" }, { value: "name", label: "Sort by name" }, { value: "roll", label: "Sort by roll number" }]} />
+              <Select
+                aria-label="Sort by"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value as SortKey);
+                  setPage(1);
+                }}
+                options={[{ value: "position", label: "Sort by position" }, { value: "name", label: "Sort by name" }, { value: "roll", label: "Sort by roll number" }]}
+              />
             </div>
           </>
         }
         empty={<EmptyState icon="search" title="No one matches" description="Clear the search or choose another section." />}
+        pagination={visible.length > PAGE_SIZE ? <Pagination page={pageNow} pageSize={PAGE_SIZE} total={visible.length} onPageChange={setPage} /> : undefined}
       />
       <p className="m-0 text-small text-ink-muted">
         Pass mark: {rules.subjectPassPercent}% in every subject and {rules.overallPassPercent}% overall; failing {rules.supplyMaxSubjects} subjects or fewer means a re-sit. Marks in red are below the pass mark. Equal percentages share a position.{" "}
@@ -191,8 +229,7 @@ function StudentResultPanel({ exam, row, onClose }: { exam: ExamDetail; row: Exa
   const act = useMutation({
     mutationFn: (r: string | null) => examsApi.withhold(exam.id, row.id, r),
     onSuccess: (data, r) => {
-      queryClient.setQueryData(examsQueries.detail(exam.id).queryKey, data);
-      void queryClient.invalidateQueries({ queryKey: ["exams"], refetchType: "active" });
+      storeExam(queryClient, data);
       toast(r === null ? { title: "Result released", message: `${row.name}'s result will be declared with the others.` } : { tone: "info", title: "Result withheld", message: `${row.name}'s result won't show in the parent portal until released.` });
       setWithholding(false);
     },

@@ -14,7 +14,7 @@ import {
   type LibraryTitleDetail,
   type OperationsPerson,
 } from "@mtb/api";
-import { formatCount, formatDate, formatRs } from "@mtb/domain";
+import { formatCount, formatDate, formatRs, plural } from "@mtb/domain";
 import {
   AmountInput,
   Banner,
@@ -41,11 +41,11 @@ import {
 } from "@mtb/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { z } from "zod";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { CampusNote, DocHead, errorCode, errorField, errorText, languageLabel, LoadError, opsToday, PersonPicker, Spine, StaleNote, usePrinter, validate } from "./common";
+import { CampusNote, DocHead, errorCode, errorField, errorText, languageLabel, LoadError, opsToday, PersonPicker, Spine, StaleNote, usePaging, usePrinter, validate } from "./common";
 import { CopyStatusBadge, LibraryShell, LoanStatus, MemberLink, TitleText } from "./shared";
 
 /* ---------------------------------------------------------------- Title form */
@@ -607,7 +607,12 @@ function ShelfListCabinet({ cab, titles }: { cab: LibrarySetup["cabinets"][numbe
 /** Every copy, cabinet by cabinet, with when it was placed and any write-off (legacy "Book info cabinet wise"). */
 function CopiesByCabinet({ rows, subtitle, campus }: { rows: LibraryCopyRow[]; subtitle: string; campus: string }) {
   const byCabinet = new Map<string, LibraryCopyRow[]>();
-  for (const r of rows) byCabinet.set(r.cabinetId ?? "", [...(byCabinet.get(r.cabinetId ?? "") ?? []), r]);
+  // Pushed into each cabinet's list: copying the list for every copy grew with the square of the library (audit, 07-Dec-2026).
+  for (const r of rows) {
+    const list = byCabinet.get(r.cabinetId ?? "");
+    if (list) list.push(r);
+    else byCabinet.set(r.cabinetId ?? "", [r]);
+  }
   return (
     <div className="ops-doc ops-lib">
       <DocHead title="Book Information Cabinet Wise" subtitle={`${subtitle} · ${rows.length} copies`} campus={campus} />
@@ -823,8 +828,10 @@ export function CataloguePage({ openTitle, setOpenTitle, author = "", setAuthor 
   const [copiesFor, setCopiesFor] = useState(false);
   const [printErr, setPrintErr] = useState<string | null>(null);
   const printer = usePrinter();
+  // Typing stays quick on a large catalogue: the list follows the search a moment later, 25 titles a page (audit, 07-Dec-2026).
+  const typed = useDeferredValue(search);
   const rows = useMemo(() => {
-    const s = search.trim().toLowerCase();
+    const s = typed.trim().toLowerCase();
     return (q.data ?? [])
       .filter((t) => !s || `${t.title} ${t.titleUr} ${t.authors.join(" ")} ${t.publisher} ${t.isbn}`.toLowerCase().includes(s))
       .filter((t) => !author || t.authors.includes(author))
@@ -832,7 +839,8 @@ export function CataloguePage({ openTitle, setOpenTitle, author = "", setAuthor 
       .filter((t) => !lang || t.language === lang)
       .filter((t) => !libraryId || t.libraryIds.includes(libraryId))
       .filter((t) => (avail === "SHELF" ? t.available > 0 : avail === "OUT" ? t.available === 0 && t.onLoan > 0 : avail === "UNUSED" ? t.outOfUse > 0 : true));
-  }, [q.data, search, author, subject, lang, libraryId, avail]);
+  }, [q.data, typed, author, subject, lang, libraryId, avail]);
+  const paged = usePaging(rows, [typed, author, subject, lang, libraryId, avail, ctx.campus, ctx.session].join("\u0000"));
   const totals = { titles: rows.length, copies: rows.reduce((a, t) => a + t.copies, 0) };
   const campusName = campusLabel(ctx.campus);
   const anyFilter = Boolean(search || subject || lang || avail || libraryId || author);
@@ -840,8 +848,10 @@ export function CataloguePage({ openTitle, setOpenTitle, author = "", setAuthor 
   const printGeneral = async () => {
     setPrintErr(null);
     try {
-      // The price of one copy: what the latest copy of each title cost.
-      const copies = await qc.fetchQuery(libraryQueries.copies(ctx, {}));
+      // The price of one copy: what the latest copy of each title cost. Titles carry no price, so the copies are read:
+      // copies already loaded are reused, and with a subject chosen only its copies are fetched (every copy of a title
+      // shares its subject, so the prices are the same) (audit, 07-Dec-2026).
+      const copies = await qc.ensureQueryData(libraryQueries.copies(ctx, subject ? { categoryId: subject } : {}));
       const price = new Map<string, number>();
       for (const c of copies) price.set(c.titleId, c.cost);
       printer.print(<GeneralBooksList titles={rows} price={price} subtitle={filterText || "Every title"} campus={campusName} />, "A4L");
@@ -920,12 +930,13 @@ export function CataloguePage({ openTitle, setOpenTitle, author = "", setAuthor 
             </Button>
           }
         >
-          {formatCount(rows.length)} titles match. Opened from the authors' list.
+          {plural(rows.length, "title")} {rows.length === 1 ? "matches" : "match"}. Opened from the authors' list.
         </Banner>
       )}
       <DataTable
         caption="Library catalogue"
-        rows={rows}
+        rows={paged.rows}
+        pagination={paged.pagination}
         loading={q.isLoading}
         columns={columns}
         onRowClick={(t) => setOpenTitle(t.id)}
@@ -951,7 +962,7 @@ export function CataloguePage({ openTitle, setOpenTitle, author = "", setAuthor 
               ]}
             />
             <span className="ml-auto self-center text-small text-ink-muted">
-              {formatCount(totals.titles)} titles · {formatCount(totals.copies)} copies
+              {plural(totals.titles, "title")} · {plural(totals.copies, "copy", "copies")}
             </span>
           </div>
         }
@@ -1005,7 +1016,7 @@ export function CataloguePage({ openTitle, setOpenTitle, author = "", setAuthor 
         Copies sold or given away are withdrawn, not deleted, so their borrowing history stays.{" "}
         <Link to="/library/setup" className={buttonClassName({ variant: "ghost", size: "sm" })}>
           <Icon name="settings" size={14} />
-          Cabinets, subjects and fine rules
+          Shelves and rules
         </Link>
       </p>
     </LibraryShell>

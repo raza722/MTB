@@ -9,6 +9,7 @@ import { PrintSheet, printNow } from "../students/documents/print";
 import { Page, PageHeader, RequireSingleCampus } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { IssueDocumentPanel } from "../students/documents/IssueDocumentPanel";
+import { useClientPages } from "../fees/client-pages";
 import { LoadError, stagger } from "../students/shared";
 import { AdmitPanel } from "./AdmitPanel";
 import { ApplicantPanel } from "./ApplicantPanel";
@@ -30,6 +31,8 @@ export function OffersPage() {
   const canEdit = useCan("students.edit");
   const readOnly = useReadOnly();
   // Only the two stages this page lists, every page of each (the pipeline is paged, contract C8).
+  // The admitted table filters by placement section and admission date, which the pipeline can't (yet) filter or sort
+  // by on the server, so both stages still come whole; the admitted table shows them a page at a time (audit, 07-Dec-2026).
   const offeredQ = useQuery(admissionsQueries.pipelineAll(ctx, { stage: ["OFFERED"] }));
   const admittedQ = useQuery(admissionsQueries.pipelineAll(ctx, { stage: ["ADMITTED"] }));
   const pipeline = { data: offeredQ.data && admittedQ.data ? offeredQ.data : undefined, isError: offeredQ.isError || admittedQ.isError, error: offeredQ.error ?? admittedQ.error, isLoading: offeredQ.isLoading || admittedQ.isLoading, refetch: () => Promise.all([offeredQ.refetch(), admittedQ.refetch()]) };
@@ -162,6 +165,8 @@ export function OffersPage() {
     },
   ];
 
+  const admittedPages = useClientPages(admitted, admittedCols, [cls, section, from, to, ctx.campus, ctx.session]);
+
   return (
     <Page>
       <PageHeader title="Offers & admission" />
@@ -169,7 +174,7 @@ export function OffersPage() {
       {pipeline.isError && <LoadError what="offers" error={pipeline.error} onRetry={() => void pipeline.refetch()} />}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="mtb-rise" style={stagger(1)}>
-          <StatCard label="Offers waiting" icon="send" tone="warning" loading={!pipeline.data} value={pipeline.data ? <AnimatedNumber value={offered.length} format={formatCount} /> : undefined} foot={`${urgent} ending within two days`} />
+          <StatCard label="Offers waiting" icon="send" tone="warning" loading={!pipeline.data} value={pipeline.data ? <AnimatedNumber value={offered.length} format={formatCount} /> : undefined} foot={`${formatCount(urgent)} ending within two days`} />
         </div>
         <div className="mtb-rise" style={stagger(2)}>
           <StatCard label="Admitted through Admissions" icon="checkCircle" loading={!pipeline.data} value={pipeline.data ? <AnimatedNumber value={admittedAll.length} format={formatCount} /> : undefined} {...(pipeline.data?.admittedThisWeek ? { delta: pipeline.data.admittedThisWeek, deltaLabel: `+${pipeline.data.admittedThisWeek} this week` } : {})} foot="this session, on their student records" />
@@ -186,13 +191,13 @@ export function OffersPage() {
         id="admitted"
         rise={5}
         title="Admitted this session"
-        description={`New students with their G.R. numbers · ${scope} · total ${admitted.length}`}
+        description={`New students with their G.R. numbers · ${scope} · total ${formatCount(admitted.length)}`}
         flush
         actions={
           <div className="flex flex-wrap gap-2">
             {canEdit && !readOnly && (
               <Button size="sm" icon="receipt" disabled={tickedGr.length === 0} onClick={() => setBulkSlips(tickedGr)}>
-                Print slips for selected{tickedGr.length ? ` · ${tickedGr.length}` : ""}
+                Print slips for selected{tickedGr.length ? ` · ${formatCount(tickedGr.length)}` : ""}
               </Button>
             )}
             <Button size="sm" icon="printer" disabled={admitted.length === 0} onClick={() => setPrintList(true)}>
@@ -206,8 +211,11 @@ export function OffersPage() {
       >
         <DataTable
           caption="Admitted"
-          columns={admittedCols}
-          rows={admitted}
+          columns={admittedPages.columns}
+          rows={admittedPages.rows}
+          sort={admittedPages.sort}
+          onSortChange={admittedPages.onSortChange}
+          pagination={admittedPages.pagination}
           loading={pipeline.isLoading}
           onRowClick={(a) => setViewing(a.id)}
           stickyHeader={false}
@@ -234,7 +242,7 @@ export function OffersPage() {
               <div className="w-full sm:w-44">
                 <DatePicker label="Admitted to" value={to} onValueChange={setTo} error={rangeBad ? "Must be on or after the first date." : undefined} />
               </div>
-              <span className="pb-2 text-small text-ink-muted">Total students: {admitted.length}</span>
+              <span className="pb-2 text-small text-ink-muted">Total students: {formatCount(admitted.length)}</span>
             </div>
           }
           empty={<EmptyState icon="admissions" title={admittedAll.length ? "Nobody admitted in this selection" : "Nobody admitted yet"} description={admittedAll.length ? "Change the class, section or dates." : "Students admitted this session appear here."} />}

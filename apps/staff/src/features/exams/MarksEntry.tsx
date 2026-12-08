@@ -1,9 +1,10 @@
-import { examsApi, examsQueries, examsSits, type ExamDetail, type ExamsMark } from "@mtb/api";
+import { examsApi, examsQueries, examsSits, type ExamDetail, type ExamsMark, type ExamsMarksInput, type ExamsMarksSaved } from "@mtb/api";
 import { formatPercent, formatTime } from "@mtb/domain";
 import { Banner, Button, Checkbox, cx, Panel, Segmented, Select, ShortcutHints, Spinner, StatusBadge, useToast } from "@mtb/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { useReadOnly } from "../../app/session";
+import { storeExam } from "./ExamLayout";
 import { cellText, MarksGrid, parseCell, type GridCol, type GridRow, type GridValues } from "./MarksGrid";
 import { errorText, PaperBadge, useCanOnExam, useExam } from "./shared";
 import { useAutosave, type AutosaveState } from "./useAutosave";
@@ -32,6 +33,9 @@ export function MarksEntry({ search, onSearch }: { search: MarksSearch; onSearch
   const locked = declared || readOnly || !canManage;
   const why = declared ? "Results are declared, so marks are locked. Ask for the results to be reopened to correct a mark." : readOnly ? "Past sessions are read-only." : !canManage ? "Your role can view marks but not change them." : null;
   const where = programme ? (shown.length === 0 ? "no centre ticked" : shown.length === exam.classes.length ? "every centre" : shown.length === 1 ? shown[0]! : `${shown.length} centres`) : section;
+  // Participants per centre, counted in one pass rather than once per checkbox (audit, 07-Dec-2026).
+  const perCentre = new Map<string, number>();
+  if (programme) for (const r of exam.rows) perCentre.set(r.classSection, (perCentre.get(r.classSection) ?? 0) + 1);
 
   return (
     <>
@@ -63,7 +67,7 @@ export function MarksEntry({ search, onSearch }: { search: MarksSearch; onSearch
               {exam.classes.map((c) => (
                 <Checkbox
                   key={c}
-                  label={`${c} · ${exam.rows.filter((r) => r.classSection === c).length}`}
+                  label={`${c} · ${perCentre.get(c) ?? 0}`}
                   checked={centres.includes(c)}
                   onChange={(e) => setCentres((list) => (e.target.checked ? [...list, c] : list.filter((x) => x !== c)))}
                 />
@@ -88,6 +92,28 @@ function rollError(rolls: Record<string, string>, id: string): string | undefine
   if (!/^\d{4,9}$/.test(v)) return "A board roll no. is 4 to 9 digits.";
   if (Object.entries(rolls).some(([o, n]) => o !== id && n === v)) return "Another candidate has this roll no.";
   return undefined;
+}
+
+/** The exam with one save applied: the marks and board roll nos. sent, the paper's new counts and the exam's missing marks. */
+function withSaved(exam: ExamDetail, body: ExamsMarksInput, saved: ExamsMarksSaved): ExamDetail {
+  const rolls = body.boardRollNos ?? {};
+  // The server answers no paper when it can't find one.
+  const paper = saved.paper as ExamsMarksSaved["paper"] | null;
+  return {
+    ...exam,
+    missingMarks: saved.missingMarks,
+    rows: exam.rows.map((r) => {
+      if (r.classSection !== body.classSection || !(r.id in body.marks || r.id in rolls)) return r;
+      const next = { ...r, marks: r.id in body.marks ? { ...r.marks, [body.subjectId]: body.marks[r.id] ?? null } : r.marks };
+      if (r.id in rolls) {
+        // "" clears the board roll no.
+        if (rolls[r.id]) next.boardRollNo = rolls[r.id];
+        else delete next.boardRollNo;
+      }
+      return next;
+    }),
+    ...(paper && exam.papers ? { papers: exam.papers.map((p) => (p.classSection === paper.classSection && p.subjectId === paper.subjectId ? paper : p)) } : {}),
+  };
 }
 
 function initialValues(exam: ExamDetail, sections: string[]): GridValues {
@@ -173,9 +199,17 @@ function SectionGrid({ exam, sections, subject, locked }: { exam: ExamDetail; se
         entry.marks[rowId] = parsed.value;
         byPaper.set(key, entry);
       }
-      for (const body of byPaper.values()) await examsApi.saveMarks(exam.id, body);
-      for (const [cs, boardRollNos] of rollsBySection) await examsApi.saveMarks(exam.id, { classSection: cs, subjectId: exam.subjects[0]!.id, marks: {}, boardRollNos });
-      void queryClient.invalidateQueries({ queryKey: ["exams"], refetchType: "active" });
+      // Each save is copied into the exam held in memory, so switching section shows what was typed without fetching the
+      // whole exam (every row × mark) again after every pause in typing (audit, 07-Dec-2026).
+      const store = (body: ExamsMarksInput, saved: ExamsMarksSaved) => queryClient.setQueryData(examsQueries.detail(exam.id).queryKey, (old) => (old ? withSaved(old, body, saved) : old));
+      for (const body of byPaper.values()) store(body, await examsApi.saveMarks(exam.id, body));
+      for (const [cs, boardRollNos] of rollsBySection) {
+        const body = { classSection: cs, subjectId: exam.subjects[0]!.id, marks: {}, boardRollNos };
+        store(body, await examsApi.saveMarks(exam.id, body));
+      }
+      // Totals, grades and positions are worked out by the server: the exam and the lists and reports built on its
+      // marks are marked out of date, and fetched again when a page that shows them is opened, not on every save.
+      void queryClient.invalidateQueries({ queryKey: ["exams"], refetchType: "none" });
       if (rollsBySection.size) void queryClient.invalidateQueries({ queryKey: ["students"] });
     },
     [exam.id, exam.subjects, queryClient, sectionOf, values, rolls],
@@ -185,8 +219,7 @@ function SectionGrid({ exam, sections, subject, locked }: { exam: ExamDetail; se
   const check = useMutation({
     mutationFn: (subjectId: string) => examsApi.paperAction(exam.id, { classSection: section, subjectId, action: "CHECK" }),
     onSuccess: (data, subjectId) => {
-      queryClient.setQueryData(examsQueries.detail(exam.id).queryKey, data);
-      void queryClient.invalidateQueries({ queryKey: ["exams"], refetchType: "active" });
+      storeExam(queryClient, data);
       toast({ title: "Marked as checked", message: `${exam.subjects.find((s) => s.id === subjectId)?.name ?? ""} · ${section}` });
     },
   });

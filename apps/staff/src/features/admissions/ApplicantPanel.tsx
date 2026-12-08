@@ -46,7 +46,7 @@ export function ApplicantPanel({ id, onClose, onAdmit }: { id: string | null; on
     void queryClient.invalidateQueries({ queryKey: admissionsQueries.all() });
     toast({ title, ...(message ? { message } : {}) });
   };
-  const fee = useMutation({ mutationFn: () => admissionsApi.recordFee(a!.id, newIdempotencyKey()), onSuccess: (n) => done(n, "Candidate fee recorded", [n.fee?.receiptNo, n.fee ? formatRs(n.fee.amount) : ""].filter(Boolean).join(" · ")) });
+  const fee = useMutation({ mutationFn: () => admissionsApi.recordFee(a!.id, newIdempotencyKey()), onSuccess: (n) => done(n, "Test fee recorded", [n.fee?.receiptNo, n.fee ? formatRs(n.fee.amount) : ""].filter(Boolean).join(" · ")) });
   const book = useMutation({ mutationFn: () => admissionsApi.scheduleTest(a!.id, testId, newIdempotencyKey()), onSuccess: (n) => done(n, "Entrance test booked", `${n.testDate ? formatDate(n.testDate) : ""}${n.testRollNo ? ` · seat ${n.testRollNo}` : ""}. Print the test slip for the family.`) });
   const withdraw = useMutation({
     mutationFn: () => admissionsApi.withdraw(a!.id, reason, newIdempotencyKey()),
@@ -186,9 +186,9 @@ export function ApplicantPanel({ id, onClose, onAdmit }: { id: string | null; on
           />
 
           {a.fee && (
-            <section className="grid gap-2 rounded-lg border border-border p-3" aria-label="Candidate fee">
+            <section className="grid gap-2 rounded-lg border border-border p-3" aria-label="Test fee">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium text-ink">Candidate fee · {formatRs(a.fee.amount)}</span>
+                <span className="font-medium text-ink">Test fee · {formatRs(a.fee.amount)}</span>
                 {a.fee.status === "PAID" ? (
                   <StatusBadge status="paid">{["Paid", a.fee.receiptNo ?? (a.fee.bankChallanNo ? `challan ${a.fee.bankChallanNo}` : ""), a.fee.paidOn ? formatDate(a.fee.paidOn) : ""].filter(Boolean).join(" · ")}</StatusBadge>
                 ) : a.fee.status === "WAIVED" ? (
@@ -248,7 +248,7 @@ export function ApplicantPanel({ id, onClose, onAdmit }: { id: string | null; on
                   </Button>
                 </div>
               )}
-              {editable && a.fee?.status === "DUE" && <p className="m-0 text-small text-ink-muted">Record the candidate fee first, then book the test.</p>}
+              {editable && a.fee?.status === "DUE" && <p className="m-0 text-small text-ink-muted">Record the test fee first, then book the test.</p>}
               {rule && !rule.testRequired && <p className="m-0 text-small text-ink-muted">{a.classApplied} has no entrance test.</p>}
             </section>
           )}

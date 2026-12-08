@@ -2,7 +2,7 @@ import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 // Server settings, strongest first: the shell's environment, this app's .env.local / .env, then mtb/.env.local / .env
 // (shared by all three apps; *.local files stay on this computer):
@@ -11,6 +11,23 @@ import { defineConfig, loadEnv } from "vite";
 //   MTB_DEV_PORT      this app's dev port (default 5175)    MTB_PREVIEW_PORT  the built app's port (default 4175)
 const dir = (rel: string) => decodeURIComponent(new URL(rel, import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, "");
 const shell = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+
+/**
+ * The built app's files under /assets/ have the content's hash in their names, so a browser may keep them: a new build
+ * has new names. The preview server sent them "no-cache", and every visit re-checked all of them (32 requests before
+ * the sign-in page; audit, 07-Dec-2026). index.html stays no-cache, so a new build is picked up at once.
+ */
+function longCacheForBuiltFiles(): Plugin {
+  return {
+    name: "mtb-long-cache-for-built-files",
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.startsWith("/assets/")) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        next();
+      });
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const env: Record<string, string | undefined> = { ...loadEnv(mode, dir("../../"), "MTB_"), ...loadEnv(mode, dir("./"), "MTB_"), ...shell };
@@ -22,6 +39,7 @@ export default defineConfig(({ mode }) => {
       react(),
       babel({ presets: [reactCompilerPreset()] }),
       tailwindcss(),
+      longCacheForBuiltFiles(),
     ],
     server: {
       port: Number(env.MTB_DEV_PORT ?? 5175),

@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { CampusNote, DocHead, errorField, errorText, inRange, LoadError, periodText, RequireSingleCampusOverlay, SignLines, usePrinter } from "../library/common";
+import { CampusNote, DocHead, errorField, errorText, inRange, LoadError, periodText, RequireSingleCampusOverlay, SignLines, usePaging, usePrinter } from "../library/common";
 import { checkLines, itemOptions, LineEditor, newLine, orDash, qtyText, WarehouseShell, type LineDraft } from "./shared";
 
 /* ---------------------------------------------------------------- Rooms */
@@ -734,6 +734,11 @@ export function IssuePage({ tab, setTab, openNew, setOpenNew }: { tab: IssueTab;
     );
   }, [returns.data, retF, departments]);
 
+  // Each register 25 rows a page on screen; the tab counts, totals and printed registers keep every row (audit, 07-Dec-2026).
+  const issuePage = usePaging(issueRows, `${JSON.stringify(issueF)}:${ctx.campus}:${ctx.session}`);
+  const reqPage = usePaging(reqRows, `${JSON.stringify(reqF)}:${ctx.campus}:${ctx.session}`);
+  const retPage = usePaging(retRows, `${JSON.stringify(retF)}:${ctx.campus}:${ctx.session}`);
+
   const cancel = useMutation({
     mutationFn: () => warehouseApi.cancelRequest(ctx, cancelling!.id, cancelReason),
     onSuccess: (r) => {
@@ -816,7 +821,8 @@ export function IssuePage({ tab, setTab, openNew, setOpenNew }: { tab: IssueTab;
         {issues.isError && <LoadError what="Issues" error={issues.error} onRetry={() => void issues.refetch()} />}
         <DataTable
           caption="Stock issued to departments"
-          rows={issueRows}
+          rows={issuePage.rows}
+          pagination={issuePage.pagination}
           loading={issues.isLoading}
           columns={issueCols}
           onRowClick={(x) => setOpenId(x.id)}
@@ -840,7 +846,8 @@ export function IssuePage({ tab, setTab, openNew, setOpenNew }: { tab: IssueTab;
         {requests.isError && <LoadError what="Requests" error={requests.error} onRetry={() => void requests.refetch()} />}
         <DataTable
           caption="Requests from departments"
-          rows={reqRows}
+          rows={reqPage.rows}
+          pagination={reqPage.pagination}
           loading={requests.isLoading}
           columns={reqCols}
           toolbar={
@@ -868,7 +875,8 @@ export function IssuePage({ tab, setTab, openNew, setOpenNew }: { tab: IssueTab;
         {returns.isError && <LoadError what="Returns" error={returns.error} onRetry={() => void returns.refetch()} />}
         <DataTable
           caption="Stock returned to the store"
-          rows={retRows}
+          rows={retPage.rows}
+          pagination={retPage.pagination}
           loading={returns.isLoading}
           columns={retCols}
           toolbar={

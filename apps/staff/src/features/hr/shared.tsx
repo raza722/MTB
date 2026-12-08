@@ -1,6 +1,6 @@
 import { ApiError, HR_CATEGORY_LABEL, HR_EMPLOYMENT_LABEL, hrMonthLabel, hrQueries, type CampusCode, type HrCategory, type HrLeaveStatus, type HrLoanStatus, type HrMonth, type HrPayrollStatus, type HrRunStatus, type HrStaffSummary } from "@mtb/api";
 import { formatCnic, formatDate, formatMobile, formatRs, formatSession, pakistanToday, type IsoDate } from "@mtb/domain";
-import { Banner, Button, Select, StatusBadge, type ComboboxOption } from "@mtb/ui";
+import { Select, StatusBadge, type ComboboxOption } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -90,25 +90,10 @@ export function HrShell({ title, context, actions, meta, children }: { title: st
   );
 }
 
-/** Plain-English text for a failed request. */
-export const errorText = (e: unknown) => (e instanceof ApiError ? (e.isNetwork ? "No response from the server; nothing was changed. Try again." : e.message) : "Something went wrong. Try again.");
-export const errorField = (e: unknown) => (e instanceof ApiError ? e.field : undefined);
+/** One wording for failed requests in every module. */
+export { errorText, LoadError } from "../../app/shell/load-error";
 
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} couldn't be loaded.`}
-      actions={
-        <Button size="sm" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
+export const errorField = (e: unknown) => (e instanceof ApiError ? e.field : undefined);
 
 /** Stagger style for list rows (.mtb-slide-in). */
 export const slide = (i: number) => ({ "--i": Math.min(i, 14) }) as CSSProperties;
@@ -142,7 +127,7 @@ export const categoryLabel = (c: HrCategory) => HR_CATEGORY_LABEL[c];
 export const employmentLabel = HR_EMPLOYMENT_LABEL;
 export { hrMonthLabel as monthLabel };
 
-/** "Every designation" filter (legacy "Staff Type"), fed from Settings → Designations. */
+/** "Every designation" filter (legacy "Staff Type"), fed from Settings › Designations. */
 export function DesignationSelect({ value, onChange, label, className = "w-48" }: { value: string; onChange: (id: string) => void; label?: string; className?: string }) {
   const settings = useQuery(hrQueries.settings());
   const options = (settings.data?.designations ?? []).filter((d) => d.active || d.id === value).map((d) => ({ value: d.id, label: d.title }));
@@ -279,4 +264,5 @@ export function usePrint() {
 /** "Khalid Campus, Sadikabad" for printed headings (the old letterhead's campus part). */
 export const campusHeading = (c: CampusCode) => campusPlace(c, campusLabel(c));
 
-export const rs = (n: number) => `Rs ${new Intl.NumberFormat("en-US").format(n)}`;
+/** "Rs 12,500": the app's one money format (it had its own copy here; audit, 07-Dec-2026). */
+export const rs = formatRs;

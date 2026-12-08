@@ -185,7 +185,7 @@ function NewConcessionPanel({ campus, types, heads, prefill, onClose }: { campus
               <Checkbox key={h.code} label={h.title} checked={chosenHeads.includes(h.code)} onChange={() => setChosenHeads((list) => (list.includes(h.code) ? list.filter((x) => x !== h.code) : [...list, h.code]))} />
             ))}
           </div>
-          <span className={`text-small ${err("heads") ? "text-danger-ink" : "text-ink-muted"}`}>{err("heads") ?? "Only heads that concessions can reduce are listed (Structure → Fee heads)."}</span>
+          <span className={`text-small ${err("heads") ? "text-danger-ink" : "text-ink-muted"}`}>{err("heads") ?? "Only heads that concessions can reduce are listed (Structure › Fee heads)."}</span>
         </fieldset>
         <div className="grid gap-4 sm:grid-cols-2">
           <DatePicker label="From" required value={from} onValueChange={setFrom} today={feeToday()} minDate={`${feeToday().slice(0, 7)}-01`} error={err("from")} />

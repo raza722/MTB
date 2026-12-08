@@ -1,7 +1,7 @@
 import { RequirePermission } from "../../app/shell/page";
 import { useCtx } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { ReportLinks } from "../reports";
+import { ReportLinks } from "../reports/links";
 import { HrShell, today } from "./shared";
 
 /** The old tabs of this page; kept so old links (?report=…) still open it. */

@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useState } from "react";
 import { useCtx, useReadOnly } from "../../../app/session";
-import { feeToday, FeesDocHead, LowAttendanceAlert, PaperSize, useCanAny } from "../shared";
+import { feeToday, FeesDocHead, LoadError, LowAttendanceAlert, PaperSize, useCanAny } from "../shared";
 import { AddChargePanel, CancelChargeModal } from "./ChargePanels";
 
 const DOC_LABEL: Record<LedgerDocType, string> = { CHARGE: "Charge", LATE_FINE: "Late fine", RECEIPT: "Receipt", CANCELLATION: "Cancellation", UNAPPLIED: "Unapplied salary deduction" };
@@ -220,6 +220,8 @@ export function LedgerTable({ grNo, defaultSession, student }: { grNo: string; d
   const [cancelling, setCancelling] = useState<LedgerEntry | null>(null);
   const [printing, setPrinting] = useState(false);
   const ledger = useQuery(feesQueries.ledger(grNo, session === "ALL" ? "ALL" : Number(session)));
+  // A failed load says so, with Try again: it read "Nothing in this view" and the balance stayed a skeleton (audit, 07-Dec-2026).
+  const failed = ledger.isError && !ledger.data;
 
   // A4 for the statement, only while it prints (the app's default paper is the A5 receipt).
   useEffect(() => {
@@ -261,7 +263,9 @@ export function LedgerTable({ grNo, defaultSession, student }: { grNo: string; d
   const paperCard = Boolean(student) && cardView && session !== "ALL";
 
   return (
-    <div className="mtb-print-area grid gap-4">
+    // Paper is always light, as on the other fee documents: in the dark theme the statement printed near-white text and
+    // lost its signature lines (audit, 07-Dec-2026). Only while printing, so the screen keeps the user's theme.
+    <div className="mtb-print-area grid gap-4" {...(printing ? { "data-theme": "light" } : {})}>
       {printing && <PaperSize size="A4" />}
       {student && paperCard && (
         <div className="fees-print-only">
@@ -298,6 +302,8 @@ export function LedgerTable({ grNo, defaultSession, student }: { grNo: string; d
             <Calculated label="Balance" value={ledger.data.balance} />
             <Calculated label="Arrears (overdue)" value={ledger.data.arrears} tone="danger" />
           </div>
+        ) : failed ? (
+          <span />
         ) : (
           <Skeleton width={360} height={44} />
         )}
@@ -336,7 +342,11 @@ export function LedgerTable({ grNo, defaultSession, student }: { grNo: string; d
         {cardView ? "Each charge with whether it is paid and when. Unpaid charges can be cancelled with the principal's approval." : "Select a charge to highlight the receipts that paid it; expand a receipt to see the charges it paid."}
       </p>
 
-      {cardView ? (
+      {failed ? (
+        <div className="mtb-no-print">
+          <LoadError what="The fee ledger" error={ledger.error} onRetry={() => void ledger.refetch()} />
+        </div>
+      ) : cardView ? (
         <div className={cx("mtb-table-wrap", paperCard && "mtb-no-print")}>
           <div className="mtb-table-scroll">
             <table className="mtb-table mtb-table-dense" aria-busy={ledger.isLoading || undefined}>

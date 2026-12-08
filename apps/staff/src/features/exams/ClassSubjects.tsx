@@ -44,7 +44,7 @@ export function ClassSubjects({ templates, loading }: { templates: ExamsClassTem
       actions={
         all.length > 0 ? (
           <div className="exm-cs-tools">
-            <Input type="search" icon="search" aria-label="Find a class or subject" placeholder="Find a class or subject" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="exm-cs-search" type="search" icon="search" aria-label="Find a class or subject" placeholder="Find a class or subject" value={q} onChange={(e) => setQ(e.target.value)} />
             {canSetup && (
               <Link to="/setup/subjects" search={(prev: Record<string, unknown>) => prev as never} className={buttonClassName({})}>
                 Edit in Setup
@@ -85,7 +85,7 @@ export function ClassSubjects({ templates, loading }: { templates: ExamsClassTem
                         {t.groups?.length ? ` · ${plural(t.groups.length, "group", "groups")}` : ""}
                       </span>
                     </span>
-                    <span className="mtb-num">{formatCount(totalOf(t, ""))}</span>
+                    <span className="exm-cs-count mtb-num">{formatCount(totalOf(t, ""))}</span>
                   </button>
                 </li>
               ))}

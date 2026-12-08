@@ -1,5 +1,5 @@
 import { EXAMS_CATEGORY_HELP, EXAMS_CATEGORY_LABEL, examsApi, examsQueries, type ExamsClassTemplate, type ExamsSubject, type ExamsType } from "@mtb/api";
-import { formatDate, formatSession, formatWeekday, type IsoDate } from "@mtb/domain";
+import { formatDate, formatRs, formatSession, formatWeekday, type IsoDate } from "@mtb/domain";
 import { Banner, Button, Checkbox, DatePicker, EmptyState, Input, KeyValue, Panel, Select, Skeleton, Stepper, useToast } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -120,7 +120,7 @@ function NewExamForm() {
   const planned = (calendar.data?.cycles ?? []).filter((c) => c.status !== "DONE");
   const cycle = planned.find((c) => c.id === cycleId);
 
-  // Programme tests (Diamond Minds) are set up under Exams → Programmes, entrance tests in Admissions, semesters under University.
+  // Programme tests (Diamond Minds) are set up under Exams › Programmes, entrance tests in Admissions, semesters under University.
   const usable = (types.data ?? []).filter((t) => t.active && t.category !== "UNIVERSITY" && t.category !== "ENTRANCE" && !t.programme);
   const type = usable.find((t) => t.id === typeId);
   const board = type?.category === "BOARD";
@@ -509,7 +509,7 @@ function NewExamForm() {
                 ["Sections", `${sections.join(", ")} · ${students} students${fromPast ? ` · as in ${formatSession(lastSession)} (now promoted)` : ""}`],
                 ["Papers", `${included.length} · ${totalMax} marks${groups.length ? ` in all · ${groups.map((g) => `${g}: ${included.filter((p) => paperGroups(p, groups).length === 0 || p.groups.includes(g)).reduce((a, p) => a + (Number(p.maxMarks) || 0), 0)}`).join(" · ")}` : ""}`],
                 ["Date sheet", included.every((p) => p.date) ? `${formatDate(included.map((p) => p.date!).sort()[0]!)} to ${formatDate(included.map((p) => p.date!).sort().at(-1)!)}` : "Some papers have no date yet"],
-                ["Absence fine", type && type.absenceFine > 0 ? `Rs ${type.absenceFine} for each paper missed without leave` : "None for this exam type"],
+                ["Absence fine", type && type.absenceFine > 0 ? `${formatRs(type.absenceFine)} for each paper missed without leave` : "None for this exam type"],
               ]}
             />
             {create.isError && <Banner tone="danger">{errorText(create.error)}</Banner>}

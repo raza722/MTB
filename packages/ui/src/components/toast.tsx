@@ -9,7 +9,7 @@ export interface ToastOptions {
   title: ReactNode;
   message?: ReactNode;
   action?: ReactNode;
-  /** ms; 0 keeps it until dismissed. Default 4500. */
+  /** ms; 0 keeps it until dismissed. Default 4500; a danger toast stays until dismissed, so the reason can be read. */
   duration?: number;
 }
 
@@ -27,7 +27,9 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
       const id = Math.random().toString(36).slice(2);
       const item: ToastItem = typeof t === "string" ? { id, title: t } : { id, ...t };
       setItems((x) => [...x.slice(-3), item]);
-      if (item.duration !== 0) setTimeout(() => remove(id), item.duration ?? 4500);
+      // An error stays until dismissed: the reason ("Not changed: …") was gone before it could be read (audit, 07-Dec-2026).
+      const duration = item.duration ?? (item.tone === "danger" ? 0 : 4500);
+      if (duration !== 0) setTimeout(() => remove(id), duration);
       return id;
     },
     [remove],

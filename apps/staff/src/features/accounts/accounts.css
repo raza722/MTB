@@ -41,7 +41,7 @@
 .acc-banks a:hover .acc-bank-name { color: var(--brand-ink); text-decoration: underline; text-underline-offset: 2px; }
 
 /* Table rows enter one after another */
-.acc-stagger tbody tr { animation: mtb-slide-in var(--motion-slow) var(--ease-out) both; }
+.acc-stagger tbody tr { animation: mtb-row-in var(--motion-slow) var(--ease-out) both; }
 .acc-stagger tbody tr:nth-child(2) { animation-delay: 30ms; }
 .acc-stagger tbody tr:nth-child(3) { animation-delay: 60ms; }
 .acc-stagger tbody tr:nth-child(4) { animation-delay: 90ms; }
@@ -133,8 +133,6 @@ button.acc-month:focus-visible { outline: 2px solid var(--focus-ring); outline-o
 .acc-doc .acc-jv-sign div:last-child { text-align: right; }
 .acc-doc td.num, .acc-doc th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .acc-doc .acc-doc-head { margin-bottom: 10px; }
-.acc-doc .mtb-lh-title { text-transform: none; }
-.acc-doc .mtb-lh-sub { font-weight: 400; }
 .acc-doc .acc-doc-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; margin: 10px 0; }
 .acc-doc .acc-doc-sign { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 48px; }
 .acc-doc .acc-doc-sign div { border-top: 1px solid var(--ink); padding-top: 4px; text-align: center; font-size: 11px; }

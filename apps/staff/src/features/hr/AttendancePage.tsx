@@ -762,11 +762,11 @@ const rangeSchema = z
   .refine((v) => v.to <= today(), { path: ["to"], message: "The last day can be today at the latest." })
   .refine((v) => v.to < v.from || spanDays(v.from, v.to) <= RANGE_MAX_DAYS, { path: ["from"], message: `Choose ${RANGE_MAX_DAYS} days or fewer (about three months).` });
 
-/** One cell of the range grid: the code, or time in over time out. */
-function RangeCell({ c, date, times }: { c: HrRangeCell | undefined; date: string; times: boolean }) {
+/** One cell of the range grid: the code, or time in over time out. `dayText` is the day's date, written once per day. */
+function RangeCell({ c, dayText, times }: { c: HrRangeCell | undefined; dayText: string; times: boolean }) {
   if (!c?.status) return <span className="hr-code hr-code-OFF">{c ? "?" : ""}</span>;
   const code = CODE[c.status];
-  const title = `${formatDate(date)}: ${dayStatusText(c)}${c.timeIn ? ` · in ${c.timeIn}` : ""}${c.timeOut ? ` · out ${c.timeOut}` : ""}`;
+  const title = `${dayText}: ${dayStatusText(c)}${c.timeIn ? ` · in ${c.timeIn}` : ""}${c.timeOut ? ` · out ${c.timeOut}` : ""}`;
   if (code === "OFF") return <span className="hr-code hr-code-OFF" title={title}>·</span>;
   if (times && c.timeIn)
     return (
@@ -810,6 +810,8 @@ function RangeView({ from, to, staffId, set }: { from: string; to: string; staff
   const heading = `${formatDate(from)} to ${formatDate(to)}`;
   const sub = (x: HrAttendanceRange) => filterNote([desTitle, single ? `${single.employeeNo} · ${single.designation}` : `${x.rows.length} staff`, `${x.workingDays} working days`, !single && !times && "P present, LT late, A absent, L leave, HD half day, H holiday"]);
   const dayRows = single && d ? d.days.filter((x) => single.cells[x.date]).map((x) => ({ ...x, cell: single.cells[x.date]! })) : [];
+  // Each day's date written once for the whole grid: every cell formatted its own (about 28,000 a render) (audit, 07-Dec-2026).
+  const dayText = new Map((d?.days ?? []).map((x) => [x.date, formatDate(x.date)]));
 
   const printRange = (x: HrAttendanceRange) => {
     if (single)
@@ -982,7 +984,7 @@ function RangeView({ from, to, staffId, set }: { from: string; to: string; staff
                       </td>
                       {d.days.map((x) => (
                         <td key={x.date}>
-                          <RangeCell c={r.cells[x.date]} date={x.date} times={times} />
+                          <RangeCell c={r.cells[x.date]} dayText={dayText.get(x.date) ?? x.date} times={times} />
                         </td>
                       ))}
                       <td className="hr-tot">{r.present}</td>

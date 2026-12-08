@@ -195,7 +195,7 @@ function HeadEditor({ structure, head, onClose }: { structure: FeeStructure; hea
           <p className="m-0 text-small text-ink-muted">
             Collections under it post to the income account set in{" "}
             <Link to="/accounts/fee-posting" className="text-brand-ink underline-offset-2 hover:underline">
-              Accounts → Fee posting
+              Accounts › Fee posting
             </Link>
             .
           </p>

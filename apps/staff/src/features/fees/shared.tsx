@@ -1,9 +1,9 @@
 import { ApiError, feeSetupQueries, metaQueries, type CampusCode, type CampusScope, type ClassInfo, type FeeAttendanceAlert, type Permission } from "@mtb/api";
-import { formatLakh, formatRs, pakistanToday, type IsoDate } from "@mtb/domain";
+import { formatLakh, formatPercent, formatRs, pakistanToday, type IsoDate } from "@mtb/domain";
 import { Banner, Button, buttonClassName, Menu, MenuItem, StatusBadge } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { SubNav, type SubNavItem } from "../../app/shell/SubNav";
 import { useCan, useCtx } from "../../app/session";
 import { footerBoxes, Letterhead } from "../../app/print/letterhead";
@@ -45,28 +45,11 @@ export function useCanAny(perms: Permission[]): boolean {
   return results.some(Boolean);
 }
 
-/** Plain-English text for a failed request. */
-export const errorText = (e: unknown) => (e instanceof ApiError ? (e.isNetwork ? "No response from the server; nothing was changed. Try again." : e.message) : "Something went wrong. Try again.");
+/** One wording for failed requests in every module. */
+export { errorText, LoadError } from "../../app/shell/load-error";
 
 /** The field a server validation error points at, if any. */
 export const errorField = (e: unknown) => (e instanceof ApiError ? e.field : undefined);
-
-/** A load error with a retry button. */
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} couldn't be loaded.`}
-      actions={
-        <Button size="sm" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
 
 /**
  * First and last day of a session at a campus, from the fee structure (Setup's session dates); April to March while it
@@ -182,6 +165,26 @@ export function PaperSize({ size }: { size: "A4" | "A4L" }) {
 }
 
 /**
+ * A page's print copy, built only when Print is pressed: `print()` mounts it (`printing` turns true), the print dialog
+ * opens once it is laid out, and it is taken down when the dialog closes. A whole-campus voucher run or 500 defaulters
+ * were built on every render while nobody was printing (audit, 07-Dec-2026). What prints is unchanged.
+ */
+export function usePrintOnDemand() {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return;
+    const done = () => setPrinting(false);
+    window.addEventListener("afterprint", done);
+    const t = window.setTimeout(() => window.print(), 80);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("afterprint", done);
+    };
+  }, [printing]);
+  return { printing, print: () => setPrinting(true) };
+}
+
+/**
  * Today in Pakistan (Asia/Karachi). Only for form defaults, date-picker limits and "printed on" lines; the server
  * decides dates and fines, and pages that receive the server's `today` (counter, fines, defaulters, arrears) use it.
  */
@@ -222,7 +225,7 @@ export function sessionMonthList(session: number, start?: IsoDate, end?: IsoDate
 }
 
 /** A percentage that may be missing: "12.5%", or "—" when there was nothing to divide by. */
-export const pctText = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v.toFixed(1)}%`);
+export const pctText = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatPercent(v));
 
 /** Wraps Western numbers and dates inside Urdu text. */
 export function Ltr({ children }: { children: ReactNode }) {
@@ -238,7 +241,8 @@ export function FeesDocHead({ title, sub, right, campus, campusName }: { title: 
   return (
     <div className="fees-doc-lh">
       <style>{`@page fees-a4 { ${footerBoxes()} } @page { ${footerBoxes()} }`}</style>
-      <Letterhead campus={campus ?? ctx.campus} {...(campusName ? { campusName } : {})} title={title} {...(sub ? { sub } : {})} {...(right ? { right: <span className="fees-doc-lh-right">{right}</span> } : {})} />
+      {/* What the report covers prints in regular weight: set on the page's own text, not by restyling .mtb-lh-sub (audit, 07-Dec-2026). */}
+      <Letterhead campus={campus ?? ctx.campus} {...(campusName ? { campusName } : {})} title={title} {...(sub ? { sub: <span className="font-normal">{sub}</span> } : {})} {...(right ? { right: <span className="fees-doc-lh-right">{right}</span> } : {})} />
     </div>
   );
 }
@@ -253,14 +257,13 @@ export function LowAttendanceAlert({ attendance, name }: { attendance: FeeAttend
   if (!attendance?.below) return null;
   const running = attendance.concessions;
   const list = running.map((c) => `${c.type} ${c.pct}%`).join(", ");
-  // The title on a line of its own in the tone's ink, the explanation under it in body ink, "Open concessions" at the
-  // right beside both lines; a thin edge in the tone's colour.
+  // The Banner's own look (the page no longer restyles .mtb-banner: audit, 07-Dec-2026): the title in the tone's ink,
+  // the explanation on the line under it in body ink, "Open concessions" at the right.
   return (
     <Banner
       tone={running.length ? "danger" : "warning"}
       icon="alertCircle"
-      className={`rounded-[8px] border px-4 py-3.5 ${running.length ? "border-danger/25" : "border-warning/25"} [&>.mtb-banner-actions]:self-center [&>div>b:first-child]:block [&>div>b:first-child]:text-[14px] [&>div>b:first-child]:leading-5 [&>svg]:mt-px`}
-      title={`Attendance ${attendance.percent.toFixed(1)}%: below the ${attendance.line}% a concession needs`}
+      title={`Attendance ${formatPercent(attendance.percent)}: below the ${attendance.line}% a concession needs`}
       actions={
         running.length ? (
           <Link to="/fees/concessions" className={buttonClassName({ size: "sm" })}>
@@ -278,4 +281,3 @@ export function LowAttendanceAlert({ attendance, name }: { attendance: FeeAttend
     </Banner>
   );
 }
-

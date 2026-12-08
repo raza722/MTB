@@ -48,6 +48,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useCtx, useReadOnly } from "../../app/session";
 import { RequireSingleCampus } from "../../app/shell/page";
 import { downloadExcel } from "./export";
@@ -198,13 +199,14 @@ function Viewer({ def, search, setSearch }: { def: ReportCatalogueItem; search: 
   }, [run.error]);
 
   // PDF downloads open the print dialog once the copy is on screen.
+  const paper = usePrintCopy();
   const printed = useRef(false);
   useEffect(() => {
     if (search.print && result && !printed.current) {
       printed.current = true;
-      setTimeout(() => window.print(), 400);
+      paper.print();
     }
-  }, [search.print, result]);
+  }, [search.print, result, paper]);
 
   const fav = useMutation({
     mutationFn: () => reportsApi.setFavourite(def.id, !def.favourite),
@@ -226,7 +228,7 @@ function Viewer({ def, search, setSearch }: { def: ReportCatalogueItem; search: 
           const data = onScreen ?? (await reportsApi.jobResult(j.id));
           downloadExcel(data, ctx.campus, def.filters);
           toast({ title: `Excel file saved · ${def.name}`, message: `${rowsText(data.rows.length)}. Opens in Excel; also kept in Downloads for 7 days.` });
-        } else if (onScreen) setTimeout(() => window.print(), 100);
+        } else if (onScreen) paper.print();
         else setSearch({ job: j.id, print: 1 });
         return;
       }
@@ -376,7 +378,7 @@ function Viewer({ def, search, setSearch }: { def: ReportCatalogueItem; search: 
                 </span>
                 <h2 className="m-0 text-title-3">Preparing {def.name}</h2>
                 <p className="m-0 max-w-xl text-small text-ink-muted">{REPORT_BACKGROUND_NOTE}</p>
-                <div className="mtb-meter mtb-meter-lg" role="progressbar" aria-valuenow={job.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${job.progress}% prepared`}>
+                <div className="mtb-meter mtb-meter-lg rpt-wait-meter" role="progressbar" aria-valuenow={job.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${job.progress}% prepared`}>
                   <span style={{ width: `${job.progress}%` }} />
                 </div>
                 <span className="text-small text-ink-muted">{job.status === "QUEUED" ? "Waiting to start…" : `${job.progress}% · ${job.filterSummary}`}</span>
@@ -423,10 +425,61 @@ function Viewer({ def, search, setSearch }: { def: ReportCatalogueItem; search: 
         </>
       )}
 
-      {result && <ReportDocument result={result} landscape={def.paper === "A4_LANDSCAPE"} campus={ctx.campus} filters={def.filters} />}
+      {result && paper.printing && <ReportDocument result={result} landscape={def.paper === "A4_LANDSCAPE"} campus={ctx.campus} filters={def.filters} />}
       <ScheduleEditor open={scheduleOpen} onClose={() => setScheduleOpen(false)} schedule={null} preset={{ reportId: def.id, filters: draft }} />
     </ReportsShell>
   );
+}
+
+/**
+ * The print copy (ReportDocument) is put on the page only to print: it held every row, and on a "Picture" report one
+ * photo per row, from the moment a report ran (audit, 07-Dec-2026). Export › PDF mounts it, waits for its photos (at
+ * most 5 s) and opens the dialog; the browser's own Print (Ctrl+P) mounts it in beforeprint. It goes after printing.
+ */
+function usePrintCopy() {
+  const [printing, setPrinting] = useState<false | "dialog" | "browser">(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting((p) => p || "browser"));
+    const after = () => setPrinting(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
+  useEffect(() => {
+    if (printing !== "dialog") return;
+    let cancelled = false;
+    let fallback: number | undefined;
+    const photos = Array.from(document.querySelectorAll<HTMLImageElement>(".rpt-print-only img")).filter((img) => !img.complete);
+    const loaded = Promise.all(
+      photos.map(
+        (img) =>
+          new Promise<void>((done) => {
+            img.addEventListener("load", () => done(), { once: true });
+            img.addEventListener("error", () => done(), { once: true });
+          }),
+      ),
+    );
+    const t = window.setTimeout(() => {
+      void Promise.race([loaded, new Promise<void>((done) => window.setTimeout(done, 5000))]).then(() => {
+        if (cancelled) return;
+        try {
+          window.print();
+        } finally {
+          // browsers that return from print() before the dialog closes also fire afterprint; this is the fallback
+          fallback = window.setTimeout(() => setPrinting(false), 1000);
+        }
+      });
+    }, 100);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+      window.clearTimeout(fallback);
+    };
+  }, [printing]);
+  return { printing: printing !== false, print: () => setPrinting("dialog") };
 }
 
 /**

@@ -154,11 +154,11 @@
 }
 
 /* ---------- Shell motion (MTB addition; cut by the reduced-motion rule) ---------- */
-/* Top bar: the page scrolls under frosted glass. */
+/* Top bar: solid, so scrolling does not re-blur the page under it every frame (frosted glass made scrolling stutter on
+   the office PCs; audit, 07-Dec-2026). --topbar-h is its height, for anything that sticks below it. */
+:root { --topbar-h: 48px; }
 .mtb-topbar {
-  background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
-  -webkit-backdrop-filter: saturate(1.4) blur(12px);
-  backdrop-filter: saturate(1.4) blur(12px);
+  background: var(--surface-raised);
 }
 /* The page area is the only part that moves on a page change (view transition in motion.css). */
 .mtb-page { view-transition-name: mtb-page; }
@@ -173,3 +173,21 @@
 }
 .mtb-nav-icon { transition: transform var(--motion-base) var(--ease-out); }
 .mtb-nav-link:hover .mtb-nav-icon { transform: translateX(2px); }
+
+/* A page on its way (app/shell/route-states.tsx): a thin moving line along the bottom of the top bar. */
+.mtb-route-progress {
+  position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none;
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.mtb-route-progress::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 35%;
+  background: var(--brand); border-radius: 2px;
+  animation: mtb-route-progress 1.1s var(--ease-in-out) infinite;
+}
+@keyframes mtb-route-progress {
+  from { translate: -100% 0; }
+  to { translate: 300% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mtb-route-progress::after { animation: none; width: 100%; opacity: 0.6; }
+}

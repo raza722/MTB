@@ -1,5 +1,5 @@
 import { attendanceQueries, type AttendanceMonthlySheet } from "@mtb/api";
-import { formatCount, formatDate } from "@mtb/domain";
+import { formatCount, formatDate, formatSession } from "@mtb/domain";
 import { AttendanceLegend, Button, EmptyState, Panel, Select, Skeleton, StatCard } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -7,7 +7,7 @@ import { useState, type CSSProperties } from "react";
 import { Letterhead } from "../../app/print/letterhead";
 import { RequireSingleCampus } from "../../app/shell/page";
 import { useCtx, useReadOnly } from "../../app/session";
-import { AttendanceShell, monthLabel, pctMeter, pctText, PrintSheet, QueryError, sessionMonths, teacherText, useSections, useSessionSpan } from "./shared";
+import { AttendanceShell, KpiPlaceholders, monthLabel, pctMeter, pctText, PrintSheet, QueryError, sessionMonths, teacherText, usePrintOnDemand, useSections, useSessionSpan } from "./shared";
 
 export interface MonthlySearch {
   cls?: string;
@@ -45,11 +45,17 @@ export function MonthlySheetPage({ search, setSearch }: { search: MonthlySearch;
   const closed = sheet?.days.filter((d) => d.kind === "CLOSED") ?? [];
   // Print the register filled from the day's registers, or blank to fill by hand (as the old printout was used).
   const [blank, setBlank] = useState(false);
+  const printer = usePrintOnDemand();
   const delivered = sheet ? `Lessons delivered: this month ${formatCount(school)} · previous month ${formatCount(sheet.schoolDaysPreviousMonth)} · total ${formatCount(sheet.schoolDaysSessionToDate)}` : "";
   const print = (asBlank: boolean) => {
     setBlank(asBlank);
-    window.setTimeout(() => window.print(), 60);
+    printer.print();
   };
+  // Nothing to wait for: the campus has no sections, or the classes or the sheet failed to load. The sheet and its
+  // tiles showed loading boxes for ever (audit, 07-Dec-2026).
+  const noSections = sections.isSuccess && sections.data.length === 0 && !cls;
+  const failed = !sheet && (q.isError || (sections.isError && !cls));
+  const waiting = !sheet && !failed && !noSections;
 
   return (
     <AttendanceShell
@@ -83,10 +89,13 @@ export function MonthlySheetPage({ search, setSearch }: { search: MonthlySearch;
           </div>
         </div>
 
+        {sections.isError && <QueryError what="The class list" error={sections.error} onRetry={() => void sections.refetch()} />}
         {q.isError && <QueryError what="The monthly sheet" error={q.error} onRetry={() => void q.refetch()} />}
 
         <div className="att-kpis">
-          {!sheet ? (
+          {!sheet && !waiting ? (
+            <KpiPlaceholders labels={["School days", "Class attended", "Absences", "Lowest attendance"]} foot={noSections ? "No sections" : "Not loaded"} />
+          ) : !sheet ? (
             [0, 1, 2, 3].map((i) => <StatCard key={i} label="" loading />)
           ) : (
             <>
@@ -105,7 +114,20 @@ export function MonthlySheetPage({ search, setSearch }: { search: MonthlySearch;
           title={sheet ? `${sheet.classSection} · ${monthLabel(sheet.month)}` : "Monthly sheet"}
           description={sheet ? `Class teacher ${teacherText(sheet.classTeacher)} · ${sheet.students.length} students. ${delivered}. Weekly days off are shaded; holidays are hatched. Pick a student to see their report.` : undefined}
         >
-          {!sheet ? (
+          {noSections ? (
+            <EmptyState icon="layers" title="This campus has no sections" description={`Add the ${formatSession(ctx.session)} sections under Setup › Classes and sections; each one's monthly sheet then appears here.`} />
+          ) : failed ? (
+            <EmptyState
+              icon="alertCircle"
+              title="The monthly sheet couldn't be loaded"
+              description="The message above says why."
+              action={
+                <Button size="sm" variant="secondary" icon="refresh" onClick={() => void (q.isError ? q.refetch() : sections.refetch())}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : !sheet ? (
             <div className="p-4">
               <Skeleton height={420} />
             </div>
@@ -233,7 +255,7 @@ export function MonthlySheetPage({ search, setSearch }: { search: MonthlySearch;
           {readOnly ? "Registers of an ended session stay read-only." : "In the old software this register printed with empty boxes to fill by hand; here it fills itself from the day's registers, holidays included."}
         </p>
 
-        {sheet && (blank ? <BlankRegisterPrint sheet={sheet} /> : <AttendanceReportPrint sheet={sheet} />)}
+        {sheet && printer.printing && (blank ? <BlankRegisterPrint sheet={sheet} /> : <AttendanceReportPrint sheet={sheet} />)}
       </RequireSingleCampus>
     </AttendanceShell>
   );

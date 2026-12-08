@@ -1,5 +1,5 @@
 import { WAREHOUSE_MOVEMENT_LABEL, warehouseQueries, type WarehouseItem, type WarehouseItemDetail, type WarehouseMovement, type WarehouseRoomStock } from "@mtb/api";
-import { formatCount, formatDate, type IsoDate } from "@mtb/domain";
+import { formatCount, formatDate, formatTime, type IsoDate } from "@mtb/domain";
 import { formatRs } from "./money";
 import { AnimatedNumber, Button, Combobox, DataTable, DatePicker, EmptyState, Input, KeyValue, Pagination, Segmented, Select, SidePanel, Skeleton, StatCard, type Column } from "@mtb/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -87,7 +87,7 @@ function Ledger({ item, rows, opening, period, campus }: { item: WarehouseItemDe
           {[...rows].reverse().map((m) => (
             <tr key={m.id}>
               <td className="n">
-                {formatDate(m.date)} {new Date(m.at).toLocaleTimeString("en-US", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit" })}
+                {formatDate(m.date)} {formatTime(m.at)}
               </td>
               <td>{item.name}</td>
               <td className="n">{m.qtyIn.toFixed(2)}</td>

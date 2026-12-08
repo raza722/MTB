@@ -30,7 +30,8 @@
   display: flex; align-items: center; justify-content: center;
   background: radial-gradient(circle, #fff 52%, var(--brand-tint) 53%, var(--brand-tint) 64%, transparent 72%);
 }
-.mtb-dash-crest .mtb-crest { padding: 0 !important; border-radius: 0 !important; }
+/* The crest image carries this page's own class; !important because Crest sets its white tile inline. */
+.mtb-dash-crest-img { padding: 0 !important; border-radius: 0 !important; }
 .mtb-dash-greet { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .mtb-dash-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .mtb-dash-live { position: relative; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--success); box-shadow: 0 0 0 3px var(--success-tint); flex: none; }
@@ -72,12 +73,10 @@ a.mtb-dash-glance:hover { background: var(--surface-hover); }
 @container dash-hero (max-width: 519.98px) {
   .mtb-dash-intro { flex-direction: column; align-items: flex-start; gap: var(--space-4); }
   .mtb-dash-crest { width: 104px; height: 104px; margin: -8px 0 -4px -8px; }
-  .mtb-dash-crest .mtb-crest { height: 68px !important; }
+  .mtb-dash-crest-img { height: 68px !important; }
   .mtb-dash-hello { font-size: 24px; line-height: 32px; }
 }
 
-/* The meter's fill grows in (used by other screens too). */
-.mtb-meter-animate > span { transform-origin: left center; animation: mtb-grow-x 1000ms var(--ease-out) 450ms both; }
 
 /* ---------- Layout ---------- */
 /* Change request, 03-Dec-2026: the main column and the "Upcoming events" side panel. On a narrow screen the panel comes
@@ -88,11 +87,15 @@ a.mtb-dash-glance:hover { background: var(--surface-hover); }
 .mtb-dash-area-rest { grid-area: rest; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 @media (min-width: 1280px) {
   .mtb-dash-layout { grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "att side" "rest side"; }
-  .mtb-dash-area-side { position: sticky; top: var(--space-4); }
+  /* Sticks below the 48px top bar, not under it, and scrolls inside when taller than the window (audit, 07-Dec-2026). */
+  .mtb-dash-area-side { position: sticky; top: calc(var(--topbar-h) + var(--space-4)); max-height: calc(100vh - var(--topbar-h) - var(--space-8)); overflow-y: auto; }
 }
-/* Pending approvals and Recent activity side by side, 3 : 2, on a wide screen; one above the other on a narrow one. */
+/* Pending approvals and Recent activity side by side, 3 : 2, when the main column is wide enough for both; one above
+   the other on a narrow one. Measured on the column, not the window, as the events panel takes 320px from 1280px
+   (audit, 07-Dec-2026). */
+.mtb-dash-area-rest { container: dash-rest / inline-size; }
 .mtb-dash-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-@media (min-width: 1024px) {
+@container dash-rest (min-width: 760px) {
   .mtb-dash-pair { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 
@@ -175,7 +178,7 @@ a.mtb-dash-glance:hover { background: var(--surface-hover); }
 
 /* ---------- Pending approvals ---------- */
 /* Rows run edge to edge with a rule between them, under a rule at the top of the list. */
-.mtb-dash-approvals > .mtb-card { height: 100%; }
+.mtb-dash-approvals > .mtb-dash-card { height: 100%; }
 .mtb-dash-approvals-list {
   list-style: none; padding: 0; margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
   max-height: 360px; overflow-y: auto; border-top: 1px solid var(--dash-divider);

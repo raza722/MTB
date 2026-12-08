@@ -122,7 +122,7 @@ function DayFields({ title, value, onChange, disabled, breaksError }: { title: s
         {value.breaks.length === 0 ? <p className="m-0 text-small text-ink-muted">No break.</p> : <BreaksTable label={`Breaks, ${title}`} columns={["Around", "Minutes"]} rows={rows} />}
         {breaksError && (
           // checked as you type and also in the summary below, so not announced a second time
-          <div className="mtb-error" id={`${id}-breaks`}>
+          <div className="mtb-error tt-breaks-error" id={`${id}-breaks`}>
             <Icon name="alertCircle" />
             <span>{breaksError}</span>
           </div>

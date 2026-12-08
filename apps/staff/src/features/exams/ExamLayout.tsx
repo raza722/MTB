@@ -1,7 +1,7 @@
 import { ApiError, EXAMS_CATEGORY_LABEL, examsApi, examsQueries, type ExamDetail } from "@mtb/api";
 import { formatCount, formatDateTime, formatSession } from "@mtb/domain";
 import { Banner, Button, Checkbox, ConfirmDialog, EmptyState, Modal, Skeleton, Textarea, Tooltip, useToast } from "@mtb/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { campusLabel } from "../../app/shell/campus";
@@ -11,6 +11,15 @@ import { useReadOnly } from "../../app/session";
 import { ResultMessagesModal } from "./ResultMessages";
 import { errorText, ExamProvider, ExamStatus, examTitle, LoadError, useCanOnExam } from "./shared";
 
+/**
+ * Keeps the whole exam a save answered with, and marks the other exam lists and reports out of date. Invalidating every
+ * "exams" query also fetched this same exam again straight after it arrived (audit, 07-Dec-2026).
+ */
+export function storeExam(queryClient: QueryClient, data: ExamDetail) {
+  queryClient.setQueryData(examsQueries.detail(data.id).queryKey, data);
+  void queryClient.invalidateQueries({ queryKey: ["exams"], refetchType: "active", predicate: (q) => !(q.queryKey[1] === "detail" && q.queryKey[2] === data.id) });
+}
+
 /** /exams/$examId — the exam's header, declare and reopen actions, and its sub-pages. */
 export function ExamLayout({ examId }: { examId: string }) {
   const navigate = useNavigate();
@@ -18,9 +27,10 @@ export function ExamLayout({ examId }: { examId: string }) {
   // or a return to the window once it is older than the usual 30 s: someone else may have declared or reopened it meanwhile.
   const detail = useQuery({ ...examsQueries.detail(examId), refetchOnWindowFocus: true });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { isStale, refetch } = detail;
+  const { isStale, isFetching, refetch } = detail;
   useEffect(() => {
-    if (isStale) void refetch();
+    // A fetch already under way is joined, not cancelled and sent again (audit, 07-Dec-2026).
+    if (isStale && !isFetching) void refetch({ cancelRefetch: false });
     // Only a page change should trigger this, not a change of `isStale` itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
@@ -74,8 +84,7 @@ function ExamFrame({ exam }: { exam: ExamDetail }) {
   const [tried, setTried] = useState(false);
 
   const onSaved = (data: ExamDetail) => {
-    queryClient.setQueryData(examsQueries.detail(exam.id).queryKey, data);
-    void queryClient.invalidateQueries({ queryKey: ["exams"], refetchType: "active" });
+    storeExam(queryClient, data);
     void queryClient.invalidateQueries({ queryKey: ["students", "results"] });
   };
 

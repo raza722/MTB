@@ -1,4 +1,4 @@
-import { calculateLateFine, formatLakh, formatRs } from "@mtb/domain";
+import { calculateLateFine, daysBetween, formatDate, formatLakh, formatRs, pakistanToday } from "@mtb/domain";
 import { Card, DataTable, Icon, KeyValue, Segmented, StatusBadge, Switch } from "@mtb/ui";
 import { Link } from "@tanstack/react-router";
 import { useAppearance, type Theme } from "../../app/appearance";
@@ -6,7 +6,6 @@ import { setPreference, usePreferences } from "../../app/preferences";
 import { Page, PageHeader } from "../../app/shell/page";
 import { useCan, useSessionUser } from "../../app/session";
 
-const TODAY = "2026-11-04";
 const DUE = "2026-09-15"; // Ayesha's annual charges
 
 const FINE_VARIANTS = [
@@ -61,6 +60,9 @@ export function SettingsPage() {
   const user = useSessionUser();
   const { theme, setTheme } = useAppearance();
   const prefs = usePreferences();
+  // The late-fine example runs to the real today: a fixed 04-Nov-2026 kept saying "50 days ago" and "charge today"
+  // weeks later (audit, 07-Dec-2026).
+  const TODAY = pakistanToday();
   return (
     <Page>
       <PageHeader title="Settings" />
@@ -107,7 +109,9 @@ export function SettingsPage() {
               <h3 className="m-0 text-title-3">Show large totals in lakh too</h3>
               <Undecided />
             </div>
-            <Switch label={`Show “${formatLakh(4825000)}” beside ${formatRs(4825000)} on the dashboard`} checked={prefs.showLakh} onChange={(e) => setPreference("showLakh", e.target.checked)} />
+            <Switch label={`Show “${formatLakh(4825000)}” beside large fee totals such as ${formatRs(4825000)}`} checked={prefs.showLakh} onChange={(e) => setPreference("showLakh", e.target.checked)} />
+            {/* The dashboard has carried no fee figures since the 03-Dec-2026 change request, so the switch names where it applies now. */}
+            <p className="m-0 text-small text-ink-muted">On the totals of Fee reports, Defaulters, Generate vouchers, the Bank desk and Test fees. Saved on this computer.</p>
           </section>
 
           <section className="grid gap-2">
@@ -115,7 +119,7 @@ export function SettingsPage() {
               <h3 className="m-0 text-title-3">Late fine: maximum or grace days?</h3>
               <Undecided />
             </div>
-            <p className="m-0 text-small text-ink-muted">Ayesha Khan's annual charges were due 15-Sep-2026 (50 days ago). What each rule would charge today:</p>
+            <p className="m-0 text-small text-ink-muted">Ayesha Khan's annual charges were due {formatDate(DUE)} ({daysBetween(DUE, TODAY)} days ago). What each rule would charge today, {formatDate(TODAY)}:</p>
             <DataTable
               rows={FINE_VARIANTS}
               stickyHeader={false}

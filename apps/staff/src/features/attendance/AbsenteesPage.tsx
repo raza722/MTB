@@ -1,4 +1,4 @@
-import { attendanceApi, attendanceQueries, newIdempotencyKey, smsRender, type AttendanceAbsentee, type CampusCode, type RegisterCode } from "@mtb/api";
+import { attendanceApi, attendanceQueries, newIdempotencyKey, smsRender, type AttendanceAbsentee, type AttendanceSmsStatus, type CampusCode, type RegisterCode } from "@mtb/api";
 import { formatCount, formatLongDate, formatMobile, formatTime } from "@mtb/domain";
 import { AnimatedNumber, Banner, Button, DataTable, EmptyState, Input, Modal, Panel, Segmented, Select, StatCard, StatusBadge, Urdu, useToast, type Column } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,7 +7,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { campusLabel } from "../../app/shell/campus";
 import { RequireSingleCampus } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
-import { AttendanceShell, CodeBadge, errorText, PastSessionNote, PrintSheet, QueryError, teacherText, useToday } from "./shared";
+import { AttendanceShell, CodeBadge, errorText, KpiPlaceholders, PastSessionNote, PrintSheet, QueryError, teacherText, useToday } from "./shared";
 
 function SmsCell({ a }: { a: AttendanceAbsentee }) {
   const s = a.sms;
@@ -29,7 +29,8 @@ function SmsCell({ a }: { a: AttendanceAbsentee }) {
       return (
         <span className="grid justify-items-start gap-0.5" title={s.error}>
           <StatusBadge status="failed" />
-          <span className="mtb-cell-secondary">Phone off · retry</span>
+          {/* The gateway's reason when it gave one; "Phone off" was shown for every failure (audit, 07-Dec-2026). */}
+          <span className="mtb-cell-secondary">{s.error ? `${s.error} · retry` : "Not delivered · retry"}</span>
         </span>
       );
     case "HELD":
@@ -59,6 +60,9 @@ function urduWithValues(template: string, values: Record<string, string>): React
     );
   });
 }
+
+/** The SMS column of the printed list, in the screen's words (it printed "held", "queued", "failed"). */
+const SMS_PRINT: Record<AttendanceSmsStatus, string> = { SENT: "Sent", HELD: "Held", QUEUED: "Queued", FAILED: "Not delivered", NOT_SENT: "" };
 
 /** Only Absent marks get the "Absent today" message, once, with a mobile on record and no change waiting. */
 const sendable = (a: AttendanceAbsentee) => a.code === "A" && !!a.mobile && !a.changePending && a.sms.status === "NOT_SENT";
@@ -220,7 +224,9 @@ export function AbsenteesPage() {
         ) : (
           <>
             <div className="att-kpis">
-              {!data ? (
+              {!data && q.isError ? (
+                <KpiPlaceholders labels={["Absent today", "Messages held", "Absent 3+ days running", "Changes pending"]} foot="Not loaded" />
+              ) : !data ? (
                 [0, 1, 2, 3].map((i) => <StatCard key={i} label="" loading />)
               ) : (
                 <>
@@ -294,7 +300,23 @@ export function AbsenteesPage() {
                 onSelectedChange={setSelected}
                 isRowSelectable={sendable}
                 rowClassName={(r) => (r.daysInRow >= 3 ? "att-warn" : undefined)}
-                empty={<EmptyState icon="checkCircle" title="Nobody here" description={code === "A" ? "No student is marked absent in the registers submitted so far." : "No student matches these filters."} />}
+                empty={
+                  // A failed load is not "nobody absent": the message at the top says what went wrong (audit, 07-Dec-2026).
+                  q.isError ? (
+                    <EmptyState
+                      icon="alertCircle"
+                      title="Today's absentees couldn't be loaded"
+                      description="The message at the top of the page says why."
+                      action={
+                        <Button size="sm" variant="secondary" icon="refresh" onClick={() => void q.refetch()}>
+                          Try again
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <EmptyState icon="checkCircle" title="Nobody here" description={code === "A" ? "No student is marked absent in the registers submitted so far." : "No student matches these filters."} />
+                  )
+                }
               />
             </Panel>
           </>
@@ -366,7 +388,7 @@ export function AbsenteesPage() {
                     <td>{r.code === "A" ? r.daysInRow : ""}</td>
                     <td className="l">{r.guardian}</td>
                     <td className="l">{r.mobile ? formatMobile(r.mobile) : ""}</td>
-                    <td className="l">{r.sms.status === "SENT" ? "Sent" : r.sms.status === "NOT_SENT" ? "" : r.sms.status.toLowerCase()}</td>
+                    <td className="l">{SMS_PRINT[r.sms.status]}</td>
                   </tr>
                 ))}
               </tbody>

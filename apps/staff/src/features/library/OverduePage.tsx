@@ -1,7 +1,7 @@
 import { libraryApi, libraryQueries, smsSegments, type LibraryLoan } from "@mtb/api";
 import { formatCount, formatDate, formatDateTime, formatMobile, formatRs } from "@mtb/domain";
 import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, EmptyState, Input, KeyValue, Modal, Segmented, StatCard, StatusBadge, Urdu, useToast, type Column } from "@mtb/ui";
-import { ReportLinkButton } from "../reports";
+import { ReportLinkButton } from "../reports/links";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useCan, useCtx, useReadOnly } from "../../app/session";

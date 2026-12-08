@@ -1,6 +1,6 @@
-import { ApiError, notificationsQueries, REPORT_MODULE_LABEL, reportsQueries, type ReportCell, type ReportColumnKind, type ReportJob, type ReportModule } from "@mtb/api";
+import { notificationsQueries, REPORT_MODULE_LABEL, reportsQueries, type ReportCell, type ReportColumnKind, type ReportJob, type ReportModule } from "@mtb/api";
 import { formatCount, formatDate, formatPercent, formatRs, formatTime, pakistanToday } from "@mtb/domain";
-import { Banner, Button, Icon, StatusBadge, useToast, type IconName } from "@mtb/ui";
+import { Button, Icon, StatusBadge, useToast, type IconName } from "@mtb/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
@@ -29,10 +29,16 @@ export const MODULE_ICON: Record<ReportModule, IconName> = {
 
 export const moduleLabel = (m: ReportModule) => REPORT_MODULE_LABEL[m];
 
+/** A background report is still being prepared: the jobs list is then followed closely. */
+export const anyJobRunning = (jobs: ReportJob[] | undefined) => jobs?.some((j) => j.status === "QUEUED" || j.status === "RUNNING") ?? false;
+
+/** With nothing preparing, the jobs list is only looked at again now and then (it was every 20 s) (audit, 07-Dec-2026). */
+export const JOBS_IDLE_POLL_MS = 60_000;
+
 /** Page, header and the report centre's tabs; watches background jobs and says when one is ready. */
 export function ReportsShell({ title, context, actions, meta, children }: { title: string; context?: ReactNode; actions?: ReactNode; meta?: ReactNode; children: ReactNode }) {
   const ctx = useCtx();
-  const jobs = useQuery({ ...reportsQueries.jobs(ctx), refetchInterval: (q) => (q.state.data?.some((j) => j.status === "QUEUED" || j.status === "RUNNING") ? 1500 : 20_000) });
+  const jobs = useQuery({ ...reportsQueries.jobs(ctx), refetchInterval: (q) => (anyJobRunning(q.state.data) ? 1500 : JOBS_IDLE_POLL_MS) });
   const running = jobs.data?.filter((j) => j.status === "QUEUED" || j.status === "RUNNING").length ?? 0;
   const ready = jobs.data?.filter((j) => j.status === "READY").length ?? 0;
   const nav: SubNavItem[] = [
@@ -80,7 +86,11 @@ export function ReportJobsWatcher({ jobs }: { jobs: ReportJob[] | undefined }) {
           ),
         });
       }
-      if ((was === "QUEUED" || was === "RUNNING") && j.status === "FAILED") toast({ tone: "danger", title: `${j.reportName} could not be prepared`, message: j.error ?? "Open it on screen to see why, then try again." });
+      if ((was === "QUEUED" || was === "RUNNING") && j.status === "FAILED") {
+        // The bell lists failures too ("… could not be prepared"); it no longer polls quickly (audit, 07-Dec-2026).
+        void queryClient.invalidateQueries({ queryKey: notificationsQueries.list().queryKey });
+        toast({ tone: "danger", title: `${j.reportName} could not be prepared`, message: j.error ?? "Open it on screen to see why, then try again." });
+      }
     }
   }, [jobs, toast, navigate, queryClient]);
   return null;
@@ -88,26 +98,8 @@ export function ReportJobsWatcher({ jobs }: { jobs: ReportJob[] | undefined }) {
 
 export const slide = (i: number) => ({ "--i": Math.min(i, 12) }) as CSSProperties;
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.isNetwork ? "No response from the server; nothing was changed. Try again." : e.message;
-  return "Something went wrong. Try again.";
-}
-
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} couldn't be loaded.`}
-      actions={
-        <Button size="sm" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
-  );
-}
+/** One wording for failed requests in every module. */
+export { errorText, LoadError } from "../../app/shell/load-error";
 
 /** A cell as text (Excel export, print, search). */
 export function cellText(v: ReportCell, kind: ReportColumnKind): string {

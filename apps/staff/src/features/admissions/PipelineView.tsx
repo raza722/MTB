@@ -1,8 +1,9 @@
 import { admissionsApi, admissionsQueries, ADMISSIONS_STAGE_LABEL, ADMISSIONS_STAGES, type AdmissionsApplicant, type AdmissionsPipelineQuery, type AdmissionsPipelineSort, type AdmissionsStage } from "@mtb/api";
-import { formatCnic, formatDate, formatMobile } from "@mtb/domain";
+import { formatCnic, formatCount, formatDate, formatMobile } from "@mtb/domain";
 import { Button, Checkbox, cx, DataTable, DateText, EmptyState, Icon, Input, Pagination, Segmented, Select, Skeleton, StatusBadge, type Column, type SortState } from "@mtb/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useDebouncedValue } from "../../app/debounce";
 import { useCtx } from "../../app/session";
 import { LoadError, stagger } from "../students/shared";
 import { DiamondMindsBadge, downloadCsv, mobileOrDash, offerDeadline, orDash, relationName, scoreOf, scoreShare, scoreText, StageBadge } from "./shared";
@@ -118,7 +119,7 @@ function Table({ applicants, showCampus, onOpen, extra, sort, onSortChange, pagi
     { key: "applicationNo", header: "Application", width: 170, render: (a) => <span className="mtb-mono">{a.applicationNo}</span> },
     { key: "classApplied", header: "Class", width: 100, sortable: true },
     { key: "stage", header: "Stage", width: 120, sortable: true, render: (a) => <StageBadge stage={a.stage} /> },
-    { key: "fee", header: "Candidate fee", width: 130, render: (a) => (a.fee ? <StatusBadge status={a.fee.status === "DUE" ? "unpaid" : a.fee.status === "WAIVED" ? "neutral" : "paid"}>{a.fee.status === "DUE" ? "Due" : a.fee.status === "WAIVED" ? "Waived" : "Paid"}</StatusBadge> : <span className="text-ink-subtle">—</span>) },
+    { key: "fee", header: "Test fee", width: 130, render: (a) => (a.fee ? <StatusBadge status={a.fee.status === "DUE" ? "unpaid" : a.fee.status === "WAIVED" ? "neutral" : "paid"}>{a.fee.status === "DUE" ? "Due" : a.fee.status === "WAIVED" ? "Waived" : "Paid"}</StatusBadge> : <span className="text-ink-subtle">—</span>) },
     { key: "score", header: "Test score", align: "right", width: 170, sortable: true, render: (a) => <span className={scoreShare(a) === null ? "text-ink-muted" : undefined}>{scoreText(a)}</span> },
     { key: "appliedOn", header: "Applied on", width: 130, sortable: true, render: (a) => <DateText value={a.appliedOn} /> },
     ...(extra.has("dob") ? [{ key: "dob", header: "Date of birth", width: 130, render: (a: AdmissionsApplicant) => (a.dob ? <DateText value={a.dob} /> : <span className="text-ink-subtle">—</span>) }] : []),
@@ -166,7 +167,8 @@ export function PipelineView({ counts, view, onViewChange, showCampus, onOpen }:
   const [cls, setCls] = useState("");
   const [gender, setGender] = useState<"" | "F" | "M">("");
   const [q, setQ] = useState("");
-  const term = useDeferredValue(q.trim());
+  // The search goes to the server when typing pauses (useDeferredValue sent a request per keystroke) (audit, 07-Dec-2026).
+  const term = useDebouncedValue(q.trim());
   const [withdrawn, setWithdrawn] = useState(false);
   const [extra, setExtra] = useState<Set<ExtraKey>>(new Set());
   const [sort, setSort] = useState<SortState>({ key: "appliedOn", dir: "desc" });
@@ -238,10 +240,10 @@ export function PipelineView({ counts, view, onViewChange, showCampus, onOpen }:
               ]}
             />
           </div>
-          {view === "table" && <Checkbox label={`Show withdrawn (${bar.counts.WITHDRAWN})`} checked={withdrawn} onChange={(e) => setWithdrawn(e.target.checked)} />}
+          {view === "table" && <Checkbox label={`Show withdrawn (${formatCount(bar.counts.WITHDRAWN)})`} checked={withdrawn} onChange={(e) => setWithdrawn(e.target.checked)} />}
           {view === "table" && (
             <Button size="sm" icon="download" disabled={!data || data.total === 0 || exporting} onClick={() => void exportCsv()}>
-              {exporting ? "Preparing CSV…" : data ? `Download CSV (${data.total})` : "Download CSV"}
+              {exporting ? "Preparing CSV…" : data ? `Download CSV (${formatCount(data.total)})` : "Download CSV"}
             </Button>
           )}
         </div>

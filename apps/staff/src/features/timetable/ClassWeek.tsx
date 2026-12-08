@@ -3,7 +3,7 @@ import { Button, cx, Icon, Input, Segmented, Select, StatusBadge, Switch } from 
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState, type CSSProperties } from "react";
 import { useCan } from "../../app/session";
-import { cellSlots, dayLong, teacherShort, useTodayDay, type BoardIndex } from "./shared";
+import { dayLong, teacherShort, useTodayDay, type BoardIndex } from "./shared";
 import type { SlotTarget } from "./SlotEditor";
 
 /*
@@ -136,7 +136,7 @@ export function SectionSummary({ board, idx, section, st }: { board: TimetableBo
   const days = daysOf(board, section.classSection);
   const ct = idx.teacher(section.classTeacherId);
   const week = periodsInWeek(sc);
-  const used = new Set(board.slots.filter((s) => s.classSection === section.classSection).map((s) => `${s.day}|${s.period}`)).size;
+  const used = new Set(idx.ofSection(section.classSection).map((s) => `${s.day}|${s.period}`)).size;
   const pct = Math.min(100, Math.round((st.have / Math.max(1, st.need)) * 100));
   return (
     <section className="mtb-card tt-summary" aria-labelledby="tt-summary-title">
@@ -200,7 +200,7 @@ export function SectionSummary({ board, idx, section, st }: { board: TimetableBo
             <span className="mtb-num">
               {st.have} of {st.need}
             </span>
-            <span className={cx("mtb-meter", st.clashes > 0 ? "tone-danger" : st.short > 0 && "tone-warning")} role="img" aria-label={`${st.have} of ${st.need} periods placed`}>
+            <span className={cx("mtb-meter tt-meter-full", st.clashes > 0 ? "tone-danger" : st.short > 0 && "tone-warning")} role="img" aria-label={`${st.have} of ${st.need} periods placed`}>
               <span style={{ width: `${pct}%` }} />
             </span>
             <span className="text-small text-ink-muted">
@@ -246,7 +246,7 @@ interface Piece {
 const sameLesson = (a: TimetableSlot, b: TimetableSlot) => a.subjectId === b.subjectId && a.teacherId === b.teacherId && a.room === b.room;
 
 /** The section's week as runs: the same lesson in periods next to each other (not across a break) is one cell. */
-function buildWeek(board: TimetableBoard, section: TimetableSection, max: number, breaks: number[], join: boolean): Map<TimetableDay, WeekCell[]> {
+function buildWeek(board: TimetableBoard, idx: BoardIndex, section: TimetableSection, max: number, breaks: number[], join: boolean): Map<TimetableDay, WeekCell[]> {
   const cs = section.classSection;
   const sc = scheduleOf(board, cs);
   const groups = section.streams;
@@ -267,7 +267,7 @@ function buildWeek(board: TimetableBoard, section: TimetableSection, max: number
         pieces.set(p, [{ lane: null, slot: null, closed: true }]);
         continue;
       }
-      const list = cellSlots(board, cs, day, p);
+      const list = idx.cell(cs, day, p);
       pieces.set(p, groups.length && list.some((s) => s.stream) ? groups.map((g) => ({ lane: g, slot: list.find((s) => s.stream === g) ?? null })) : [{ lane: null, slot: list.find((s) => !s.stream) ?? null }]);
     }
     const cells: WeekCell[] = [];
@@ -342,7 +342,7 @@ export function ClassWeek({
   const breaks = useMemo(() => breaksAfter(days.normal).filter((b) => b > 0 && b < max), [days.normal, max]);
   const groups = section.streams;
   const rows = groups.length || 1;
-  const week = useMemo(() => buildWeek(board, section, max, breaks, true), [board, section, max, breaks]);
+  const week = useMemo(() => buildWeek(board, idx, section, max, breaks, true), [board, idx, section, max, breaks]);
 
   const lead = groups.length ? 3 : 2;
   const colOf = (p: number) => lead + (p - 1) + breaks.filter((b) => b < p).length;
@@ -359,7 +359,7 @@ export function ClassWeek({
     return { start: plan.periods.find((x) => x.no === c.period)?.start, end: plan.periods.find((x) => x.no === c.period + c.len - 1)?.end };
   };
 
-  const ownSlots = board.slots.filter((s) => s.classSection === cs);
+  const ownSlots = idx.ofSection(cs);
   const warnCount = ownSlots.filter((s) => severityOf(idx.clashOf(s.id)) === "WARN").length;
 
   const picked = sel ? (week.get(sel.day) ?? []).find((c) => c.kind !== "closed" && c.stream === sel.stream && sel.period >= c.period && sel.period < c.period + c.len) : undefined;
@@ -424,7 +424,7 @@ export function ClassWeek({
                 <span key={p} className="tt-week-period" style={{ gridColumn: colOf(p) }}>
                   <span className="tt-week-cap">Period</span>
                   <b>{p}</b>
-                  <span className="mtb-num">{t ? clockTime(t.start) : "—"}</span>
+                  <span className="mtb-num tt-week-time">{t ? clockTime(t.start) : "—"}</span>
                 </span>
               );
             })}
@@ -619,8 +619,8 @@ function PickedBar({
 
 /* ------------------------------------------------------------------ Subjects and checks */
 
-export function SubjectsTable({ board, idx, section }: { board: TimetableBoard; idx: BoardIndex; section: TimetableSection }) {
-  const placed = placedBySubject(board, section.classSection);
+export function SubjectsTable({ idx, section }: { idx: BoardIndex; section: TimetableSection }) {
+  const placed = placedBySubject({ slots: idx.ofSection(section.classSection) }, section.classSection);
   return (
     <section className="mtb-card tt-side-card" aria-labelledby="tt-subjects-title">
       <div className="tt-side-head">
@@ -662,7 +662,7 @@ export function SubjectsTable({ board, idx, section }: { board: TimetableBoard; 
                       <span className={cx("mtb-num text-small", tone === "danger" ? "font-medium text-danger-ink" : tone === "warning" && "font-medium text-warning-ink")}>
                         {n} / {r.periodsPerWeek}
                       </span>
-                      <span className={cx("mtb-meter", tone === "danger" ? "tone-danger" : tone === "warning" && "tone-warning")} role="img" aria-label={`${n} of ${r.periodsPerWeek} periods`}>
+                      <span className={cx("mtb-meter tt-meter-full", tone === "danger" ? "tone-danger" : tone === "warning" && "tone-warning")} role="img" aria-label={`${n} of ${r.periodsPerWeek} periods`}>
                         <span style={{ width: `${Math.min(100, (n / Math.max(1, r.periodsPerWeek)) * 100)}%` }} />
                       </span>
                     </span>
@@ -677,9 +677,9 @@ export function SubjectsTable({ board, idx, section }: { board: TimetableBoard; 
   );
 }
 
-export function SectionChecks({ board, idx, section, onOpen }: { board: TimetableBoard; idx: BoardIndex; section: TimetableSection; onOpen: (c: TimetableClash) => void }) {
+export function SectionChecks({ idx, section, onOpen }: { idx: BoardIndex; section: TimetableSection; onOpen: (c: TimetableClash) => void }) {
   const canSetup = useCanSetup();
-  const ids = new Set(board.slots.filter((s) => s.classSection === section.classSection).map((s) => s.id));
+  const ids = new Set(idx.ofSection(section.classSection).map((s) => s.id));
   const mine = idx.clashes.filter((c) => c.slotIds.some((id) => ids.has(id)));
   const block = mine.filter((c) => c.severity === "BLOCK");
   const warn = mine.filter((c) => c.severity === "WARN");

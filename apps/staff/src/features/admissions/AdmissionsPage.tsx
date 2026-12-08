@@ -34,7 +34,7 @@ function funnelOf(d: AdmissionsPipeline, enquiries: number): FunnelStep[] {
   const c = d.counts;
   const applications = c.APPLIED + c.TEST + c.MERIT + c.OFFERED + c.ADMITTED + c.WITHDRAWN;
   return [
-    { key: "enq", label: "Enquiries", value: enquiries, note: `${d.openEnquiries} still open` },
+    { key: "enq", label: "Enquiries", value: enquiries, note: `${formatCount(d.openEnquiries)} still open` },
     { key: "app", label: "Applications", value: applications, note: `${formatCount(d.children)} ${d.children === 1 ? "child" : "children"} · ${formatCount(c.WITHDRAWN)} withdrawn` },
     { key: "test", label: "Tested or interviewed", value: c.MERIT + c.OFFERED + c.ADMITTED, note: `${c.TEST} booked for a test` },
     { key: "offer", label: "Offered a seat", value: c.OFFERED + c.ADMITTED, note: `${c.OFFERED} waiting to complete` },
@@ -126,7 +126,9 @@ export function AdmissionsPage({ view, applicant, onChange }: AdmissionsPageProp
   const readOnly = useReadOnly();
   // The header figures only (counts are over the whole session; the board and table page their own rows).
   const pipeline = useQuery(admissionsQueries.pipeline(ctx, { pageSize: 1 }));
-  const enquiries = useQuery(admissionsQueries.enquiries(ctx));
+  // The funnel needs only how many enquiries the session has; the pipeline sends the open ones' count but not the total,
+  // so the list is still read (shared with the Enquiries page) and only its length kept (audit, 07-Dec-2026).
+  const enquiries = useQuery({ ...admissionsQueries.enquiries(ctx), select: (list) => list.length });
   const [admitting, setAdmitting] = useState<AdmissionsApplicant | null>(null);
   const d = pipeline.data;
   const total = d ? Object.values(d.counts).reduce((a, b) => a + b, 0) : undefined;
@@ -166,7 +168,7 @@ export function AdmissionsPage({ view, applicant, onChange }: AdmissionsPageProp
           <StatCard label="Admitted" icon="checkCircle" loading={!d} value={d ? <AnimatedNumber value={d.counts.ADMITTED} format={formatCount} /> : undefined} {...(d && d.admittedThisWeek ? { delta: d.admittedThisWeek, deltaLabel: `+${d.admittedThisWeek} this week` } : {})} foot="through Admissions this session" />
         </div>
       </div>
-      <Funnel d={d} enquiries={enquiries.data?.length} />
+      <Funnel d={d} enquiries={enquiries.data} />
       <Panel id="pipeline" rise={6} title="Pipeline" description="Every application by stage. Open one to record the fee, book the test, offer a seat or admit.">
         <PipelineView counts={d?.counts} view={view} onViewChange={(v) => onChange({ view: v })} showCampus={ctx.campus === "ALL"} onOpen={(id) => onChange({ applicant: id })} />
       </Panel>

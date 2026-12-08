@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
 import { campusLabel } from "../../app/shell/campus";
-import { addDays, CampusNote, errorField, errorText, LoadError, opsToday, RequireSingleCampusOverlay, slide } from "../library/common";
+import { addDays, CampusNote, errorField, errorText, LoadError, opsToday, RequireSingleCampusOverlay, slide, usePaging } from "../library/common";
 import { TransportShell } from "./shared";
 
 const n = (s: string) => (s.trim() === "" ? null : Number(s.replace(/[^\d.]/g, "")));
@@ -206,6 +206,9 @@ export function LogbookPage() {
   const weekAgo = addDays(today, -7);
   const tripRows = (trips.data ?? []).filter((t) => !vehicleId || t.vehicleId === vehicleId);
   const fuelRows = (fuel.data ?? []).filter((f) => !vehicleId || f.vehicleId === vehicleId);
+  // A session's trips and fill-ups, 25 a page on screen; the tab counts and the cards keep every row (audit, 07-Dec-2026).
+  const tripPage = usePaging(tripRows, `${vehicleId}:${ctx.campus}:${ctx.session}`);
+  const fuelPage = usePaging(fuelRows, `${vehicleId}:${ctx.campus}:${ctx.session}`);
   const kmWeek = (trips.data ?? []).filter((t) => t.date > weekAgo).reduce((a, t) => a + (t.endKm - t.startKm), 0);
   const fuel30 = (fuel.data ?? []).filter((f) => f.date > addDays(today, -30));
   const kml = fuelRows.filter((f) => f.kmPerLitre !== null);
@@ -272,10 +275,10 @@ export function LogbookPage() {
         <Select label="Vehicle" value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} options={[{ value: "", label: "All vehicles" }, ...(vehicles.data ?? []).map((v) => ({ value: v.id, label: `${v.regNo}${v.routeCode ? ` · ${v.routeCode}` : ""}` }))]} />
       </div>
       <TabPanel id="trips" active={tab === "trips"}>
-        <DataTable caption="Trips" rows={tripRows} loading={trips.isLoading} columns={tripCols} density="dense" maxHeight={560} empty={<EmptyState icon="clock" title="No trips logged" />} />
+        <DataTable caption="Trips" rows={tripPage.rows} pagination={tripPage.pagination} loading={trips.isLoading} columns={tripCols} density="dense" maxHeight={560} empty={<EmptyState icon="clock" title="No trips logged" />} />
       </TabPanel>
       <TabPanel id="fuel" active={tab === "fuel"}>
-        <DataTable caption="Fuel" rows={fuelRows} loading={fuel.isLoading} columns={fuelCols} density="dense" maxHeight={560} empty={<EmptyState icon="fees" title="No fuel recorded" />} />
+        <DataTable caption="Fuel" rows={fuelPage.rows} pagination={fuelPage.pagination} loading={fuel.isLoading} columns={fuelCols} density="dense" maxHeight={560} empty={<EmptyState icon="fees" title="No fuel recorded" />} />
       </TabPanel>
       <CampusNote />
       {adding && (

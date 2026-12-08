@@ -136,7 +136,7 @@ export function ApplicationForm({ a }: { a: AdmissionsApplicant }) {
           ...(a.previousResults?.length ? ([["Previous academic details", <PreviousTable rows={a.previousResults} />]] as Array<[string, ReactNode]>) : []),
           ["Class applied for", <b>{`${a.classApplied}${a.stream ? ` · ${a.stream}` : ""}`}</b>],
           ["Entrance test", a.directAdmission ? "No test for this class (interview)" : a.testDate ? `${formatDate(a.testDate)}${a.testRollNo ? ` · seat ${a.testRollNo}` : ""}` : "To be booked"],
-          ...(a.fee ? ([["Candidate fee", feeLine(a.fee)]] as Array<[string, string]>) : []),
+          ...(a.fee ? ([["Test fee", feeLine(a.fee)]] as Array<[string, string]>) : []),
         ]}
       />
       {a.siblings && a.siblings.length > 0 && <p className="mt-3 text-[9pt]">Siblings at MTB: {a.siblings.map((s) => `${s.name} (${s.grNo}, ${s.classSection})`).join(", ")}.</p>}
@@ -213,7 +213,7 @@ export function BlankApplicationForm({ campus, campusName, session }: { campus: 
           ["Previous academic details", <PreviousTable rows={[null, null]} />],
           ["Class applied for", line],
           ["Entrance test (office)", line],
-          ["Candidate fee (office)", line],
+          ["Test fee (office)", line],
         ]}
       />
       <p className="mt-3 text-[9pt] text-ink-muted">I confirm the details above are correct. Admission is offered on merit and available seats; an offer must be accepted by the date written on it.</p>

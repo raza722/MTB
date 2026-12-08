@@ -70,3 +70,8 @@ export function sumRs(values: readonly Rupees[]): Rupees {
   }
   return total;
 }
+
+/** "1 student", "1,286 students": a count with the right word form. `many` defaults to `one` + "s". */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${formatCount(n)} ${n === 1 ? one : many}`;
+}

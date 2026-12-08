@@ -37,7 +37,7 @@
 .hr-sheet td { text-align: center; padding: 0; }
 .hr-sheet th.is-off { color: var(--ink-subtle); }
 .hr-sheet td.hr-tot { font-variant-numeric: tabular-nums; padding: 0 6px; color: var(--ink); }
-.hr-sheet tbody tr { animation: mtb-slide-in 260ms var(--ease-out, ease) both; animation-delay: calc(var(--i, 0) * 18ms); }
+.hr-sheet tbody tr { animation: mtb-row-in 260ms var(--ease-out, ease) both; animation-delay: calc(min(var(--i, 0), 20) * 18ms); }
 
 /* ---------- Meter in tables ---------- */
 .hr-meter { height: 6px; border-radius: 99px; background: var(--chart-track); overflow: hidden; min-width: 56px; }
@@ -66,7 +66,8 @@
 .hr-doc { box-sizing: border-box; width: 100%; background: var(--surface-raised); color: var(--ink); font-size: 9.5pt; line-height: 1.4; }
 /* The old letterhead (app/print/letterhead) with the title in the old reports' title case. */
 .hr-doc-head { margin-bottom: 3mm; }
-.hr-doc-head .mtb-lh-title { text-transform: none; font-size: 14pt; }
+/* The title's size on the page's own text (DocHead), not by restyling .mtb-lh-title; titleCase="as-is" keeps its case (audit, 07-Dec-2026). */
+.hr-doc-title { font-size: 14pt; }
 .hr-doc { font-family: Calibri, Arial, sans-serif; }
 .hr-sub-pair { display: flex; justify-content: center; gap: 30mm; font-weight: 400; }
 .hr-print .hr-doc, .hr-print .hr-slip { color: #000; }

@@ -15,8 +15,8 @@ import {
   type ActivitiesRenewalOutcome,
   type ActivitiesTestStatus,
 } from "@mtb/api";
-import { formatCount, formatDate, formatRs, pakistanToday, type IsoDate } from "@mtb/domain";
-import { Banner, Button, Icon, Input, Segmented, Spinner, StatusBadge, cx } from "@mtb/ui";
+import { formatDate, formatRs, pakistanToday, type IsoDate } from "@mtb/domain";
+import { Icon, Input, Segmented, Spinner, StatusBadge, cx } from "@mtb/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { footerBoxes } from "../../app/print/letterhead";
@@ -64,8 +64,8 @@ export const earlier = (a?: IsoDate | null, b?: IsoDate | null): IsoDate | undef
 /** The later of two dates, either of which may be unknown. */
 export const later = (a?: IsoDate | null, b?: IsoDate | null): IsoDate | undefined => (a && b ? (a > b ? a : b) : (a ?? b ?? undefined));
 
-/** Plain-English text for a failed request. */
-export const errorText = (e: unknown) => (e instanceof ApiError ? (e.isNetwork ? "No response from the server — nothing was changed. Try again." : e.message) : "Something went wrong. Try again.");
+/** One wording for failed requests in every module. */
+export { errorText, LoadError } from "../../app/shell/load-error";
 
 /** The field a server validation error points at, for showing it next to that field. */
 export const errorField = (e: unknown) => (e instanceof ApiError ? e.field : undefined);
@@ -86,23 +86,6 @@ export function ActivitiesNav() {
         { to: "/activities/certificates", label: "Certificates", icon: "file" },
       ]}
     />
-  );
-}
-
-/** A load error with a retry button. */
-export function LoadError({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
-  return (
-    <Banner
-      tone="danger"
-      title={`${what} couldn't be loaded.`}
-      actions={
-        <Button size="sm" icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorText(error)}
-    </Banner>
   );
 }
 
@@ -127,7 +110,8 @@ export function ordinal(n: number) {
   return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
 }
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+/** "1 student", "3 students": shared by every module (@mtb/domain). */
+export { plural } from "@mtb/domain";
 
 /** "50% off" or "Rs 1,000 a month". */
 export const valueShort = (basis: ActivitiesBasis, v: number) => (basis === "FIXED" ? `${formatRs(v)} a month` : `${v}% off`);

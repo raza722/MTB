@@ -181,7 +181,7 @@ export function StatusChangePanel({ open, onClose, grNo: fixedGrNo, initialKind 
           </Banner>
           {done.noticeSms && (
             <Banner tone={done.noticeSms.held ? "warning" : "info"} title={done.noticeSms.held ? "Notice SMS waiting" : "Notice SMS sent"}>
-              {done.noticeSms.held ? "All SMS are paused. The expulsion notice is in Messages → Outbox and goes out when SMS is resumed." : "The expulsion notice is in Messages → Outbox, with its delivery report."}{" "}
+              {done.noticeSms.held ? "All SMS are paused. The expulsion notice is in Messages › Outbox and goes out when SMS is resumed." : "The expulsion notice is in Messages › Outbox, with its delivery report."}{" "}
               <Link to="/sms/outbox" onClick={onClose}>
                 Open Outbox
               </Link>

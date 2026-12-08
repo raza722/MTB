@@ -1,5 +1,5 @@
 import { ENROLMENT_STATUS_LABEL, metaQueries, studentsApi, studentsQueries, type EnrolmentStatusCode, type FeeStatusCode, type StudentListDetail, type StudentListQuery, type StudentStrength, type StudentSummary, photoUrl } from "@mtb/api";
-import { formatCnic, formatCount, formatDate, formatMobile, looksLikeCnic } from "@mtb/domain";
+import { formatCnic, formatCount, formatDate, formatMobile, looksLikeCnic, plural } from "@mtb/domain";
 import {
   AnimatedNumber,
   Avatar,
@@ -22,7 +22,7 @@ import {
   type Column,
   type SortState,
 } from "@mtb/ui";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Page, PageHeader, RequirePermission } from "../../app/shell/page";
@@ -43,21 +43,23 @@ export interface StudentsSearch {
   fee?: FeeStatusCode;
 }
 
-/** Headline figures: enrolled, new admissions, leavers and families. */
-function StrengthCards({ s }: { s: StudentStrength | undefined }) {
+/** Headline figures: enrolled, new admissions, leavers and families. `failed`: the figures didn't load, so no skeletons. */
+function StrengthCards({ s, failed = false }: { s: StudentStrength | undefined; failed?: boolean }) {
   const navigate = useNavigate();
+  const loading = !s && !failed;
+  const none = failed && !s ? "—" : undefined;
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <div className="mtb-rise" style={stagger(1)}>
-        <StatCard label="Enrolled" icon="students" loading={!s} value={s ? <AnimatedNumber value={s.enrolled} format={formatCount} /> : undefined} foot={s ? `${formatCount(s.girls)} girls · ${formatCount(s.boys)} boys` : undefined} />
+        <StatCard label="Enrolled" icon="students" loading={loading} value={s ? <AnimatedNumber value={s.enrolled} format={formatCount} /> : none} foot={s ? `${formatCount(s.girls)} girls · ${formatCount(s.boys)} boys` : undefined} />
       </div>
       <div className="mtb-rise" style={stagger(2)}>
         <StatCard
           label="New this session"
           icon="admissions"
           tone="info"
-          loading={!s}
-          value={s ? <AnimatedNumber value={s.newThisSession} format={formatCount} /> : undefined}
+          loading={loading}
+          value={s ? <AnimatedNumber value={s.newThisSession} format={formatCount} /> : none}
           {...(s && s.newThisWeek ? { delta: s.newThisWeek, deltaLabel: `+${s.newThisWeek} this week` } : {})}
           foot="joined in this session's intake, every route"
         />
@@ -67,8 +69,8 @@ function StrengthCards({ s }: { s: StudentStrength | undefined }) {
           label="Left this session"
           icon="logout"
           tone={s && s.struckOff > 0 ? "warning" : "neutral"}
-          loading={!s}
-          value={s ? <AnimatedNumber value={s.leftThisSession} format={formatCount} /> : undefined}
+          loading={loading}
+          value={s ? <AnimatedNumber value={s.leftThisSession} format={formatCount} /> : none}
           foot={s ? `${s.struckOff} struck off now, can be restored` : undefined}
           onClick={() => void navigate({ to: "/students/leaving" })}
         />
@@ -77,8 +79,8 @@ function StrengthCards({ s }: { s: StudentStrength | undefined }) {
         <StatCard
           label="Families"
           icon="home"
-          loading={!s}
-          value={s ? <AnimatedNumber value={s.families} format={formatCount} /> : undefined}
+          loading={loading}
+          value={s ? <AnimatedNumber value={s.families} format={formatCount} /> : none}
           foot={s ? `${s.crossCampusFamilies} with children at more than one campus` : undefined}
           onClick={() => void navigate({ to: "/students/families" })}
         />
@@ -99,7 +101,7 @@ function fillPercent(enrolled: number, seats: number): number | null {
  * Seats filled per class, as tiles (chart) or a table. Each tile draws one column per section; choosing a tile lists
  * its sections below, with a button that filters the student list to that class (design option B, 19-Nov-2026).
  */
-function StrengthPanel({ s, onPick }: { s: StudentStrength | undefined; onPick: (cls: string) => void }) {
+function StrengthPanel({ s, failed = false, onPick }: { s: StudentStrength | undefined; failed?: boolean; onPick: (cls: string) => void }) {
   const [view, setView] = useState<"chart" | "table">("chart");
   const [picked, setPicked] = useState<string | null>(null);
   const classes = (s?.classes ?? []).filter((c) => c.enrolled > 0);
@@ -127,7 +129,9 @@ function StrengthPanel({ s, onPick }: { s: StudentStrength | undefined; onPick: 
         />
       }
     >
-      {!s ? (
+      {!s && failed ? (
+        <EmptyState icon="students" title="Class strength isn't available" description="The figures couldn't be loaded. Use Try again at the top of the page." />
+      ) : !s ? (
         <div className="grid gap-3">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} height={28} />
@@ -327,7 +331,9 @@ export function StudentsPage({ search, setSearch }: { search: StudentsSearch; se
     ...(search.status ? { status: search.status } : {}),
     ...(search.fee ? { feeStatus: search.fee } : {}),
   };
-  const list = useQuery(studentsQueries.list(ctx, listQuery));
+  // GET /students has no paging (at most 2,000 rows), so the table pages on screen. The search is already debounced
+  // into the URL; keeping the previous rows stops each search or filter dropping the table to skeletons (audit, 07-Dec-2026).
+  const list = useQuery({ ...studentsQueries.list(ctx, listQuery), placeholderData: keepPreviousData });
   const family = list.data?.family;
   const chosenClass = classes.data?.find((c) => c.short === String(search.cls ?? ""));
   const sections = chosenClass?.sections ?? [];
@@ -407,10 +413,11 @@ export function StudentsPage({ search, setSearch }: { search: StudentsSearch; se
           meta={list.data ? <span className="text-small text-ink-muted">{formatCount(list.data.total)} {filtered ? "matching" : "students"}</span> : undefined}
           actions={
             <>
-              <Button icon="mapPin" disabled={!rows.length} onClick={openLabels}>
+              {/* Held while the previous list stands in for a new search, so labels and the download match the filters. */}
+              <Button icon="mapPin" disabled={!rows.length || list.isPlaceholderData} onClick={openLabels}>
                 {ticked.length ? `Address labels (${ticked.length})` : "Address labels"}
               </Button>
-              <Button icon="download" disabled={!rows.length} loading={downloading} loadingLabel="Preparing…" onClick={() => void download()}>
+              <Button icon="download" disabled={!rows.length || list.isPlaceholderData} loading={downloading} loadingLabel="Preparing…" onClick={() => void download()}>
                 Download list
               </Button>
               {canAdmit && (
@@ -437,15 +444,15 @@ export function StudentsPage({ search, setSearch }: { search: StudentsSearch; se
           </Banner>
         )}
         {strength.isError && <LoadError what="student figures" error={strength.error} onRetry={() => void strength.refetch()} />}
-        {!filtered && <StrengthCards s={strength.data} />}
-        {!filtered && <StrengthPanel s={strength.data} onPick={(cls) => setSearch({ cls })} />}
+        {!filtered && <StrengthCards s={strength.data} failed={strength.isError} />}
+        {!filtered && <StrengthPanel s={strength.data} failed={strength.isError} onPick={(cls) => setSearch({ cls })} />}
         {family && (
           <section className="mtb-card mtb-rise grid gap-3 p-5" aria-label="Family">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="m-0 text-title-2">{family.fatherName}'s family</h2>
               <span className="flex flex-wrap items-baseline gap-3 text-small text-ink-muted">
                 <span>
-                  Father's CNIC <span className="mtb-mono text-ink">{formatCnic(family.fatherCnic)}</span> · {family.members.length} children across {new Set(family.members.map((m) => m.campus)).size} campuses
+                  Father's CNIC <span className="mtb-mono text-ink">{formatCnic(family.fatherCnic)}</span> · {plural(family.members.length, "child", "children")} across {plural(new Set(family.members.map((m) => m.campus)).size, "campus", "campuses")}
                 </span>
                 {family.familyId && (
                   <Link to="/students/families/$familyId" params={{ familyId: family.familyId }} className="font-medium text-brand-ink underline-offset-2 hover:underline">
@@ -470,7 +477,8 @@ export function StudentsPage({ search, setSearch }: { search: StudentsSearch; se
             </div>
           </section>
         )}
-        {list.isError && <LoadError what="student list" error={list.error} onRetry={() => void list.refetch()} />}
+        {/* With no rows the error takes the table's empty slot below; this banner is for a failed refresh over rows already shown. */}
+        {list.isError && list.data && <LoadError what="student list" error={list.error} onRetry={() => void list.refetch()} />}
         <DataTable
           caption="Students"
           columns={columns}
@@ -484,12 +492,17 @@ export function StudentsPage({ search, setSearch }: { search: StudentsSearch; se
           onSortChange={setSort}
           onRowClick={(s) => navigate({ to: "/students/$grNo", params: { grNo: s.grNo } })}
           empty={
-            <EmptyState
-              icon="search"
-              title="No students match"
-              description={looksLikeCnic(q) ? "No family is registered with this CNIC. Check the 13 digits." : "Check the spelling, or search by G.R. number or father's CNIC."}
-              action={filtered ? <Button size="sm" onClick={() => setSearch({})}>Clear filters</Button> : undefined}
-            />
+            // A failed load is not "no students match" (audit, 07-Dec-2026).
+            list.isError ? (
+              <LoadError what="student list" error={list.error} onRetry={() => void list.refetch()} />
+            ) : (
+              <EmptyState
+                icon="search"
+                title="No students match"
+                description={looksLikeCnic(q) ? "No family is registered with this CNIC. Check the 13 digits." : "Check the spelling, or search by G.R. number or father's CNIC."}
+                action={filtered ? <Button size="sm" onClick={() => setSearch({})}>Clear filters</Button> : undefined}
+              />
+            )
           }
           toolbar={
             <div className="flex w-full flex-wrap items-end gap-3">
