@@ -82,7 +82,10 @@ function Board({ applicants, matched, showCampus, onOpen }: { applicants: Admiss
             {list.length === 0 ? (
               <p className="m-0 rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-small text-ink-muted">No applicants at this stage.</p>
             ) : (
-              <ul className="m-0 grid max-h-[620px] list-none gap-2 overflow-y-auto p-0">
+              /* Padding inside the scroll box keeps a gap before the scrollbar and room for a card's border, shadow and focus
+                 ring, which overflow would otherwise clip; -mx-1 keeps the cards in line with the heading. The stable
+                 gutter gives every column the same card width, scrollbar or not. */
+              <ul className="m-0 -mx-1 grid max-h-[620px] list-none gap-2 overflow-y-auto px-1 py-0.5 [scrollbar-gutter:stable]">
                 {list.map((a, i) => (
                   <ApplicantCard key={a.id} a={a} i={i} showCampus={showCampus} onOpen={onOpen} />
                 ))}

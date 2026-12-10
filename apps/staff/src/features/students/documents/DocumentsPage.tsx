@@ -45,7 +45,7 @@ import {
 } from "@mtb/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { z } from "zod";
 import { Page, PageHeader, RequirePermission, RequireSingleCampus } from "../../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../../app/session";
@@ -665,7 +665,7 @@ export function DocumentsPage({ type, setType }: { type: StudentDocType | ""; se
           {editable && (
             <Panel id="issue" rise={5} title="Issue a document" description="Choose the document, then the student. The live preview is exactly what prints.">
               <RequireSingleCampus action="document issue">
-                <div className="grid gap-5">
+                <div className="mtb-doctiles-group grid gap-5" style={{ "--doc-cols": STUDENT_PRINTED_DOC_TYPES.length } as CSSProperties}>
                   <ul className="mtb-doctiles">{STUDENT_PRINTED_DOC_TYPES.map(tile)}</ul>
                   <div className="grid gap-3">
                     <span className="mtb-label">Board documents · hand over and log who received them</span>

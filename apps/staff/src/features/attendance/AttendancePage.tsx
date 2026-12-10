@@ -1,6 +1,6 @@
 import { attendanceQueries, type AttendanceCampusRow, type AttendanceClassRow, type AttendanceRegisterStatus } from "@mtb/api";
 import { formatCount, formatLongDate, formatPercent, formatTime, type IsoDate } from "@mtb/domain";
-import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, DatePicker, DeviationChart, EmptyState, Panel, Segmented, StatCard, StatusBadge, type Column } from "@mtb/ui";
+import { AnimatedNumber, Banner, Button, buttonClassName, DataTable, DatePicker, DeviationChart, EmptyState, Icon, Panel, Segmented, StatCard, StatusBadge, type Column } from "@mtb/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -59,6 +59,9 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
   const navigate = useNavigate();
   const span = useSessionSpan();
   const [view, setView] = useState("table");
+  // The class table's filter ("all" or a register status; the banner and the Registers card set NOT_MARKED) and search.
+  const [show, setShow] = useState<"all" | AttendanceRegisterStatus>("all");
+  const [classQuery, setClassQuery] = useState("");
   const today = span.today;
   const day = date ?? today;
   const isToday = day === today;
@@ -101,6 +104,38 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
 
   const t = data?.totals;
   const notMarked = (data?.rows ?? []).filter((r) => r.status === "NOT_MARKED");
+  // The class table exists for one campus only; with no register open the filter falls back to every class.
+  const hasClassTable = ctx.campus !== "ALL";
+  const allRows = data?.rows ?? [];
+  const statusCount = (s: AttendanceRegisterStatus) => allRows.filter((r) => r.status === s).length;
+  // A status with no registers left (the last one submitted) falls back to every class rather than an empty table.
+  const status = show !== "all" && statusCount(show) > 0 ? show : "all";
+  const needle = classQuery.trim().toLowerCase();
+  const tableRows = allRows.filter((r) => (status === "all" || r.status === status) && (!needle || r.classSection.toLowerCase().includes(needle) || (r.classTeacher ?? "").toLowerCase().includes(needle)));
+  // The totals row is the whole campus; once the rows are narrowed it would not add up to what is shown.
+  const narrowed = status !== "all" || Boolean(needle);
+  const statusOptions = [
+    { value: "all", label: `All · ${formatCount(allRows.length)}` },
+    ...(
+      [
+        ["NOT_MARKED", "Not marked"],
+        ["SUBMITTED", "Submitted"],
+        ["CHANGE_PENDING", "Change pending"],
+      ] as const
+    )
+      .filter(([s]) => statusCount(s) > 0)
+      .map(([s, label]) => ({ value: s, label: `${label} · ${formatCount(statusCount(s))}` })),
+  ];
+  const showUnmarked = () => {
+    setShow("NOT_MARKED");
+    setClassQuery("");
+    document.getElementById("att-classes-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  // A few open registers are worth naming in the banner; past that the names were a wall of text (262 at one campus
+  // took ~25 lines and pushed the table off screen), so the banner gives the count and the table lists them.
+  const NAME_UP_TO = 5;
+  const namedOpen = notMarked.map((r) => (r.classTeacher ? `${r.classSection} (${r.classTeacher})` : r.classSection));
+  const openNames = namedOpen.length > 1 ? `${namedOpen.slice(0, -1).join(", ")} and ${namedOpen.at(-1)}` : (namedOpen[0] ?? "");
   const openRegister = (classSection: string) =>
     void navigate({ to: "/attendance/register/$classSection", params: { classSection }, search: (prev: Record<string, unknown>) => ({ ...prev, date: isToday ? undefined : day }) } as never);
 
@@ -210,7 +245,17 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
                     value={`${t.registers - t.notMarked} of ${t.registers}`}
                     meter={t.registers ? ((t.registers - t.notMarked) / t.registers) * 100 : 0}
                     meterLabel="Registers submitted"
-                    foot={t.notMarked > 0 ? `${t.notMarked} not marked yet` : "All submitted"}
+                    foot={
+                      t.notMarked > 0 && hasClassTable ? (
+                        <button type="button" onClick={showUnmarked} className="cursor-pointer text-brand-ink underline-offset-2 hover:underline">
+                          {formatCount(t.notMarked)} not marked yet
+                        </button>
+                      ) : t.notMarked > 0 ? (
+                        `${formatCount(t.notMarked)} not marked yet`
+                      ) : (
+                        "All submitted"
+                      )
+                    }
                   />
                 </div>
               </>
@@ -220,16 +265,24 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
           {notMarked.length > 0 && (
             <Banner
               tone="warning"
-              title={`${notMarked.length} ${notMarked.length === 1 ? "register is" : "registers are"} not marked yet:`}
+              title={
+                notMarked.length <= NAME_UP_TO
+                  ? `${openNames} ${notMarked.length === 1 ? "is" : "are"} not marked yet.`
+                  : `${formatCount(notMarked.length)} registers are not marked yet.`
+              }
               actions={
                 canMark && isToday && notMarked.length === 1 ? (
                   <Button size="sm" variant="primary" icon="edit" onClick={() => openRegister(notMarked[0]!.classSection)}>
                     Mark {notMarked[0]!.classSection} now
                   </Button>
+                ) : hasClassTable && notMarked.length > 1 ? (
+                  <Button size="sm" variant="secondary" onClick={showUnmarked}>
+                    Show unmarked registers
+                  </Button>
                 ) : undefined
               }
             >
-              {notMarked.map((r) => (r.classTeacher ? `${r.classSection} (${r.classTeacher})` : r.classSection)).join(", ")}. These students aren't counted in the percentage until the register is submitted.
+              Those students aren&apos;t counted in the percentage until the register is submitted.
               {canMark && isToday ? " The office can mark a register for a teacher who is away." : ""}
             </Banner>
           )}
@@ -300,7 +353,22 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
               <DataTable
                 caption={`Attendance by class, ${campusLabel(ctx.campus)}, ${formatLongDate(day)}`}
                 columns={columns}
-                rows={data?.rows ?? []}
+                rows={tableRows}
+                searchable={false}
+                toolbar={
+                  <div className="flex w-full flex-wrap items-center gap-3">
+                    <div className="mtb-input-wrap has-icon" style={{ width: "min(320px, 100%)" }}>
+                      <Icon name="search" />
+                      <input className="mtb-input" type="search" value={classQuery} onChange={(e) => setClassQuery(e.target.value)} placeholder="Search class or teacher" aria-label="Search class or teacher" />
+                    </div>
+                    {allRows.length > 0 && <Segmented size="sm" aria-label="Show registers" value={status} onChange={(v) => setShow(v as typeof show)} options={statusOptions} />}
+                    {narrowed && (
+                      <span className="mtb-num text-small text-ink-muted" aria-live="polite">
+                        {formatCount(tableRows.length)} of {formatCount(allRows.length)}
+                      </span>
+                    )}
+                  </div>
+                }
                 rowKey="classSection"
                 loading={q.isLoading}
                 skeletonRows={10}
@@ -309,7 +377,18 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
                 rowClassName={(r) => (r.status === "NOT_MARKED" ? "is-muted" : undefined)}
                 empty={
                   // A failed load is not an empty day: the message at the top says what went wrong (audit, 07-Dec-2026).
-                  q.isError ? (
+                  narrowed && allRows.length > 0 ? (
+                    <EmptyState
+                      icon="search"
+                      title="No class matches"
+                      description={needle ? `Nothing matches “${classQuery.trim()}”${status !== "all" ? " under this filter" : ""}.` : "No register has this status."}
+                      action={
+                        <Button size="sm" variant="secondary" onClick={() => { setClassQuery(""); setShow("all"); }}>
+                          Show all classes
+                        </Button>
+                      }
+                    />
+                  ) : q.isError ? (
                     <EmptyState
                       icon="alertCircle"
                       title="The registers couldn't be loaded"
@@ -325,7 +404,7 @@ export function AttendancePage({ date, onDate }: AttendanceTodayProps) {
                   )
                 }
                 footer={
-                  t
+                  t && !narrowed
                     ? {
                         classSection: `${t.registers} registers`,
                         enrolled: formatCount(t.enrolled),

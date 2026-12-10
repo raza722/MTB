@@ -506,6 +506,13 @@ export function PromotionPage({ cls, setCls }: { cls: string; setCls: (cs: strin
   const doneCount = o?.totals.classesDone ?? 0;
   const total = o?.classes.length ?? 0;
   const nextOpen = useMemo(() => o?.classes.find((c) => c.status === "NOT_STARTED" && c.classSection !== selected)?.classSection, [o, selected]);
+  // A campus can have 200+ sections, so the class list can be searched by its name or the class it moves into.
+  const [classQuery, setClassQuery] = useState("");
+  const needle = classQuery.trim().toLowerCase();
+  const shownClasses = useMemo(
+    () => (o?.classes ?? []).filter((c) => !needle || c.classSection.toLowerCase().includes(needle) || (c.nextClass ? classLabel(c.nextClass) : "pass out").toLowerCase().includes(needle)),
+    [o, needle, classLabel],
+  );
 
   return (
     <RequirePermission permission="students.view" page="Promotion">
@@ -550,8 +557,22 @@ export function PromotionPage({ cls, setCls }: { cls: string; setCls: (cs: strin
                       <span style={{ width: `${total ? (doneCount / total) * 100 : 0}%` }} />
                     </span>
                   </div>
+                  <div className="grid gap-1 px-4 pb-1">
+                    <div className="mtb-input-wrap has-icon">
+                      <Icon name="search" />
+                      <input className="mtb-input" type="search" value={classQuery} onChange={(e) => setClassQuery(e.target.value)} placeholder="Search classes" aria-label="Search classes" />
+                    </div>
+                    {needle && (
+                      <span className="text-small tabular-nums text-ink-muted" aria-live="polite">
+                        {shownClasses.length} of {total} classes
+                      </span>
+                    )}
+                  </div>
+                  {shownClasses.length === 0 ? (
+                    <p className="m-0 px-4 py-6 text-center text-small text-ink-muted">No class matches “{classQuery.trim()}”.</p>
+                  ) : (
                   <ul className="m-0 grid max-h-[min(640px,calc(100vh-240px))] list-none gap-1 overflow-y-auto p-2">
-                  {o.classes.map((c, i) => {
+                  {shownClasses.map((c, i) => {
                     const active = c.classSection === selected;
                     return (
                       <li key={c.classSection} className="mtb-slide-in" style={stagger(i)}>
@@ -568,6 +589,7 @@ export function PromotionPage({ cls, setCls }: { cls: string; setCls: (cs: strin
                     );
                   })}
                   </ul>
+                  )}
                 </>
               )}
             </Panel>
