@@ -209,6 +209,14 @@ export function ConfirmDialog({
   children,
 }: ConfirmDialogProps) {
   const [typed, setTyped] = useState("");
+  // Start every opening with an empty box. close() cleared it only when the dialog closed itself (Cancel, Esc); a page
+  // that closed it with open={false} after a successful confirm left the word typed, so the next opening already had
+  // "PAUSE" filled in and Confirm enabled. Reset while rendering, React's pattern for state that follows a prop.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setTyped("");
+  }
   const returnFocus = useReturnFocus(open);
   const ic: IconName = icon ?? (tone === "brand" ? "lock" : "alert");
   const typedOk = !requireText || typed.trim() === requireText;

@@ -14,7 +14,7 @@ import { formatDate, formatDateTime, formatLongDate, formatSession, formatTime, 
 import { Avatar, Banner, Button, buttonClassName, ConfirmDialog, DatePicker, EmptyState, Icon, IconButton, Input, Panel, SegmentedBar, SidePanel, Skeleton, StatusBadge, Textarea, useToast } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { z } from "zod";
 import { RequireSingleCampus, useContextLine } from "../../app/shell/page";
 import { useCan, useCtx, useReadOnly } from "../../app/session";
@@ -144,7 +144,19 @@ function RequestChange({ register, student, onClose }: { register: AttendanceReg
   const [to, setTo] = useState<RegisterCode | null>(null);
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<Partial<Record<"to" | "reason", string>>>({});
-  const [key] = useState(newIdempotencyKey);
+  const [key, setKey] = useState(newIdempotencyKey);
+  // The panel stays mounted and only its student changes. Each student opened gets a clean form and a new idempotency
+  // key: before, the next student's request reused the last one's mark, reason and key, so the server could replay the
+  // earlier student's result and the new request was never made. The key still stays the same across retries for one
+  // student, which is what it is for.
+  const [forGrNo, setForGrNo] = useState(student?.grNo);
+  if (student && student.grNo !== forGrNo) {
+    setForGrNo(student.grNo);
+    setTo(null);
+    setReason("");
+    setErrors({});
+    setKey(newIdempotencyKey());
+  }
   const save = useMutation({
     mutationFn: () => attendanceApi.requestCorrection({ campus: register.campus, session: ctx.session, classSection: register.classSection, date: register.date, grNo: student!.grNo, to: to!, reason: reason.trim() }, key),
     onSuccess: (c) => {
@@ -157,6 +169,11 @@ function RequestChange({ register, student, onClose }: { register: AttendanceReg
       if (e instanceof ApiError && (e.field === "to" || e.field === "reason")) setErrors({ [e.field]: e.message });
     },
   });
+  // A failed send for one student must not show its error on the next one.
+  const { reset: resetSave } = save;
+  useEffect(() => {
+    resetSave();
+  }, [forGrNo, resetSave]);
   const submit = () => {
     const parsed = correctionSchema.safeParse({ from: student?.code ?? "P", to: to ?? undefined, reason });
     if (!parsed.success) {

@@ -314,7 +314,15 @@ export function DataTable<Row extends object>({
                         : undefined
                     }
                     tabIndex={onRowClick ? 0 : undefined}
-                    onKeyDown={onRowClick ? (e) => e.key === "Enter" && onRowClick(r) : undefined}
+                    onKeyDown={
+                      // Only Enter on the row itself opens it. Enter on a button or link inside the row bubbled up here
+                      // too, so it ran that control and then opened the row (the click handler above already skipped them).
+                      onRowClick
+                        ? (e) => {
+                            if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r);
+                          }
+                        : undefined
+                    }
                     aria-selected={selectable ? isSel : undefined}
                   >
                     {selectable && (

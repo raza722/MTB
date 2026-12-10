@@ -69,6 +69,9 @@ function NoticesBody({ data, grNo }: { data: PortalNotices; grNo: string }) {
   const location = useLocation();
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [open, setOpen] = useState<string | null>(() => (location.hash ? location.hash.replace(/^#/, "") : null));
+  // Notices read while looking at the Unread list. They stay in that list until the filter is changed: opening one
+  // ("Read more") marks it read at once, and it used to vanish before the parent could read it.
+  const [readHere, setReadHere] = useState<ReadonlySet<string>>(() => new Set());
 
   const setRead = (ids: string[] | "all") =>
     queryClient.setQueryData<PortalNotices>(portalQueries.notices(grNo).queryKey, (prev) =>
@@ -77,13 +80,17 @@ function NoticesBody({ data, grNo }: { data: PortalNotices; grNo: string }) {
 
   const markOne = useMutation({
     mutationFn: (id: string) => portalApi.markNoticeRead(grNo, id),
-    onMutate: (id) => setRead([id]),
+    onMutate: (id) => {
+      setReadHere((prev) => new Set(prev).add(id));
+      setRead([id]);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: portalQueries.child(grNo) }),
   });
   const markAll = useMutation({
     mutationFn: () => portalApi.markAllNoticesRead(grNo),
     onSuccess: () => {
       setRead("all");
+      setReadHere(new Set());
       toast({ tone: "success", title: t("not.markedAll") });
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: portalQueries.child(grNo) }),
@@ -97,7 +104,7 @@ function NoticesBody({ data, grNo }: { data: PortalNotices; grNo: string }) {
     if (n && !n.read) markOne.mutate(n.id);
   }, []); // only on arrival
 
-  const shown = filter === "unread" ? data.notices.filter((n) => !n.read) : data.notices;
+  const shown = filter === "unread" ? data.notices.filter((n) => !n.read || readHere.has(n.id)) : data.notices;
 
   return (
     <div className="grid gap-4">
@@ -106,7 +113,10 @@ function NoticesBody({ data, grNo }: { data: PortalNotices; grNo: string }) {
           touch
           aria-label={t("not.title")}
           value={filter}
-          onChange={(v) => setFilter(v as "all" | "unread")}
+          onChange={(v) => {
+            setFilter(v as "all" | "unread");
+            setReadHere(new Set());
+          }}
           options={[
             { value: "all", label: t("not.all") },
             {

@@ -171,7 +171,7 @@ export function ApprovalsCard() {
                   <Button size="sm" variant="secondary" disabled={busyId === a.id} onClick={() => decide.mutate({ a, decision: "REJECT" })}>
                     Reject
                   </Button>
-                  <Button size="sm" variant="primary" loading={busyId === a.id && decide.variables?.decision === "APPROVE"} onClick={() => approve(a)}>
+                  <Button size="sm" variant="primary" disabled={busyId === a.id} loading={busyId === a.id && decide.variables?.decision === "APPROVE"} onClick={() => approve(a)}>
                     Approve
                   </Button>
                 </span>
@@ -189,8 +189,12 @@ export function ApprovalsCard() {
         footer={
           detail && !readOnly ? (
             <>
-              <Button onClick={() => decide.mutate({ a: detail, decision: "REJECT" })}>Reject</Button>
-              <Button variant="primary" onClick={() => approve(detail)}>
+              {/* Locked while a decision on this request is saving, as the row buttons are: a double click, or Reject then
+                  Approve, sent two decisions and the second came back as a "Not saved" error after the success toast. */}
+              <Button disabled={busyId === detail.id} loading={busyId === detail.id && decide.variables?.decision === "REJECT"} onClick={() => decide.mutate({ a: detail, decision: "REJECT" })}>
+                Reject
+              </Button>
+              <Button variant="primary" disabled={busyId === detail.id} loading={busyId === detail.id && decide.variables?.decision === "APPROVE"} onClick={() => approve(detail)}>
                 Approve
               </Button>
             </>
