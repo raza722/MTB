@@ -56,6 +56,8 @@ import {
   Urdu,
   useToast,
   type TimelineItem,
+  markPhotoMissing,
+  forgetMissingPhoto,
 } from "@mtb/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -1075,7 +1077,10 @@ export function StudentProfilePage({ grNo, tab, setTab }: { grNo: string; tab: P
     const src = photoUrl.student(grNo);
     if (src)
       fetch(src, { credentials: "include" })
-        .then((r) => live && setHasPhoto(r.ok))
+        .then((r) => {
+          if (!r.ok) markPhotoMissing(src);
+          if (live) setHasPhoto(r.ok);
+        })
         .catch(() => undefined);
     return () => {
       live = false;
@@ -1086,6 +1091,8 @@ export function StudentProfilePage({ grNo, tab, setTab }: { grNo: string; tab: P
     // re-mount the avatar and refresh what shows photos (the list carries hasPhoto).
     const src = photoUrl.student(grNo);
     if (src) await fetch(src, { cache: "reload", credentials: "include" }).catch(() => undefined);
+    if (state.hasPhoto) forgetMissingPhoto(src);
+    else markPhotoMissing(src);
     setHasPhoto(state.hasPhoto);
     setPhotoKey((k) => k + 1);
     void queryClient.invalidateQueries({ queryKey: studentsQueries.all() });
@@ -1221,7 +1228,7 @@ export function StudentProfilePage({ grNo, tab, setTab }: { grNo: string; tab: P
         ) : (
           <section className="mtb-card mtb-rise flex flex-wrap items-center gap-5 p-5" style={stagger(0)} aria-label="Student">
             <div className="grid justify-items-center gap-2">
-              <Avatar key={photoKey} src={photoUrl.student(p.grNo)} name={p.name} size="xl" />
+              <Avatar key={photoKey} src={hasPhoto ? photoUrl.student(p.grNo) : undefined} name={p.name} size="xl" />
               {editable && (
                 <div className="flex flex-wrap justify-center gap-1">
                   <input

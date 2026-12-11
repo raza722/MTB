@@ -1,5 +1,5 @@
 import { formatDate, type IsoDate } from "@mtb/domain";
-import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons";
 import { cx, initials } from "../lib/cx";
 
@@ -103,15 +103,34 @@ export interface AvatarProps {
   className?: string;
 }
 
+/**
+ * Photo addresses that already failed to load (most records have no photo, and the API answers 404). Remembered for
+ * the whole visit so a register, a search or a second visit to a page does not ask for the same missing photo again.
+ */
+const missingPhotos = new Set<string>();
+
+/** Notes that a photo address has no picture (e.g. a probe answered 404), so avatars skip it. */
+export function markPhotoMissing(src: string | undefined) {
+  if (src) missingPhotos.add(src);
+}
+
+/** Forgets a missing photo after one was added, so the new picture is asked for. */
+export function forgetMissingPhoto(src: string | undefined) {
+  if (src) missingPhotos.delete(src);
+}
+
 /** The photo, or initials when there is none (or it fails to load). Decorative: the name always appears beside it. */
 export function Avatar({ name, size, tone, src, className }: AvatarProps) {
   const t = tone ?? ((name.length % 4) + 1);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  const showPhoto = !!src && !failed;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showPhoto = !!src && src !== failedSrc && !missingPhotos.has(src);
+  const onError = () => {
+    markPhotoMissing(src);
+    setFailedSrc(src ?? null);
+  };
   return (
     <span className={cx("mtb-avatar", size && `mtb-avatar-${size}`, t > 1 && `tone-${t}`, showPhoto && "has-photo", className)} aria-hidden="true">
-      {showPhoto ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} /> : initials(name || "?")}
+      {showPhoto ? <img src={src} alt="" loading="lazy" decoding="async" onError={onError} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} /> : initials(name || "?")}
     </span>
   );
 }
@@ -121,10 +140,13 @@ export function Avatar({ name, size, tone, src, className }: AvatarProps) {
  * photo is there when the print dialog opens.
  */
 export function PhotoBox({ src, className, fallback, label = "" }: { src?: string; className?: string; fallback?: ReactNode; label?: string }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  if (!src || failed) return <>{fallback ?? null}</>;
-  return <img src={src} alt={label} className={className} loading="eager" decoding="sync" onError={() => setFailed(true)} style={{ objectFit: "cover" }} />;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || src === failedSrc || missingPhotos.has(src)) return <>{fallback ?? null}</>;
+  const onError = () => {
+    markPhotoMissing(src);
+    setFailedSrc(src);
+  };
+  return <img src={src} alt={label} className={className} loading="eager" decoding="sync" onError={onError} style={{ objectFit: "cover" }} />;
 }
 
 /**

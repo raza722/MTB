@@ -59,6 +59,8 @@ export { DataTable, DateText, Money, Pagination, type Column, type DataTableProp
 export {
   Avatar,
   PhotoBox,
+  markPhotoMissing,
+  forgetMissingPhoto,
   Crest,
   Banner,
   EmptyState,
